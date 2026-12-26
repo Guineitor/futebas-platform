@@ -1,0 +1,98 @@
+<section class="subpage-view social-view" aria-labelledby="social-title">
+              <div class="page-title-row">
+                <div><span class="soft-kicker">ESTÚDIO EDITORIAL DO FUTEBAS</span><h1 id="social-title">Conteúdo que fala de jogo — e do que sustenta o jogo.</h1><p>Crie legendas, monte uma prévia visual, organize rascunhos e alimente um mural local de pautas.</p></div>
+                <a class="btn btn-outline" href="https://www.fifa.com/en/tournaments/womens/womensworldcup/brazil-2027" target="_blank" rel="noopener">Contexto oficial 2027 <svg lucideExternalLink [size]="17"></svg></a>
+              </div>
+
+              <div class="integration-honesty-banner">
+                <svg lucideShieldCheck [size]="21"></svg>
+                <p><strong>Mural local + compartilhamento nativo.</strong> Publicar aqui grava no navegador; não publica no Instagram, TikTok ou Facebook. APIs externas exigirão OAuth, contas comerciais, backend e aprovação manual.</p>
+              </div>
+
+              <div class="social-studio-grid">
+                <form class="composer-panel" (submit)="onSubmit($event)" novalidate>
+                  <div class="section-inline-head"><h2>Criar peça</h2>@if (editingPostId()) { <span class="editing-pill">Editando rascunho/item</span> }</div>
+                  <label class="field-label" for="post-title">Título da pauta</label>
+                  <input id="post-title" [formField]="draftForm.title" placeholder="Ex.: Quem paga o campo?">
+
+                  <label class="field-label" for="post-topic">Território de conteúdo</label>
+                  <select id="post-topic" [formField]="draftForm.topic">
+                    <option>Futebol feminino</option><option>Copa 2027</option><option>Gestão do time</option><option>Bastidores</option>
+                  </select>
+
+                  <label class="field-label" for="post-channel">Formato / canal de referência</label>
+                  <select id="post-channel" [formField]="draftForm.channel">
+                    <option>Instagram</option><option>Instagram + WhatsApp</option><option>TikTok / Reels (roteiro)</option><option>LinkedIn + WhatsApp</option><option>Comunidade WhatsApp</option>
+                  </select>
+
+                  <div class="caption-label-row">
+                    <label class="field-label" for="post-caption">Legenda / roteiro</label>
+                    <button type="button" class="suggest-button" (click)="suggestCaption()"><svg lucideSparkles [size]="15"></svg> Sugerir texto local</button>
+                  </div>
+                  <textarea id="post-caption" rows="7" [formField]="draftForm.caption" placeholder="Escreva a ideia central, uma dor real e um convite para conversa..."></textarea>
+                  <small class="char-count">{{ draftModel().caption.length }} caracteres · sugestão local por modelos, sem chamada externa</small>
+
+                  <label class="field-label" for="post-date">Data de referência (opcional)</label>
+                  <input id="post-date" type="datetime-local" [formField]="draftForm.scheduledAt">
+
+                  @if (postError()) { <div class="form-error" role="alert">{{ postError() }}</div> }
+
+                  <div class="composer-actions">
+                    <button type="button" class="btn btn-secondary" (click)="savePost('draft')">Salvar rascunho</button>
+                    <button type="submit" class="btn btn-primary">Publicar no mural <svg lucideArrowRight [size]="17"></svg></button>
+                  </div>
+                  @if (editingPostId()) { <button type="button" class="text-action center-block" (click)="resetEditor()">Cancelar edição</button> }
+                </form>
+
+                <div class="poster-column">
+                  <span class="soft-kicker">PRÉVIA VISUAL AO VIVO</span>
+                  <article [class]="'social-poster poster-' + posterTheme()">
+                    <div class="poster-topline"><span>FUTEBAS · IDEIAS DE JOGO</span><span>{{ draftModel().channel.split(' ')[0] }}</span></div>
+                    <div class="poster-graphic" aria-hidden="true"><span class="graphic-ring"></span><span class="graphic-ball"></span><span class="graphic-stripe"></span></div>
+                    <h2>{{ draftModel().title || 'Quem sustenta o seu time?' }}</h2>
+                    <p>{{ (draftModel().caption || 'Uma pauta sobre futebol, organização e as pessoas que fazem o jogo acontecer.').slice(0, 145) }}{{ draftModel().caption.length > 145 ? '…' : '' }}</p>
+                    <div class="poster-footer"><strong>#FutebolFeminino</strong><span>&#64;futebas</span></div>
+                  </article>
+                  <div class="poster-note"><strong>Próxima etapa de produção:</strong> exportação de arte (PNG 1080×1350), templates por formato e publicação via APIs oficiais ficam para o backlog. Hoje, compartilhe o texto e produza a arte no seu editor.</div>
+                </div>
+
+                <aside class="editorial-brief">
+                  <span class="soft-kicker">JANELA DE OPORTUNIDADE</span>
+                  <h3>Brasil 2027 é contexto, não atalho.</h3>
+                  <p class="big-date">24.06<br>—<br>25.07</p>
+                  <p>A Copa do Mundo Feminina de 2027 acontece no Brasil. Para a marca Futebas, a oportunidade é conversar sobre infraestrutura, organização e gestão do futebol feminino amador o ano inteiro.</p>
+                  <ul class="brief-list">
+                    <li><strong>70%</strong> organização, caixa e rotina real</li>
+                    <li><strong>20%</strong> futebol feminino e histórias de times</li>
+                    <li><strong>10%</strong> produto, testes e bastidores</li>
+                  </ul>
+                  <p class="trademark-note">Não use escudo oficial, logo do torneio ou linguagem que sugira patrocínio sem licença.</p>
+                </aside>
+              </div>
+
+              <div class="feed-section">
+                <div class="feed-header">
+                  <div><h2>Mural de conteúdo</h2><p>{{ store.posts().length }} itens salvos localmente</p></div>
+                  <div class="filter-pills" role="group" aria-label="Filtrar mural">
+                    <button type="button" [class.active]="store.postFilter() === 'all'" (click)="store.setFilter('all')">Todos</button>
+                    <button type="button" [class.active]="store.postFilter() === 'published'" (click)="store.setFilter('published')">Publicados no mural</button>
+                    <button type="button" [class.active]="store.postFilter() === 'draft'" (click)="store.setFilter('draft')">Rascunhos</button>
+                  </div>
+                </div>
+                <div class="feed-grid">
+                  @for (p of store.filteredPosts(); track p.id) {
+                    <article class="feed-item" [class.draft-item]="p.status === 'draft'">
+                      <div class="feed-item-meta"><span class="topic-pill">{{ p.topic }}</span><span class="status-label">{{ p.status === 'draft' ? 'RASCUNHO' : 'NO MURAL LOCAL' }}</span></div>
+                      <h3>{{ p.title }}</h3>
+                      <p>{{ p.caption }}</p>
+                      <div class="feed-channel">{{ p.channel }} @if (p.scheduledAt) { · Ref.: {{ p.scheduledAt }} }</div>
+                      <div class="feed-actions">
+                        <button type="button" class="text-action" (click)="editPost(p)">Editar</button>
+                        <button type="button" class="text-action" (click)="sharePost(p)"><svg lucideShare2 [size]="15"></svg> Compartilhar</button>
+                        <button type="button" class="icon-btn danger-icon" (click)="store.deletePost(p.id)" [attr.aria-label]="'Excluir ' + p.title"><svg lucideTrash [size]="16"></svg></button>
+                      </div>
+                    </article>
+                  }
+                </div>
+              </div>
+            </section>

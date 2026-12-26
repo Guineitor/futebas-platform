@@ -1,0 +1,27 @@
+@if (shell.modal()) {
+  <div class="modal-backdrop" (click)="$event.target === $event.currentTarget && shell.closeModal()">
+    <section class="modal-dialog" role="dialog" aria-modal="true" aria-labelledby="modal-title">
+      <div class="modal-header"><h2 id="modal-title">{{ shell.modal() === 'settings' ? 'Controle do protótipo' : 'Instalar na tela inicial' }}</h2><button type="button" class="icon-btn" (click)="shell.closeModal()" aria-label="Fechar janela"><svg lucideX [size]="22"></svg></button></div>
+      @if (shell.modal() === 'settings') {
+        <div class="settings-content">
+          <div class="profile-summary"><span class="avatar">{{ onboarding.firstName().charAt(0).toUpperCase() }}</span><div><strong>{{ onboarding.profile().name }}</strong><small>{{ onboarding.profile().contact }} · {{ onboarding.profile().club }}</small></div></div>
+          <button type="button" class="settings-row" (click)="shell.enableNotifications()"><span><strong>Permissão de notificações</strong><small>Somente solicita a permissão do navegador; push real ainda não existe.</small></span><svg lucideBell [size]="20"></svg></button>
+          @if (shell.notificationStatus()) { <p class="inline-status">{{ shell.notificationStatus() }}</p> }
+          <button type="button" class="settings-row" (click)="shell.installApp()"><span><strong>Instalar PWA</strong><small>Disponível quando o navegador permitir instalação.</small></span><svg lucideDownload [size]="20"></svg></button>
+          <button type="button" class="settings-row" (click)="replayOnboarding()"><span><strong>Rever onboarding e confirmação</strong><small>Você volta ao primeiro passo sem apagar seus dados locais.</small></span><svg lucideRefreshCw [size]="20"></svg></button>
+          <div class="modal-info-note">Os dados deste protótipo ficam em localStorage neste navegador, sem sincronização entre dispositivos. Limpar os dados do site remove o cadastro local.</div>
+        </div>
+      } @else {
+        <div class="install-help">
+          <p><strong>Android / Chrome:</strong> abra o menu do navegador e toque em “Instalar app” ou “Adicionar à tela inicial”.</p>
+          <p><strong>iPhone / Safari:</strong> toque em Compartilhar e depois em “Adicionar à Tela de Início”.</p>
+          <p>A instalação completa com service worker requer HTTPS e execução da versão de produção.</p>
+        </div>
+      }
+    </section>
+  </div>
+}
+
+@if (toast.message()) {
+  <div class="toast-message" role="status"><svg lucideCheck [size]="18"></svg><span>{{ toast.message() }}</span><button type="button" (click)="toast.clear()" aria-label="Fechar aviso"><svg lucideX [size]="16"></svg></button></div>
+}

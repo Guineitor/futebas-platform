@@ -1,0 +1,11 @@
+<section class="splash" [class.splash-leaving]="leaving()" aria-label="Abrindo o Futebas">
+  <div class="splash-orbit orbit-one"></div>
+  <div class="splash-orbit orbit-two"></div>
+  <div class="brand-mark brand-mark-large" aria-hidden="true">
+    <span class="pitch-line"></span><span class="brand-ball"></span>
+  </div>
+  <p class="splash-word">futebas</p>
+  <p class="splash-tagline">O time inteiro no mesmo campo.</p>
+  <div class="splash-progress"><span></span></div>
+  <button type="button" class="splash-skip" (click)="dismissed.emit()">Pular abertura</button>
+</section>

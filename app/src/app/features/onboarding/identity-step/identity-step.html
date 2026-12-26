@@ -1,0 +1,40 @@
+<form class="onboarding-form" (submit)="onSubmit($event)" novalidate>
+  <div class="form-heading">
+    <span class="soft-kicker">COMEÇAR É SIMPLES</span>
+    <h2>Quem está puxando esse time?</h2>
+    <p>Seu contato será usado para identificar a conta. Neste protótipo, a verificação é demonstrada localmente.</p>
+  </div>
+
+  <label class="field-label" for="person-name">Seu nome</label>
+  <input id="person-name" [formField]="form.name" autocomplete="name" placeholder="Ex.: Ana Beatriz">
+
+  <label class="field-label" for="club-name">Nome do time, clube ou coletivo</label>
+  <input id="club-name" [formField]="form.club" autocomplete="organization" placeholder="Ex.: União da Várzea FC">
+
+  <div class="field-group">
+    <span class="field-label">Como prefere receber confirmação?</span>
+    <div class="segmented-control" role="group" aria-label="Método de contato">
+      <button type="button" [class.selected]="method() === 'email'" (click)="setMethod('email')"><svg lucideMail [size]="17"></svg> E-mail</button>
+      <button type="button" [class.selected]="method() === 'phone'" (click)="setMethod('phone')"><svg lucidePhone [size]="17"></svg> Telefone</button>
+    </div>
+  </div>
+
+  <label class="field-label" for="contact-value">{{ method() === 'email' ? 'Seu melhor e-mail' : 'Telefone com DDD' }}</label>
+  <input id="contact-value" [type]="method() === 'email' ? 'email' : 'tel'" [formField]="form.contact" [placeholder]="method() === 'email' ? 'voce@exemplo.com' : '(11) 99999-0000'" [attr.autocomplete]="method() === 'email' ? 'email' : 'tel'">
+
+  <label class="field-label" for="person-role">Seu papel principal</label>
+  <select id="person-role" [formField]="form.role">
+    <option>Organização / Presidência</option>
+    <option>Tesouraria</option>
+    <option>Coordenação de jogo</option>
+    <option>Jogadora / Atleta</option>
+    <option>Mídia, conteúdo ou apoio</option>
+  </select>
+
+  @if (summaryError()) {
+    <div class="form-error" role="alert">{{ summaryError() }}</div>
+  }
+
+  <button type="submit" class="btn btn-primary btn-wide">Continuar <svg lucideArrowRight [size]="19"></svg></button>
+  <p class="privacy-microcopy">Sem spam e sem convite automático. Seus dados de demonstração ficam apenas neste navegador.</p>
+</form>

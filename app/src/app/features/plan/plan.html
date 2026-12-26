@@ -1,0 +1,56 @@
+<section class="subpage-view plan-view" aria-labelledby="plan-title">
+              <div class="page-title-row">
+                <div><span class="soft-kicker">SPRINT AGÊNTICO · 14 DIAS</span><h1 id="plan-title">Você no comando.<br>Agentes na esteira.</h1><p>Referência de esforço: 5 horas suas por dia. Tarefas marcadas abaixo ficam salvas neste navegador.</p></div>
+                <div class="plan-progress-box"><strong>{{ planStore.planProgress() }}%</strong><span>{{ planStore.completedCount() }} de {{ planStore.totalPlanTasks }} entregas marcadas</span><div class="progress-track"><span [style.width.%]="planStore.planProgress()"></span></div></div>
+              </div>
+
+              <div class="squad-summary-strip">
+                <div><strong>Seu papel</strong><span>Decidir, entrevistar, revisar e destravar</span></div>
+                <div><strong>Squad de agentes</strong><span>Orquestrador + Produto + Frontend + Backend + QA + Marketing</span></div>
+                <div><strong>Bots determinísticos</strong><span>CI/testes, webhooks, segredos, filas e métricas — nunca LLM dando baixa em dinheiro</span></div>
+              </div>
+
+              <div class="day-selector" role="tablist" aria-label="Dias do plano">
+                @for (d of planStore.dayPlans; track d.day) {
+                  <button type="button" role="tab" [attr.aria-selected]="planStore.selectedDay() === d.day" [class.selected]="planStore.selectedDay() === d.day" (click)="planStore.selectDay(d.day)"><small>DIA</small>{{ d.day }}<span>{{ planStore.dayDoneCount(d.day) }}/3</span></button>
+                }
+              </div>
+
+              <div class="day-detail-panel" role="tabpanel">
+                <div class="day-detail-header">
+                  <div><span class="soft-kicker">{{ planStore.currentPlan().phase }} · DIA {{ planStore.currentPlan().day }}</span><h2>{{ planStore.currentPlan().focus }}</h2></div>
+                  <span class="commitment-badge" [class.conditional]="planStore.currentPlan().commitment.startsWith('Condicional') || planStore.currentPlan().commitment.includes('depende') || planStore.currentPlan().commitment.includes('Pix')">Escopo: {{ planStore.currentPlan().commitment }}</span>
+                </div>
+                <div class="day-columns">
+                  <div class="day-human-column"><div class="column-label"><svg lucideClock [size]="17"></svg> VOCÊ · 5 HORAS</div><ol>@for (item of planStore.currentPlan().human; track item) {
+                  <li>{{ item }}</li>
+                }</ol></div>
+                <div><div class="column-label"><svg lucideSparkles [size]="17"></svg> AGENTES E BOTS</div><p>{{ planStore.currentPlan().agents }}</p><div class="deliverable-callout"><strong>Entrega verificável do dia</strong>{{ planStore.currentPlan().deliverable }}</div></div>
+              </div>
+              <div class="day-checklist">
+                <span class="column-label">CHECKLIST DE ACEITE</span>
+                <div class="checklist-items">
+                  @for (task of planStore.currentPlan().tasks; track task; let i = $index) {
+                    <label [class.checked]="planStore.isTaskDone(planStore.currentPlan().day, i)"><input type="checkbox" [checked]="planStore.isTaskDone(planStore.currentPlan().day, i)" (change)="planStore.togglePlanTask(planStore.currentPlan().day, i)"> <span>{{ task }}</span></label>
+                  }
+                </div>
+              </div>
+            </div>
+
+            <section class="departments-section">
+              <div class="section-inline-head"><div><span class="soft-kicker">DEPOIS DA LINHA DE BASE</span><h2>Departamentos e responsáveis contínuos</h2></div>
+              <select [value]="planStore.departmentFilter()" (change)="onDepartmentFilterChange($event)" aria-label="Filtrar departamento" class="compact-select">
+                    @for (option of filterOptions; track option.value) {
+                      <option [value]="option.value" [selected]="planStore.departmentFilter() === option.value">{{ option.label }}</option>
+                    }
+                  </select>
+          </div>
+          <div class="department-list">
+            @for (dep of planStore.departments; track dep.name) {
+              @if (planStore.departmentFilter() === 'Todos' || planStore.departmentFilter().startsWith(dep.name.split(' ')[0])) {
+                <article class="department-row"><h3>{{ dep.name }}</h3><span class="dept-owner">{{ dep.owner }}</span><p><strong>Agora:</strong> {{ dep.now }}</p><p><strong>Depois da base:</strong> {{ dep.next }}</p></article>
+              }
+            }
+          </div>
+        </section>
+      </section>

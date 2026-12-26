@@ -1,0 +1,52 @@
+<div class="onboarding-form invite-onboarding">
+            <div class="form-heading">
+              <span class="soft-kicker">SEU CÍRCULO DE JOGO</span>
+              <h2>Chame quem faz parte.</h2>
+              <p>O WhatsApp é a preferência padrão, mas você também pode usar Telegram, SMS, e-mail ou compartilhar o link.</p>
+            </div>
+
+            <div class="privacy-banner">
+              <svg lucideShieldCheck [size]="20"></svg>
+              <p><strong>Você decide o que compartilhar.</strong> O Futebas não lê toda a agenda nem envia mensagens sozinho. A permissão nativa vale apenas para a seleção feita por você.</p>
+            </div>
+
+            <div class="invite-source-actions">
+              <button type="button" class="btn btn-primary" (click)="store.pickDeviceContacts()" [disabled]="store.pickerBusy()">
+                <svg lucideUsers [size]="18"></svg> {{ store.pickerBusy() ? 'Abrindo...' : 'Contatos do aparelho' }}
+              </button>
+              <label class="btn btn-secondary file-button"><svg lucideUpload [size]="18"></svg> Importar CSV<input type="file" accept=".csv,text/csv" (change)="store.importCsvFromEvent($event)"></label>
+            </div>
+            <p class="compatibility-note">Seleção nativa: compatível principalmente com Chrome Android em HTTPS. Neste navegador: <strong>{{ store.contactsSupported ? 'disponível' : 'não detectada' }}</strong>. Use manual ou CSV como alternativa.</p>
+
+            <details class="manual-contact-box">
+              <summary>+ Adicionar contato manualmente</summary>
+              <app-manual-contact-form containerClass="manual-grid" prefix="onboardInvite"/>
+            </details>
+
+            @if (store.contacts().length === 0) {
+              <div class="empty-contacts">
+                <p>Sua lista de convite está vazia.</p>
+                <button type="button" class="text-action" (click)="store.seedExamples()">Carregar 2 contatos fictícios para testar</button>
+              </div>
+            } @else {
+              <div class="channel-row" role="group" aria-label="Plataforma de convite">
+                <span>Preferência:</span>
+                @for (channel of channelOptions; track channel.value) {
+                  <button type="button" [class.selected]="store.preferredChannel() === channel.value" (click)="store.setChannel(channel.value)">{{ channel.label }}</button>
+                }
+              </div>              <div class="compact-contact-list">
+                @for (c of store.contacts(); track c.id) {
+                  <label class="compact-contact">
+                    <input type="checkbox" [checked]="c.selected" (change)="store.toggleContact(c.id)">
+                    <span><strong>{{ c.name }}</strong><small>{{ c.phone || c.email }}</small></span>
+                    <a [href]="store.inviteUrl(c)" target="_blank" rel="noopener" class="mini-invite" (click)="store.markInvited(c.id)">Convidar</a>
+                  </label>
+                }
+              </div>
+            }
+
+            <label class="consent-check"><input type="checkbox" [checked]="store.consentContacts()" (change)="onConsentChange($event)"> Estou ciente de que convites devem ser enviados apenas a pessoas que esperam esse contato.</label>
+
+            <button type="button" class="btn btn-primary btn-wide" (click)="finish()" [disabled]="!store.consentContacts()">Ir para a Home <svg lucideArrowRight [size]="19"></svg></button>
+            <button type="button" class="text-action center-block" (click)="share()"><svg lucideShare2 [size]="16"></svg> Compartilhar link em outra plataforma</button>
+          </div>

@@ -1,0 +1,26 @@
+<div class="onboarding-form verify-step">
+            <div class="form-heading">
+              <span class="soft-kicker">CONFIRMAÇÃO DE CONTATO</span>
+              <h2>Confira se é você.</h2>
+              <p>Preparamos uma confirmação para <strong>{{ store.profile().contact }}</strong>.</p>
+            </div>
+
+            <div class="demo-disclosure">
+              <div class="disclosure-icon"><svg lucideSmartphone [size]="23"></svg></div>
+              <div>
+                <strong>Modo demonstração — nenhum e-mail ou SMS foi enviado</strong>
+                <p>Sem backend e provedor de mensageria, não é possível entregar um código real. Use o código simulado abaixo.</p>
+                <div class="code-badge">{{ store.demoCode() }} <button type="button" class="link-button" (click)="copyCode()">Copiar</button></div>
+              </div>
+            </div>
+
+            <label class="field-label" for="otp-code">Digite o código de 6 dígitos</label>
+            <input id="otp-code" class="otp-input" [formField]="form.code" inputmode="numeric" placeholder="000000">
+            @if (store.codeError()) { <div class="form-error" role="alert">{{ store.codeError() }}</div> }
+
+            <button type="button" class="btn btn-primary btn-wide" (click)="confirm()">Confirmar contato <svg lucideCheck [size]="19"></svg></button>
+            <div class="inline-actions center">
+              <button type="button" class="text-action" (click)="useDemoCode()">Preencher código demo</button>
+              <button type="button" class="text-action muted" (click)="store.backToIdentity()">Corrigir contato</button>
+            </div>
+          </div>

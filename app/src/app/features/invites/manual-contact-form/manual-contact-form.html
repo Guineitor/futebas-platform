@@ -1,0 +1,9 @@
+<form [class]="containerClass()" (submit)="onSubmit($event)" novalidate>
+  <input data-field="name" [formField]="form.name" placeholder="Nome da pessoa" aria-label="Nome do contato">
+  <input data-field="phone" [formField]="form.phone" placeholder="Telefone com DDD" aria-label="Telefone do contato">
+  <input data-field="email" [formField]="form.email" placeholder="E-mail (opcional)" aria-label="E-mail do contato">
+  <button type="submit" class="btn btn-dark"><svg lucidePlus [size]="18"></svg> Adicionar</button>
+  @if (summaryError()) {
+    <p class="form-error" role="alert" style="grid-column: 1 / -1; margin: 0;">{{ summaryError() }}</p>
+  }
+</form>

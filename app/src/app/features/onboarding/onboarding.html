@@ -1,0 +1,50 @@
+<main class="onboarding-shell">
+  <aside class="onboarding-story">
+        <div class="story-top">
+          <div class="brand-lockup">
+            <div class="brand-mark" aria-hidden="true"><span class="pitch-line"></span><span class="brand-ball"></span></div>
+            <span>futebas</span>
+          </div>
+          <span class="edition-pill">BASE PWA · v0.1</span>
+        </div>
+
+        <div class="story-copy">
+          <p class="eyebrow">FEITO PARA QUEM FAZ O JOGO ACONTECER</p>
+          <h1>Menos caos no grupo.<br><em>Mais futebol.</em></h1>
+          <p>Um espaço para organizar campo, caixa, tarefas e conteúdo do time — criado com olhar para o futebol feminino e o movimento rumo ao Brasil 2027.</p>
+        </div>
+
+        <div class="story-art" aria-hidden="true">
+          <div class="pitch-diagram">
+            <span class="half-line"></span><span class="center-circle"></span><span class="box box-a"></span><span class="box box-b"></span>
+            <div class="floating-note note-pink">Quem leva a bola?</div>
+            <div class="floating-note note-yellow">Caixa em dia.</div>
+          </div>
+        </div>
+
+        <div class="story-footer">
+          <span><svg lucideShieldCheck [size]="17" aria-hidden="true"></svg> Contatos só saem com sua ação</span>
+          <span>Independente de federações</span>
+        </div>
+      </aside>
+
+  <section class="onboarding-panel" aria-live="polite">
+    <div class="onboarding-topline">
+      <span>Primeiro contato</span>
+      <div class="step-dots" aria-label="Progresso do cadastro">
+        <span [class.active]="store.step() === 'identity'" [class.done]="store.step() !== 'identity'"></span>
+        <span [class.active]="store.step() === 'verify'" [class.done]="store.step() === 'invite'"></span>
+        <span [class.active]="store.step() === 'invite'"></span>
+      </div>
+      <span>{{ store.step() === 'identity' ? '01 / 03' : store.step() === 'verify' ? '02 / 03' : '03 / 03' }}</span>
+    </div>
+
+    @if (store.step() === 'identity') {
+      <app-identity-step/>
+    } @else if (store.step() === 'verify') {
+      <app-verify-step/>
+    } @else {
+      <app-onboarding-invites/>
+    }
+  </section>
+</main>

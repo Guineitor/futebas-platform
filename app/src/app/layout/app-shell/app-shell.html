@@ -1,0 +1,63 @@
+<div class="product-shell">
+  @if (shell.menuOpen()) {
+    <button type="button" class="mobile-menu-backdrop" aria-label="Fechar menu" (click)="shell.closeMenu()"></button>
+  }
+  <aside class="sidebar" [class.menu-open]="shell.menuOpen()">
+        <div class="sidebar-brand">
+          <div class="brand-mark inverse" aria-hidden="true"><span class="pitch-line"></span><span class="brand-ball"></span></div>
+          <div><strong>futebas</strong><small>GESTÃO DO TIME</small></div>
+          <button type="button" class="icon-btn sidebar-close" (click)="shell.closeMenu()" aria-label="Fechar menu"><svg lucideX [size]="21"></svg></button>
+        </div>
+
+        <nav class="main-nav" aria-label="Navegação principal">
+          <button type="button" [class.active]="shell.view() === 'home'" (click)="shell.navigate('home')"><svg lucideHouse [size]="19"></svg> Início <span class="nav-note">livre</span></button>
+          <button type="button" [class.active]="shell.view() === 'invites'" (click)="shell.navigate('invites')"><svg lucideUsers [size]="19"></svg> Convites @if (invites.contacts().length) { <span class="nav-count">{{ invites.contacts().length }}</span> }</button>
+          <button type="button" [class.active]="shell.view() === 'social'" (click)="shell.navigate('social')"><svg lucideShare2 [size]="19"></svg> Conteúdo <span class="nav-note accent">novo</span></button>
+          <button type="button" [class.active]="shell.view() === 'plan'" (click)="shell.navigate('plan')"><svg lucideCalendarDays [size]="19"></svg> Plano 14 dias</button>
+        </nav>
+
+        <div class="sidebar-context">
+          <p class="context-label">HORIZONTE DE PRODUTO</p>
+          <p>Brasil recebe a Copa do Mundo Feminina em <strong>24 jun — 25 jul 2027</strong>.</p>
+          <a href="https://www.fifa.com/en/tournaments/womens/womensworldcup/brazil-2027" target="_blank" rel="noopener">Fonte FIFA <svg lucideExternalLink [size]="13"></svg></a>
+        </div>
+
+        <div class="sidebar-bottom">
+          <button type="button" class="install-card" (click)="shell.installApp()"><svg lucideDownload [size]="18"></svg><span><strong>Instalar Futebas</strong><small>Adicionar à tela inicial</small></span></button>
+          <div class="user-mini">
+            <span class="avatar">{{ onboarding.firstName().charAt(0).toUpperCase() }}</span>
+            <span><strong>{{ onboarding.firstName() }}</strong><small>{{ onboarding.profile().club }}</small></span>
+            <button type="button" class="icon-btn inverse-icon" (click)="shell.openModal('settings')" aria-label="Abrir configurações"><svg lucideSettings2 [size]="18"></svg></button>
+          </div>
+        </div>
+      </aside>
+  <div class="workspace">
+    <header class="topbar">
+          <div class="topbar-left">
+            <button type="button" class="icon-btn mobile-menu-btn" (click)="shell.openMenu()" aria-label="Abrir menu"><svg lucideMenu [size]="23"></svg></button>
+            <div class="club-crumb"><span class="status-dot"></span><strong>{{ onboarding.profile().club }}</strong><span class="role-pill">{{ onboarding.profile().role.split(' / ')[0] }}</span></div>
+          </div>
+          <div class="topbar-actions">
+            <span class="local-badge"><svg lucideShieldCheck [size]="15"></svg> Dados locais</span>
+            <button type="button" class="icon-btn" (click)="shell.openModal('settings')" aria-label="Notificações e configurações"><svg lucideBell [size]="20"></svg></button>
+            <button type="button" class="top-avatar" (click)="shell.openModal('settings')" aria-label="Perfil e opções">{{ onboarding.firstName().charAt(0).toUpperCase() }}</button>
+          </div>
+        </header>
+    <main class="main-content">
+      @let currentView = shell.view();
+      @switch (currentView) {
+        @case ('home') { <app-home/> }
+        @case ('invites') { <app-invites/> }
+        @case ('social') { <app-social/> }
+        @case ('plan') { <app-plan/> }
+        @default never;
+      }
+    </main>
+  </div>
+  <nav class="mobile-bottom-nav" aria-label="Navegação inferior">
+  <button type="button" [class.active]="shell.view() === 'home'" (click)="shell.navigate('home')"><svg lucideHouse [size]="20"></svg><span>Início</span></button>
+  <button type="button" [class.active]="shell.view() === 'invites'" (click)="shell.navigate('invites')"><svg lucideUsers [size]="20"></svg><span>Convites</span></button>
+  <button type="button" [class.active]="shell.view() === 'social'" (click)="shell.navigate('social')"><svg lucideShare2 [size]="20"></svg><span>Conteúdo</span></button>
+  <button type="button" [class.active]="shell.view() === 'plan'" (click)="shell.navigate('plan')"><svg lucideCalendarDays [size]="20"></svg><span>Plano</span></button>
+</nav>
+</div>

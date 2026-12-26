@@ -1,0 +1,72 @@
+<section class="subpage-view" aria-labelledby="invites-title">
+              <div class="page-title-row">
+                <div><span class="soft-kicker">PRIMEIRO CÍRCULO</span><h1 id="invites-title">Convidar é abrir espaço.</h1><p>O link abre o aplicativo escolhido com a mensagem pronta. O envio final acontece na sua mão.</p></div>
+                <button type="button" class="btn btn-secondary" (click)="shareInvite()"><svg lucideShare2 [size]="18"></svg> Outras plataformas</button>
+              </div>
+
+              <div class="invite-workbench">
+                <div class="invite-main">
+                  <div class="workbench-section">
+                    <div class="section-inline-head"><h2>1. Monte a lista</h2><span>{{ invites.contacts().length }} contatos</span></div>
+                    <div class="invite-source-actions">
+                      <button type="button" class="btn btn-primary" (click)="invites.pickDeviceContacts()" [disabled]="invites.pickerBusy()"><svg lucideUsers [size]="18"></svg> Contatos do aparelho</button>
+                      <label class="btn btn-secondary file-button"><svg lucideUpload [size]="18"></svg> Importar CSV<input type="file" accept=".csv,text/csv" (change)="invites.importCsvFromEvent($event)"></label>
+                      <button type="button" class="btn btn-outline" (click)="invites.seedExamples()">{{ invites.showInviteExamples() ? 'Recarregar exemplos demo' : 'Usar exemplos demo' }}</button>
+                    </div>
+                    <p class="compatibility-note">Privacidade: o navegador só compartilha os contatos que você escolher, e a permissão não é permanente. Suporte nativo neste navegador: <strong>{{ invites.contactsSupported ? 'sim' : 'não' }}</strong>.</p>
+
+                    <app-manual-contact-form containerClass="manual-grid standalone-manual" prefix="invite"/>
+                  </div>
+
+                  <div class="workbench-section">
+                    <div class="section-inline-head"><h2>2. Escolha o canal</h2><span>Padrão: WhatsApp</span></div>
+                    <div class="channel-cards" role="radiogroup" aria-label="Canal preferido">
+                      <button type="button" role="radio" [attr.aria-checked]="invites.preferredChannel() === 'whatsapp'" [class.selected]="invites.preferredChannel() === 'whatsapp'" (click)="invites.setChannel('whatsapp')"><svg lucideMessageCircle [size]="21"></svg><strong>WhatsApp</strong><small>Link direto</small></button>
+                      <button type="button" role="radio" [attr.aria-checked]="invites.preferredChannel() === 'telegram'" [class.selected]="invites.preferredChannel() === 'telegram'" (click)="invites.setChannel('telegram')"><svg lucideSend [size]="21"></svg><strong>Telegram</strong><small>Compartilhar</small></button>
+                      <button type="button" role="radio" [attr.aria-checked]="invites.preferredChannel() === 'sms'" [class.selected]="invites.preferredChannel() === 'sms'" (click)="invites.setChannel('sms')"><svg lucidePhone [size]="21"></svg><strong>SMS</strong><small>App de mensagens</small></button>
+                      <button type="button" role="radio" [attr.aria-checked]="invites.preferredChannel() === 'email'" [class.selected]="invites.preferredChannel() === 'email'" (click)="invites.setChannel('email')"><svg lucideMail [size]="21"></svg><strong>E-mail</strong><small>Cliente de e-mail</small></button>
+                    </div>
+                  </div>
+
+                  <div class="workbench-section">
+                    <div class="section-inline-head">
+                      <h2>3. Convide no seu ritmo</h2>
+                      @if (invites.contacts().length) { <label class="select-all"><input type="checkbox" [checked]="invites.selectedContactsCount() === invites.contacts().length" (change)="onSelectAllChange($event)"> Selecionar todos</label> }
+                    </div>
+                    @if (!invites.contacts().length) {
+                      <div class="empty-state-box"><svg lucideUsers [size]="30"></svg><h3>Nenhum contato adicionado ainda</h3><p>Escolha contatos do aparelho, importe CSV ou digite manualmente. Nada é enviado em massa.</p></div>
+                    } @else {
+                      <div class="invite-table">
+                        @for (c of invites.contacts(); track c.id) {
+                          <div class="invite-person-row" [class.invited]="c.invited">
+                            <input type="checkbox" [checked]="c.selected" (change)="invites.toggleContact(c.id)" [attr.aria-label]="'Selecionar ' + c.name">
+                            <span class="contact-avatar">{{ c.name.charAt(0).toUpperCase() }}</span>
+                            <div class="person-info"><strong>{{ c.name }}</strong><small>{{ contactDetail(c) }}</small></div>
+                            <span class="invite-state">{{ c.invited ? 'Aberto' : 'Pendente' }}</span>
+                            <a [href]="invites.inviteUrl(c)" target="_blank" rel="noopener" class="btn btn-small btn-secondary" (click)="invites.markInvited(c.id)">Convidar</a>
+                            <button type="button" class="icon-btn danger-icon" (click)="invites.removeContact(c.id)" [attr.aria-label]="'Remover ' + c.name"><svg lucideTrash [size]="17"></svg></button>
+                          </div>
+                        }
+                      </div>
+                    }
+                  </div>
+                </div>
+
+                <aside class="invite-preview-rail">
+                  <span class="soft-kicker">MENSAGEM PRONTA</span>
+                  <h3>Leve, direta e sem disparo automático.</h3>
+                  <div class="message-bubble">{{ invites.invitationText() }}</div>
+                  <div class="queue-stats">
+                    <div><strong>{{ invites.selectedContactsCount() }}</strong><span>selecionados</span></div>
+                    <div><strong>{{ invites.invitedCount() }}</strong><span>links abertos</span></div>
+                  </div>
+                  @let pending = invites.nextPendingContact();
+                  @if (pending) {
+                    <a class="btn btn-primary btn-wide" [href]="invites.inviteUrl(pending)" target="_blank" rel="noopener" (click)="invites.markInvited(pending.id)">Abrir próximo: {{ pending.name.split(' ')[0] }} <svg lucideExternalLink [size]="17"></svg></a>
+                  } @else {
+                    <p class="queue-done"><svg lucideCircleCheck [size]="18"></svg> Nenhum pendente na fila selecionada.</p>
+                  }
+                  <p class="rail-fineprint">“Link aberto” registra apenas que você clicou para abrir o canal — não confirma que a mensagem foi entregue ou lida. Para envio em escala, será preciso API oficial (ex.: WhatsApp Business) e opt-in.</p>
+                </aside>
+              </div>
+            </section>

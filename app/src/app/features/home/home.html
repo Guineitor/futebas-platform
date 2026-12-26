@@ -1,0 +1,62 @@
+<section class="home-view" aria-labelledby="home-title">
+              <div class="editorial-hero">
+                <div class="hero-text">
+                  <span class="hero-kicker">BOM TER VOCÊ NO CAMPO, {{ onboarding.firstName().toUpperCase() }}</span>
+                  <h1 id="home-title">O time inteiro<br>no mesmo campo.</h1>
+                  <p>A fundação já está pronta. O miolo do Futebas continua aberto para ser decidido por pesquisa, uso real e prioridade — não por enfeite.</p>
+                  <div class="hero-actions">
+                    <button type="button" class="btn btn-primary" (click)="shell.navigate('plan')">Ver plano de 14 dias <svg lucideArrowRight [size]="18"></svg></button>
+                    <button type="button" class="btn btn-ghost-dark" (click)="shell.navigate('social')">Criar conteúdo</button>
+                  </div>
+                </div>
+                <div class="worldcup-stamp" aria-label="Referência Copa 2027 no Brasil">
+                  <div class="stamp-ring">
+                    <span class="stamp-small">BRASIL · 2027</span>
+                    <strong>2027</strong>
+                    <span class="stamp-date">24 JUN — 25 JUL</span>
+                  </div>
+                  <span class="stamp-caption">Contexto de oportunidade,<br>sem vínculo oficial.</span>
+                </div>
+              </div>
+
+              <div class="ticker-band" aria-hidden="true">
+                <div class="ticker-track">
+                  <span>CAMPO ALUGADO EM DIA</span><b>✦</b><span>CAIXA TRANSPARENTE</span><b>✦</b><span>QUEM LEVA A BOLA?</span><b>✦</b><span>FUTEBOL FEMININO</span><b>✦</b><span>PLACAR, TEMPO E JOGO</span><b>✦</b>
+                  <span>CAMPO ALUGADO EM DIA</span><b>✦</b><span>CAIXA TRANSPARENTE</span><b>✦</b><span>QUEM LEVA A BOLA?</span><b>✦</b><span>FUTEBOL FEMININO</span><b>✦</b><span>PLACAR, TEMPO E JOGO</span><b>✦</b>
+                </div>
+              </div>
+
+              <section class="blank-home-canvas" aria-labelledby="blank-home-title">
+                <div class="canvas-corner-label"><span class="status-dot coral-dot"></span> ÁREA RESERVADA DO PRODUTO</div>
+                <div class="canvas-actions">
+                  <button type="button" class="text-action" (click)="store.clearDirection()">Limpar</button>
+                </div>
+                <div class="pitch-watermark" aria-hidden="true"><span></span></div>
+                <div class="blank-center">
+                  <span class="blank-icon"><svg lucideWallet [size]="25"></svg><svg lucideTrophy [size]="25"></svg><svg lucideMessageCircle [size]="25"></svg></span>
+                  <h2 id="blank-home-title">Uma Home em branco.<br><em>De propósito.</em></h2>
+                  <p>Este espaço espera o módulo principal que o time realmente precisa. Nenhum gráfico, saldo ou partida fictícia foi colocado aqui para parecer pronto.</p>
+                  @if (!store.direction()) {
+                    <div class="direction-choices" role="group" aria-label="Escolher direção futura da Home">
+                      <button type="button" [class.chosen]="store.candidate() === 'financeiro'" (click)="store.selectDirection('financeiro')">Financeiro & aluguel</button>
+                      <button type="button" [class.chosen]="store.candidate() === 'tarefas'" (click)="store.selectDirection('tarefas')">Tarefas & papéis</button>
+                      <button type="button" [class.chosen]="store.candidate() === 'partida'" (click)="store.selectDirection('partida')">Partida ao vivo</button>
+                      <button type="button" [class.chosen]="store.candidate() === 'social'" (click)="store.selectDirection('social')">Conteúdo & comunidade</button>
+                    </div>
+                    <button type="button" class="btn btn-dark" (click)="store.saveDirection()">Registrar direção candidata</button>
+                  } @else {
+                    <div class="direction-registered">
+                      <span>DIREÇÃO CANDIDATA REGISTRADA</span>
+                      <strong>{{ store.direction() === 'financeiro' ? 'Financeiro, aluguel e saldo do time' : store.direction() === 'tarefas' ? 'Escala de tarefas e papéis' : store.direction() === 'partida' ? 'Controle de partida ao vivo' : 'Conteúdo e comunidade' }}</strong>
+                      <small>Registro de intenção apenas — nenhum módulo financeiro ou de partida foi simulado.</small>
+                    </div>
+                  }
+                </div>
+              </section>
+
+              <div class="foundation-links">
+                <button type="button" (click)="shell.navigate('invites')"><span class="foundation-num">01</span><span><strong>Trazer o time</strong><small>Convites por WhatsApp e outros canais</small></span><svg lucideChevronRight [size]="20"></svg></button>
+                <button type="button" (click)="shell.navigate('social')"><span class="foundation-num">02</span><span><strong>Dar visibilidade</strong><small>Criação e mural de futebol feminino</small></span><svg lucideChevronRight [size]="20"></svg></button>
+                <button type="button" (click)="shell.navigate('plan')"><span class="foundation-num">03</span><span><strong>Coordenar o squad</strong><small>14 dias, agentes, bots e 5h/dia</small></span><svg lucideChevronRight [size]="20"></svg></button>
+              </div>
+            </section>

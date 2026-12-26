@@ -1,0 +1,19 @@
+{
+  "id": "./",
+  "name": "Futebas — Gestão do Time",
+  "short_name": "Futebas",
+  "description": "Organização do time, campo, caixa, tarefas, jogo e conteúdo de futebol feminino.",
+  "lang": "pt-BR",
+  "display": "standalone",
+  "orientation": "portrait-primary",
+  "scope": "./",
+  "start_url": "./",
+  "theme_color": "#03594d",
+  "background_color": "#f9f8f4",
+  "categories": ["sports", "productivity", "social"],
+  "icons": [
+    { "src": "icons/icon-192x192.png", "sizes": "192x192", "type": "image/png", "purpose": "any" },
+    { "src": "icons/icon-512x512.png", "sizes": "512x512", "type": "image/png", "purpose": "any" },
+    { "src": "icons/maskable-512x512.png", "sizes": "512x512", "type": "image/png", "purpose": "maskable" }
+  ]
+}

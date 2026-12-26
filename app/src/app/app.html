@@ -1,0 +1,13 @@
+<div class="app-root">
+  @if (splashVisible()) {
+    <app-splash-screen [leaving]="splashLeaving()" (dismissed)="dismissSplash()"/>
+  }
+
+  @if (!onboarding.completed()) {
+    <app-onboarding/>
+  } @else {
+    <app-shell/>
+  }
+
+  <app-overlays/>
+</div>
