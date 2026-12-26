@@ -1,0 +1,63 @@
+# --- Node / Angular ---
+node_modules/
+dist/
+out-tsc/
+coverage/
+.angular/
+npm-debug.log*
+yarn-debug.log*
+yarn-error.log*
+pnpm-debug.log*
+lerna-debug.log*
+*.tsbuildinfo
+
+# --- Ambiente e variáveis locais ---
+.env
+.env.*
+!.env.example
+*.local
+
+# --- Go 1.24+ ---
+# Binários compilados
+/bin/
+*.exe
+*.exe~
+*.dll
+*.so
+*.dylib
+*.test
+*.out
+# Build e dependências locais
+vendor/
+tmp/
+# go.work é opcional no repositório
+go.work
+go.work.sum
+
+# --- IDEs e editores ---
+# VS Code (mantém launch/tasks/settings compartilháveis)
+.vscode/*
+!.vscode/settings.json
+!.vscode/tasks.json
+!.vscode/launch.json
+!.vscode/extensions.json
+# JetBrains / IntelliJ
+.idea/
+*.iml
+*.ipr
+*.iws
+# Fleet
+.fleet/
+# Sublime Text
+*.sublime-project
+*.sublime-workspace
+# Vim
+*.swp
+*.swo
+*~
+
+# --- Sistema operacional ---
+.DS_Store
+._*
+Thumbs.db
+Desktop.ini
