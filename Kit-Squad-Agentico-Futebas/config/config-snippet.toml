@@ -1,0 +1,29 @@
+# FRAGMENTO DE REFERÊNCIA — NÃO substitua seu config.toml inteiro!
+# Edite ~/.kimi-code/config.toml e funda (merge) apenas as seções desejadas.
+# Backup antes: cp ~/.kimi-code/config.toml ~/.kimi-code/config.toml.bak
+
+# 1) Permissão interativa pedindo aprovação.
+default_permission_mode = "manual"
+
+# 2) Regras determinísticas de permissão (enforçadas pelo CLI).
+[[permission.rules]]
+decision = "allow"
+pattern = "Read"
+
+[[permission.rules]]
+decision = "deny"
+pattern = "Bash(rm -rf*)"
+
+# 3) Hook opcional de interceptação de Bash perigoso.
+# Hooks são fail-open: barreira principal continua sendo worktree isolada + sem segredos no ambiente.
+[[hooks]]
+event = "PreToolUse"
+matcher = "Bash"
+command = "node ~/.kimi-code/hooks/futebas-block-bash.mjs"
+timeout = 5
+
+# 4) Modelo dos subagentes — MÉTODO MAIS SEGURO SEM EDITAR TOML:
+#    dentro do Kimi Code CLI, rode `/secondary-model` e selecione K3.2 Flash.
+#    Se preferir pool LOW/HIGH no TOML, confirme ANTES o alias exato gravado pelo /login em [models] e descomente:
+# [secondary_model.models]
+# "SEU-ALIAS-K3.2-FLASH" = { description = "Tarefas rotineiras, textos curtos e edições mecânicas.", effort = "low" }

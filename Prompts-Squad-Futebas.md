@@ -2,6 +2,8 @@
 
 **Baseline técnica deste repositório:** Angular `22.3.4`, Angular CLI `22.3.2`, TypeScript `6.0.3`, Node.js `22.22.3+`, builders `@angular/build:application` e `@angular/build:unit-test`, **Vitest 5 + JSDOM**, **zoneless**, **OnPush default**, **standalone default**, **`fileNameStyleGuide: "2025"`**, serviços globais `@Service()`, **Signal Forms** (`@angular/forms/signals`) e Signals (`signal`, `computed`, `linkedSignal`, `effect` restrito).
 
+**Backend decidido para o MVP: Go 1.27+ na pasta `server/`, implementado pelo especialista `.kimi-code/agents/go-developer.md`** — nada de NestJS, Fastify, Prisma ou backend Node/TS no Futebas. O time de desenvolvimento usa `.kimi-code/agents/` (`po`, `tech-lead`, `frontend-angular`, `go-developer`, `qa-reviewer`, `research-marketing`).
+
 Este arquivo substitui as versões anteriores de prompts que ainda falavam em `app.component.ts` único, `FormsModule`, `ngModel`, `@Injectable({ providedIn: 'root' })` automático ou Karma. Há também um `AGENTS.md` conciso na raiz — agentes que leem esse padrão já recebem as regras principais ao abrir o projeto.
 
 ---
@@ -38,6 +40,21 @@ src/
         │   └── onboarding-invites/ # layout do passo 3 usando InvitesStore
         ├── social/                 # social.ts/.html, social.model.ts, social.data.ts, social.store.ts
         └── plan/                   # plan.ts/.html, plan.model.ts, plan.data.ts, plan.store.ts
+```
+
+Backend Go (planejado, ainda não implementado nesta baseline — a criar no Lote 1 de issues):
+
+```text
+server/
+├── go.mod                          # module futebas/server; directive `go 1.27`
+├── cmd/api/main.go                 # composição manual, http.Server com timeouts e graceful shutdown
+├── internal/
+│   ├── auth/                       # magic link/OTP com hash, expiração, rate limit e sessão
+│   ├── teams/                      # Team, Membership e checagem RBAC por teamId (TREASURER_ADMIN vs MEMBER)
+│   ├── booking/                    # game session / aluguel do campo society, rateio e baixa manual
+│   ├── ledger/                     # LedgerEntry append-only, estornos e saldo interno (SQL transacional)
+│   └── tasks/                      # tarefas rotativas por jogo (bola, coletes, chave) — não são RBAC
+└── migrations/                     # SQL versionado com goose (migração 1 com ≤ 9 tabelas)
 ```
 
 ### Regras de fronteira para não gerar conflito entre agentes
@@ -270,23 +287,34 @@ Entregue número exato de arquivos/testes executados, falhas encontradas e corri
 
 ---
 
-## 10. Prompt Backend / Payments (quando conectar API real ao Angular 22)
+## 10. Prompt Backend Go 1.27+ / Payments (quando conectar API real ao Angular 22)
+
+O arquivo `.kimi-code/agents/go-developer.md` já carrega estas regras como system prompt. Use este prompt complementar para abrir sessões de tarefa pontuais do backend:
 
 ```text
-Você cuida do backend e da fronteira de dados do Futebas. Preserve a regra: dinheiro real nunca é confirmado por LLM, callback do navegador ou redirect de retorno.
+Você é o especialista de backend do Futebas (`go-developer`), trabalhando em Go 1.27+ na pasta `server/`. Todo backend do Futebas é Go — não proponha NestJS, Fastify, Prisma nem microserviços Node. Preserve a regra: dinheiro real nunca é confirmado por LLM, callback do navegador ou redirect de retorno.
 
-Frontend Angular 22:
-- Para leituras assíncronas de API no futuro, prefira `httpResource()`/`resource()` (estáveis no Angular 22) ou serviço que exponha estado por Signals (`value`, `isLoading`, `error` conforme API oficial verificada no momento da implementação — consulte `search_documentation` do MCP). Não volte para BehaviorSubject manual com subscribe sem limpeza.
-- Erros HTTP/401/403 precisam mapear para estados de UI explícitos; tokens/sessão nunca em localStorage sem revisão de segurança (preferir cookie HttpOnly/Secure/SameSite quando aplicável).
-- Endpoints e tipos de DTO vêm do contrato OpenAPI — gere/escreva tipos, não duplique modelos divergentes em três pastas.
+Escopo Go 1.27+ (`server/`):
+- Monólito modular simples: `server/cmd/api/main.go` + pacotes pequenos em `server/internal/<dominio>/`, `go.mod` com `go 1.27`. Use stdlib `net/http` com `http.ServeMux` (rotas `"METHOD /api/..."`, `r.PathValue(...)`) — sem Gin/Echo/chi.
+- PostgreSQL com `github.com/jackc/pgx/v5` e SQL parametrizado explícito, migrations `goose` em `server/migrations/`. Zero ORM pesado, zero DI framework, zero generic methods do Go 1.27 em regra de negócio.
+- Multi-tenancy: toda rota autenticada verifica no servidor a membership da usuária no `teamId` da rota (`TREASURER_ADMIN` vs `MEMBER` no MVP). Escreva teste `net/http/httptest` de acesso cross-team (deve falhar com 403/404). Tarefas por evento são rotativas e NÃO são roles de RBAC.
+- Ledger imutável (append-only) com valores em centavos inteiros (`BIGINT`), estornos por lançamento reverso e saldo interno calculado por SQL — distinto de saldo Stripe. Migração 1 com no máximo 9 tabelas.
+- Stripe em modo teste atrás de feature flag quando a issue autorizar (SDK oficial Go `stripe-go` ou implementação mínima aprovada): webhook com assinatura verificada criptograficamente sobre o raw body (`crypto/hmac`/`sha256` ou SDK oficial), `event.id` com constraint `UNIQUE` gravado na MESMA transação SQL do Payment + LedgerEntry. Nunca decida confirmação por texto de LLM. Elegibilidade/recorrência Pix só é prometida após validação real na conta.
+- OTP/magic link real com hash, expiração curta (ex.: 10 min), rate limit por conta/IP e logs `log/slog` sem PII nem código.
+- Nunca leia ou grave chaves secretas reais; use referências de variáveis de ambiente e `.env.example` com placeholders. Comandos `goose` destrutivos (drop/reset) são proibidos sem aprovação humana.
 
-Backend (mantém as regras já aprovadas):
-- NestJS/Fastify conforme ADR aprovado, PostgreSQL, multi-tenancy por `teamId` verificado no servidor em cada request.
-- Ledger imutável, valores em centavos inteiros, saldo do time distinto de saldo Stripe; distinção entre papéis fixos de governança e tarefas por evento.
-- Stripe Checkout em modo teste primeiro; webhook com assinatura verificada em raw body, idempotência por `event.id` e transação atômica atualizando Payment + LedgerEntry. Elegibilidade/recorrência Pix só é prometida após validação real na conta.
-- OTP real com hash, expiração, rate limit, limite de tentativas e logs sem PII/código.
+Contrato e paralelismo com o Angular 22:
+- Siga `docs/arch/openapi-slice1.yaml` sem inventar campos fora dele. Alteração de contrato exige issue nova aprovada.
+- Frontend fica em `src/` e backend em `server/` — respeite a lista de arquivos permitidos da sua issue.
+- Para o frontend consumir sua API, o agente `frontend-angular` usará Signals (`httpResource()`/`resource()` quando apropriado) e cookies de sessão seguros (nunca token em `localStorage` sem revisão). Mapeie erros 401/403 para respostas HTTP sem stack trace interno.
 
-Critérios de aceite: [CRITÉRIOS]
+Comandos de aceite obrigatórios (rodar no fim, 1 vez):
+- `cd server && go vet ./... && go test ./...` (e `gofmt` limpo nos arquivos que você alterou).
+- Se a issue exigir teste de integração com Postgres via Docker Compose e o banco não estiver acessível, declare "escrito mas não verificado em banco real" — nunca invente passagem de teste.
+
+Critérios de aceite da issue: [CRITÉRIOS]
+
+Entregue no máximo 15 linhas: status, arquivos criados/alterados, comando de teste executado e resultado real, o que ficou não verificado e bloqueios para humano. Não narre passo a passo nem cole código já gravado.
 ```
 
 ---
