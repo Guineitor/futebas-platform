@@ -5,6 +5,8 @@ import { SplashScreen } from './layout/splash-screen/splash-screen';
 import { Onboarding } from './features/onboarding/onboarding';
 import { AppShell } from './layout/app-shell/app-shell';
 import { AppOverlays } from './layout/app-overlays/app-overlays';
+import { AuthService } from './core/auth/auth.service';
+import { Login } from './features/login/login';
 
 @Component({
   selector: 'app-root',
@@ -12,12 +14,14 @@ import { AppOverlays } from './layout/app-overlays/app-overlays';
     SplashScreen,
     Onboarding,
     AppShell,
-    AppOverlays
+    AppOverlays,
+    Login
   ],
   templateUrl: './app.html'
 })
 export class App {
   private readonly destroyRef = inject(DestroyRef);
+  protected readonly auth = inject(AuthService);
   protected readonly onboarding = inject(OnboardingStore);
   private readonly shell = inject(ShellStore);
 

@@ -1,0 +1,76 @@
+# Infra local completa do Futebas (Postgres + API Go + Angular).
+# Uso: docker compose up -d --build
+# Parar: docker compose down   |   Limpar volumes: docker compose down -v
+
+services:
+  postgres:
+    image: postgres:16-alpine
+    environment:
+      POSTGRES_USER: ${POSTGRES_USER:-futebas}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-futebas}
+      POSTGRES_DB: ${POSTGRES_DB:-futebas}
+    ports:
+      - "5432:5432"
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U $${POSTGRES_USER} -d $${POSTGRES_DB}"]
+      interval: 5s
+      timeout: 3s
+      retries: 20
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+    restart: unless-stopped
+
+  gateway:
+    build:
+      context: ./gateway
+      dockerfile_inline: |
+        FROM golang:1.27-bookworm AS build
+        WORKDIR /src
+        COPY go.mod go.sum ./
+        RUN go mod download
+        COPY . .
+        RUN CGO_ENABLED=0 go build -trimpath -o /out/api ./cmd/api
+        FROM debian:bookworm-slim
+        WORKDIR /app
+        COPY --from=build /etc/ssl/certs/ca-certificates.crt /etc/ssl/certs/ca-certificates.crt
+        COPY --from=build /out/api /usr/local/bin/api
+        ENTRYPOINT ["/usr/local/bin/api"]
+    environment:
+      JWT_SECRET: ${JWT_SECRET:-troque-por-uma-chave-com-pelo-menos-32-caracteres}
+      DATABASE_URL: postgres://${POSTGRES_USER:-futebas}:${POSTGRES_PASSWORD:-futebas}@postgres:5432/${POSTGRES_DB:-futebas}?sslmode=disable
+      GOOGLE_CLIENT_ID: ${GOOGLE_CLIENT_ID:-}
+      APPLE_CLIENT_ID: ${APPLE_CLIENT_ID:-}
+      CORS_ALLOWED_ORIGIN: http://localhost:4200
+      PORT: "8080"
+    ports:
+      - "8080:8080"
+    depends_on:
+      postgres:
+        condition: service_healthy
+    restart: unless-stopped
+
+  angular:
+    image: node:22-bookworm-slim
+    working_dir: /workspace
+    command:
+      - sh
+      - -c
+      - >-
+        printf '%s' '{"/auth":{"target":"http://gateway:8080","secure":false,"changeOrigin":true}}' > /tmp/proxy.conf.json
+        && npm ci --no-audit --no-fund
+        && npm run start -- --host 0.0.0.0 --port 4200 --proxy-config /tmp/proxy.conf.json
+    environment:
+      NG_CLI_ANALYTICS: "false"
+    ports:
+      - "4200:4200"
+    volumes:
+      - ./app:/workspace
+      - angular_node_modules:/workspace/node_modules
+    depends_on:
+      gateway:
+        condition: service_started
+    restart: unless-stopped
+
+volumes:
+  pgdata:
+  angular_node_modules:

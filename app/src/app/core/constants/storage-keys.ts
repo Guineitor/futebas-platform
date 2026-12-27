@@ -3,5 +3,6 @@ export const STORAGE_KEYS = {
   contacts: 'futebas.contacts.v1',
   posts: 'futebas.posts.v1',
   tasks: 'futebas.tasks.v1',
-  direction: 'futebas.direction.v1'
+  direction: 'futebas.direction.v1',
+  authTokens: 'futebas.auth.tokens.v1'
 } as const;

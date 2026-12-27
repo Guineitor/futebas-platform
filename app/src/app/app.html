@@ -3,7 +3,10 @@
     <app-splash-screen [leaving]="splashLeaving()" (dismissed)="dismissSplash()"/>
   }
 
-  @if (!onboarding.completed()) {
+  @if (auth.initializing()) {
+  } @else if (!auth.isAuthenticated()) {
+    <app-login/>
+  } @else if (!onboarding.completed()) {
     <app-onboarding/>
   } @else {
     <app-shell/>

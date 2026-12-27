@@ -1,0 +1,74 @@
+<main class="login-page">
+  <section class="login-card" aria-labelledby="login-title">
+    <h1 id="login-title">Futebas</h1>
+    <p class="login-subtitle">
+      {{ mode() === 'login' ? 'Entre para continuar' : 'Crie sua conta para começar' }}
+    </p>
+
+    @if (errorMessage()) {
+      <p class="login-error" role="alert">{{ errorMessage() }}</p>
+    }
+
+    <div class="oauth-buttons">
+      @if (config.googleClientId) {
+        <div #googleButton class="google-button"></div>
+      } @else {
+        <button type="button" class="btn-secondary" disabled>Continuar com Google</button>
+        <p class="oauth-note">Configure googleClientId para ativar</p>
+      }
+
+      <button
+        type="button"
+        class="btn-secondary"
+        [disabled]="!config.appleClientId || submitting()"
+        (click)="onAppleLogin()"
+      >
+        Continuar com Apple
+      </button>
+      @if (!config.appleClientId) {
+        <p class="oauth-note">Configure appleClientId para ativar</p>
+      }
+    </div>
+
+    <form class="login-form" (submit)="onSubmit($event)" novalidate>
+      @if (mode() === 'register') {
+        <div class="field">
+          <label for="login-name">Nome</label>
+          <input id="login-name" type="text" [formField]="form.name" autocomplete="name" />
+          @if (form.name().touched() && form.name().invalid()) {
+            <p class="field-error">Informe seu nome.</p>
+          }
+        </div>
+      }
+
+      <div class="field">
+        <label for="login-email">E-mail</label>
+        <input id="login-email" type="email" [formField]="form.email" autocomplete="email" />
+        @if (form.email().touched() && form.email().invalid()) {
+          <p class="field-error">Informe um e-mail válido.</p>
+        }
+      </div>
+
+      <div class="field">
+        <label for="login-password">Senha</label>
+        <input
+          id="login-password"
+          type="password"
+          [formField]="form.password"
+          [attr.autocomplete]="mode() === 'login' ? 'current-password' : 'new-password'"
+        />
+        @if (form.password().touched() && form.password().invalid()) {
+          <p class="field-error">A senha deve ter pelo menos 8 caracteres.</p>
+        }
+      </div>
+
+      <button type="submit" class="btn-primary" [disabled]="submitting()">
+        {{ submitting() ? 'Aguarde...' : mode() === 'login' ? 'Entrar' : 'Cadastrar' }}
+      </button>
+    </form>
+
+    <button type="button" class="btn-link" (click)="toggleMode()">
+      {{ mode() === 'login' ? 'Não tem conta? Cadastre-se' : 'Já tem conta? Entrar' }}
+    </button>
+  </section>
+</main>
