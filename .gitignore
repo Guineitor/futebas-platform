@@ -62,5 +62,7 @@ go.work.sum
 Thumbs.db
 Desktop.ini
 
-/app/dist.zip
-*dist.zip
+
+#AGENTIC SQUAD
+.squad-logs/
+.kimi-code/local.toml
