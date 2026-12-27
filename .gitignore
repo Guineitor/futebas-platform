@@ -61,3 +61,6 @@ go.work.sum
 ._*
 Thumbs.db
 Desktop.ini
+
+/app/dist.zip
+*dist.zip
