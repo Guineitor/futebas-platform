@@ -3,6 +3,7 @@ import { TestBed } from '@angular/core/testing';
 import { provideHttpClient } from '@angular/common/http';
 import { HttpTestingController, provideHttpClientTesting } from '@angular/common/http/testing';
 import { TeamContext } from '../../core/team/team-context';
+import { AuthService } from '../../core/auth/auth.service';
 import { Caixa, formatBRL } from './caixa';
 import {
   allButtons,
@@ -30,7 +31,8 @@ describe('Caixa — exibição, permissões e offline', () => {
         provideZonelessChangeDetection(),
         provideHttpClient(),
         provideHttpClientTesting(),
-        { provide: TeamContext, useValue: { activeTeamId, activeRole } }
+        { provide: TeamContext, useValue: { activeTeamId, activeRole } },
+        { provide: AuthService, useValue: { getAccessToken: () => 'jwt-token' } }
       ]
     });
     httpMock = TestBed.inject(HttpTestingController);
@@ -152,5 +154,18 @@ describe('Caixa — exibição, permissões e offline', () => {
     await flushReloads(httpMock, fixture, 'game-1', { balanceCents: 0, entries: [] }, []);
     const alert = (fixture.nativeElement as HTMLElement).querySelector('[role="alert"]');
     expect(alert?.textContent).toContain('confirmadas');
+  });
+
+  it('envia Authorization Bearer nas requisições de caixa', async () => {
+    const fixture = await mountCaixa(httpMock, { charges: [makeCharge({ status: 'PENDING' })] });
+    httpMock
+      .match((r) => r.url.startsWith('/api/teams/team-1/'))
+      .forEach((req) => expect(req.request.headers.get('Authorization')).toBe('Bearer jwt-token'));
+    findButton(fixture, 'Gerar rateio').click();
+    const post = httpMock.expectOne((r) => r.method === 'POST' && r.url.endsWith('/games/game-1/charges'));
+    expect(post.request.headers.get('Authorization')).toBe('Bearer jwt-token');
+    post.flush({ gameId: 'game-1', rentAmountCents: 20000, charges: [makeCharge({ status: 'PENDING' })] });
+    await flushReloads(httpMock, fixture, 'game-1', { balanceCents: 0, entries: [] }, [makeCharge({ status: 'PENDING' })]);
+    expect(httpMock.match(() => true).length).toBe(0);
   });
 });

@@ -3,6 +3,7 @@ import { TestBed } from '@angular/core/testing';
 import { provideHttpClient } from '@angular/common/http';
 import { HttpTestingController, provideHttpClientTesting } from '@angular/common/http/testing';
 import { TeamContext } from '../../core/team/team-context';
+import { AuthService } from '../../core/auth/auth.service';
 import { Caixa } from './caixa';
 import { allButtons, findButton, flushReloads, makeCharge, makeEntry, mountCaixa, pageText } from './caixa-test-utils';
 
@@ -16,6 +17,7 @@ describe('Caixa — baixa Pix, estorno e erros do servidor', () => {
         provideZonelessChangeDetection(),
         provideHttpClient(),
         provideHttpClientTesting(),
+        { provide: AuthService, useValue: { getAccessToken: () => 'jwt-token' } },
         {
           provide: TeamContext,
           useValue: {

@@ -76,7 +76,9 @@ describe('Tarefas', () => {
     tasks = KINDS.map((_, i) => task(i, gameId))
   ): Promise<void> {
     await settle();
-    httpMock.expectOne(`/api/teams/team-1/games/${gameId}/tasks`).flush({ gameId, tasks });
+    const tasksReq = httpMock.expectOne(`/api/teams/team-1/games/${gameId}/tasks`);
+    expect(tasksReq.request.headers.get('Authorization')).toBe('Bearer token');
+    tasksReq.flush({ gameId, tasks });
     httpMock
       .match('/api/teams/team-1/members')
       .filter((req) => !req.cancelled)
