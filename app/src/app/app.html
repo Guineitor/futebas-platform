@@ -6,18 +6,48 @@
   @if (auth.initializing()) {
   } @else if (!auth.isAuthenticated()) {
     <app-login/>
-  } @else {
-    <div class="rachas-entry-bar">
-      <button type="button" class="rachas-entry-btn" (click)="toggleRachas()">
-        {{ showRachas() ? 'Voltar ao início' : 'Abrir meus rachas' }}
-      </button>
+  } @else if (!onboarding.completed() && !skipOnboardingGate()) {
+    <app-onboarding/>
+    <div class="mvp-onboarding-bar">
+      <button type="button" class="mvp-onboarding-skip" (click)="enterMvpFromOnboarding()">Acessar meus rachas</button>
     </div>
-    @if (showRachas()) {
-      <app-rachas/>
-    } @else if (!onboarding.completed()) {
-      <app-onboarding/>
+  } @else {
+    <header class="mvp-header">
+      <div class="mvp-brand">
+        <span class="mvp-logo">Futebas</span>
+        @if (teamContext.activeTeam(); as team) {
+          <span class="mvp-team-name">{{ team.name }}</span>
+        }
+      </div>
+      <button type="button" class="mvp-logout-btn" (click)="onLogout()">Sair</button>
+    </header>
+
+    @if (teamContext.activeTeamId()) {
+      <nav aria-label="Navegação do racha" class="mvp-tabs">
+        @for (tab of tabs; track tab.id) {
+          <button
+            type="button"
+            [class.active]="activeTab() === tab.id"
+            [attr.aria-pressed]="activeTab() === tab.id"
+            (click)="selectTab(tab.id)"
+          >{{ tab.label }}</button>
+        }
+      </nav>
+      <main class="mvp-content">
+        @if (activeTab() === 'rachas') {
+          <app-rachas/>
+        } @else if (activeTab() === 'jogo') {
+          <app-jogo/>
+        } @else if (activeTab() === 'caixa') {
+          <app-caixa/>
+        } @else {
+          <app-tarefas/>
+        }
+      </main>
     } @else {
-      <app-shell/>
+      <main class="mvp-content">
+        <app-rachas/>
+      </main>
     }
   }
 
