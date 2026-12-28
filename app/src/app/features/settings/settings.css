@@ -1,0 +1,10 @@
+:host { display: block; }
+.settings-page { max-width: 640px; margin: 0 auto; padding: 24px 16px 32px; box-sizing: border-box; }
+.settings-page h1 { font-family: var(--font-display, sans-serif); font-size: 2rem; margin: 0 0 20px; }
+.settings-actions { display: flex; flex-direction: column; gap: 16px; }
+.settings-btn { min-height: 48px; width: 100%; border-radius: 14px; padding: 12px 18px; font: inherit; font-weight: 700; display: inline-flex; align-items: center; justify-content: center; gap: 8px; cursor: pointer; box-sizing: border-box; }
+.btn-create { background: var(--accent-primary, #f6d56b); border: 1px solid #c9ae4c; color: #163e3b; }
+.btn-create[aria-expanded='true'] { background: var(--surface-tint, #eef6f2); border-color: var(--surface-ink, #2a6662); }
+.settings-logout { margin-top: 40px; padding-top: 24px; border-top: 1px solid var(--border-subtle, #d8e5df); }
+.btn-logout { background: #fff; border: 1px solid #c98a84; color: #8c241b; }
+.settings-btn:focus-visible { outline: 3px solid var(--accent-highlight, #f6d56b); outline-offset: 3px; }

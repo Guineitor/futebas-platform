@@ -6,50 +6,125 @@
   @if (auth.initializing()) {
   } @else if (!auth.isAuthenticated()) {
     <app-login/>
-  } @else if (!onboarding.completed() && !skipOnboardingGate()) {
+  } @else if (!teamContext.loaded()) {
+    <main class="shell-status">
+      @if (teamContext.loadError()) {
+        <p role="alert">{{ teamContext.loadError() }}</p>
+        <button type="button" (click)="retryLoadTeams()">Tentar novamente</button>
+      } @else {
+        <p role="status">Carregando seus rachas...</p>
+      }
+    </main>
+  } @else if (teamContext.teams().length === 0 && !onboarding.completed() && !skipOnboardingGate()) {
     <app-onboarding/>
     <div class="mvp-onboarding-bar">
       <button type="button" class="mvp-onboarding-skip" (click)="enterMvpFromOnboarding()">Acessar meus rachas</button>
     </div>
   } @else {
-    <header class="mvp-header">
-      <div class="mvp-brand">
-        <span class="mvp-logo">Futebas</span>
-        @if (teamContext.activeTeam(); as team) {
-          <span class="mvp-team-name">{{ team.name }}</span>
-        }
-      </div>
-      <button type="button" class="mvp-logout-btn" (click)="onLogout()">Sair</button>
-    </header>
+    <div class="mvp-shell">
+      @if (activeTab() === 'inicio') {
+        <div class="home-topbar">
+          <span class="home-brand">Futebas</span>
+          @if (teamContext.activeTeam(); as active) {
+            <div class="racha-switcher">
+              <button
+                type="button"
+                class="racha-switcher-btn"
+                aria-haspopup="true"
+                [attr.aria-expanded]="rachaMenuOpen()"
+                [attr.aria-controls]="'racha-switcher-list'"
+                (click)="rachaMenuOpen.update((open) => !open)"
+              >
+                <span class="racha-switcher-name">{{ active.name }}</span>
+                <svg lucideChevronsUpDown [size]="16" aria-hidden="true"></svg>
+              </button>
+              @if (rachaMenuOpen()) {
+                <button
+                  type="button"
+                  class="racha-menu-backdrop"
+                  aria-label="Fechar lista de rachas"
+                  (click)="rachaMenuOpen.set(false)"
+                ></button>
+                <div id="racha-switcher-list" class="racha-switcher-list" role="group" aria-label="Meus rachas">
+                  @for (team of teamContext.teams(); track team.id) {
+                    <button
+                      type="button"
+                      class="racha-option"
+                      [class.selected]="team.id === teamContext.activeTeamId()"
+                      [attr.aria-pressed]="team.id === teamContext.activeTeamId()"
+                      (click)="chooseTeam(team.id)"
+                    >
+                      <span class="racha-option-info">
+                        <strong>{{ team.name }}</strong>
+                        <small>{{ roleLabel(team.role) }}</small>
+                      </span>
+                      @if (team.id === teamContext.activeTeamId()) {
+                        <svg lucideCheck [size]="18" aria-hidden="true"></svg>
+                      }
+                    </button>
+                  }
+                </div>
+              }
+            </div>
+          }
+        </div>
 
-    @if (teamContext.activeTeamId()) {
-      <nav aria-label="Navegação do racha" class="mvp-tabs">
-        @for (tab of tabs; track tab.id) {
+        @if (teamContext.activeTeamId()) {
+          <nav aria-label="Seções do racha" class="home-subtabs">
+            @for (tab of tabs; track tab.id) {
+              <button
+                type="button"
+                [class.active]="homeSubTab() === tab.id"
+                [attr.aria-pressed]="homeSubTab() === tab.id"
+                (click)="selectHomeSubTab(tab.id)"
+              >{{ tab.label }}</button>
+            }
+          </nav>
+          <main class="mvp-content">
+            @if (homeSubTab() === 'rachas') {
+              <app-rachas/>
+            } @else if (homeSubTab() === 'jogo') {
+              <app-jogo/>
+            } @else if (homeSubTab() === 'caixa') {
+              <app-caixa/>
+            } @else {
+              <app-tarefas/>
+            }
+          </main>
+        } @else {
+          <main class="mvp-content">
+            <app-rachas/>
+          </main>
+        }
+      } @else if (activeTab() === 'estatisticas') {
+        <main class="mvp-content">
+          <app-stats/>
+        </main>
+      } @else {
+        <main class="mvp-content">
+          <app-settings (logoutRequested)="onLogout()" (rachaCreated)="onRachaCreatedFromSettings()"/>
+        </main>
+      }
+
+      <nav aria-label="Navegação principal" class="bottom-nav">
+        @for (item of bottomTabs; track item.id) {
           <button
             type="button"
-            [class.active]="activeTab() === tab.id"
-            [attr.aria-pressed]="activeTab() === tab.id"
-            (click)="selectTab(tab.id)"
-          >{{ tab.label }}</button>
+            [class.active]="activeTab() === item.id"
+            [attr.aria-current]="activeTab() === item.id ? 'page' : null"
+            (click)="selectBottomTab(item.id)"
+          >
+            @if (item.id === 'inicio') {
+              <svg lucideHouse [size]="20" aria-hidden="true"></svg>
+            } @else if (item.id === 'estatisticas') {
+              <svg lucideChartColumn [size]="20" aria-hidden="true"></svg>
+            } @else {
+              <svg lucideSettings [size]="20" aria-hidden="true"></svg>
+            }
+            <span>{{ item.label }}</span>
+          </button>
         }
       </nav>
-      <main class="mvp-content">
-        @if (activeTab() === 'rachas') {
-          <app-rachas/>
-        } @else if (activeTab() === 'jogo') {
-          <app-jogo/>
-        } @else if (activeTab() === 'caixa') {
-          <app-caixa/>
-        } @else {
-          <app-tarefas/>
-        }
-      </main>
-    } @else {
-      <main class="mvp-content">
-        <app-rachas/>
-      </main>
-    }
+    </div>
   }
-
-  <app-overlays/>
 </div>

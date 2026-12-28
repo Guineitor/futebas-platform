@@ -1,0 +1,26 @@
+<section class="settings-page" aria-labelledby="settings-title">
+  <h1 id="settings-title">Ajustes</h1>
+
+  <div class="settings-actions">
+    <button
+      type="button"
+      class="settings-btn btn-create"
+      [attr.aria-expanded]="createOpen()"
+      (click)="toggleCreateForm()"
+    >
+      <svg lucidePlus [size]="20" aria-hidden="true"></svg>
+      Criar novo racha
+    </button>
+
+    @if (createOpen()) {
+      <app-create-racha-form (created)="onCreated($event)"/>
+    }
+  </div>
+
+  <div class="settings-logout">
+    <button type="button" class="settings-btn btn-logout" (click)="logoutRequested.emit()">
+      <svg lucideLogOut [size]="20" aria-hidden="true"></svg>
+      Sair
+    </button>
+  </div>
+</section>

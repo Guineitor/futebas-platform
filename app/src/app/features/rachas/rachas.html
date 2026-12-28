@@ -99,61 +99,7 @@
   }
 
   <div class="forms-grid">
-    <section class="panel" aria-labelledby="create-team-title">
-      <h2 id="create-team-title">Criar racha</h2>
-      <form (submit)="onCreateSubmit($event)" novalidate>
-        <label for="team-name">Nome do racha</label>
-        <input id="team-name" type="text" [formField]="createForm.name" placeholder="Ex.: Racha das Quintas">
-        @if (createForm.name().touched() && createForm.name().invalid()) {
-          <p class="field-error">{{ createForm.name().errors()[0]?.message }}</p>
-        }
-
-        <label for="team-kind">Tipo de racha</label>
-        <select id="team-kind" [formField]="createForm.kind">
-          <option value="racha_ancora">Racha âncora</option>
-          <option value="coletivo">Coletivo</option>
-        </select>
-
-        <div class="two-cols">
-          <div>
-            <label for="team-weekday">Dia da semana</label>
-            <select id="team-weekday" [formField]="createForm.weekday">
-              <option value="">A definir</option>
-              <option value="segunda-feira">Segunda-feira</option>
-              <option value="terça-feira">Terça-feira</option>
-              <option value="quarta-feira">Quarta-feira</option>
-              <option value="quinta-feira">Quinta-feira</option>
-              <option value="sexta-feira">Sexta-feira</option>
-              <option value="sábado">Sábado</option>
-              <option value="domingo">Domingo</option>
-            </select>
-          </div>
-          <div>
-            <label for="team-start-time">Horário</label>
-            <input id="team-start-time" type="text" inputmode="numeric" placeholder="20:00" [formField]="createForm.startTime">
-          </div>
-        </div>
-
-        <label for="team-venue">Quadra / local</label>
-        <input id="team-venue" type="text" [formField]="createForm.venueName" placeholder="Ex.: Arena Central">
-
-        <label for="team-rent">Aluguel (R$)</label>
-        <input id="team-rent" type="text" inputmode="decimal" [formField]="createForm.rentAmount">
-        @if (createForm.rentAmount().touched() && createForm.rentAmount().invalid()) {
-          <p class="field-error">{{ createForm.rentAmount().errors()[0]?.message }}</p>
-        }
-
-        <label for="team-welcome">Texto de boas-vindas</label>
-        <textarea id="team-welcome" rows="3" [formField]="createForm.welcomeText" placeholder="Chegue 15 min antes, traga chuteira society e água."></textarea>
-
-        @if (createError()) {
-          <p role="alert" class="alert-text">{{ createError() }}</p>
-        }
-        <button type="submit" class="btn-primary" [disabled]="creating()">
-          {{ creating() ? 'Criando...' : 'Criar racha' }}
-        </button>
-      </form>
-    </section>
+    <app-create-racha-form (created)="onRachaCreated($event)"/>
 
     <section class="panel" aria-labelledby="join-team-title">
       <h2 id="join-team-title">Entrar por código</h2>
