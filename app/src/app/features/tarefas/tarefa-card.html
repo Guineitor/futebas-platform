@@ -1,0 +1,48 @@
+<article class="task-card">
+  <div class="task-heading">
+    <h2>{{ titles[task().kind] }}</h2>
+    <span class="badge" [class]="'badge ' + task().status">
+      {{ statusLabels[task().status] }}
+    </span>
+  </div>
+
+  <p class="assignee">
+    Responsável: <strong>{{ task().assigneeName || 'Ninguém assumiu ainda' }}</strong>
+  </p>
+
+  <div class="actions">
+    @if (task().status === 'open' && userId()) {
+      <button
+        type="button"
+        class="primary"
+        [disabled]="submitting() || task().assigneeId === userId()"
+        (click)="claim.emit(task())"
+      >
+        Eu levo
+      </button>
+    }
+    @if (task().status === 'open') {
+      <button type="button" [disabled]="submitting()" (click)="advance.emit(task())">
+        Marquei como feito
+      </button>
+    } @else if (task().status === 'done') {
+      <button type="button" [disabled]="submitting()" (click)="advance.emit(task())">
+        Confirmar
+      </button>
+    }
+  </div>
+
+  <div class="assignee-field">
+    <label [for]="'assignee-' + task().id">Trocar responsável</label>
+    <select
+      [id]="'assignee-' + task().id"
+      [formField]="assigneeForm.assigneeId"
+      (change)="onAssigneeChange($event)"
+    >
+      <option value="">Liberar tarefa</option>
+      @for (member of members(); track member.userId) {
+        <option [value]="member.userId">{{ member.name }}</option>
+      }
+    </select>
+  </div>
+</article>

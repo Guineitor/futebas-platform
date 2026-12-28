@@ -1,0 +1,75 @@
+.tarefas {
+  display: grid;
+  gap: 1rem;
+  width: 100%;
+  max-width: 100%;
+  padding: 1rem;
+  box-sizing: border-box;
+  overflow-wrap: anywhere;
+}
+
+.header h1 {
+  margin: 0.15rem 0 0;
+  font-size: clamp(1.5rem, 5vw, 2rem);
+}
+
+.eyebrow {
+  margin: 0;
+  font-size: 0.85rem;
+  font-weight: 600;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+}
+
+.support,
+.summary,
+.notice {
+  margin: 0;
+}
+
+.task-list {
+  display: grid;
+  gap: 0.85rem;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 17rem), 1fr));
+}
+
+.empty {
+  display: grid;
+  justify-items: start;
+  gap: 0.75rem;
+  padding: 1rem;
+  border: 1px dashed #b8c2cf;
+  border-radius: 0.85rem;
+}
+
+.empty p {
+  margin: 0;
+}
+
+button {
+  min-height: 44px;
+  min-width: 44px;
+  max-width: 100%;
+  padding: 0.6rem 1rem;
+  border: 1px solid #17643a;
+  border-radius: 0.65rem;
+  background: #17643a;
+  color: #ffffff;
+  font: inherit;
+  cursor: pointer;
+}
+
+button:disabled {
+  cursor: not-allowed;
+  opacity: 0.6;
+}
+
+button:focus-visible {
+  outline: 3px solid #246bfe;
+  outline-offset: 2px;
+}
+
+.error {
+  margin: 0;
+  color: #9b1c1c;
+}
