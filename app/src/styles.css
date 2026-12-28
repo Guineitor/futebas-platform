@@ -123,7 +123,7 @@ input[type="checkbox"] { width: 19px; height: 19px; min-height: 19px; accent-col
 .onboarding-story { background: var(--p-mint); color: var(--p-forest); border-radius: var(--radius-lg); padding: clamp(24px, 4vw, 48px); display: flex; flex-direction: column; justify-content: space-between; min-height: calc(100dvh - 28px); position: relative; overflow: hidden; }
 .story-top { display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap; }
 .brand-lockup { display: flex; align-items: center; gap: 12px; font-family: var(--font-display); font-size: 2rem; font-weight: 800; letter-spacing: -.03em; }
-.edition-pill { font-size: .68rem; font-weight: 700; letter-spacing: .1em; border: 1px solid oklch(41.6% .075 179.4 / .35); padding: 7px 11px; border-radius: 99px; }
+.copy-feedback { font-size: .85rem; margin: -10px 0 16px; font-weight: 600; }
 .story-copy { margin: auto 0 20px; padding-top: 40px; position: relative; z-index: 2; }
 .story-copy h1 { font-family: var(--font-display); font-size: clamp(3.8rem, 6.6vw, 6.4rem); font-weight: 800; text-transform: uppercase; line-height: .88; letter-spacing: -.035em; margin-bottom: 24px; }
 .story-copy h1 em { font-style: normal; background: var(--p-pink); padding: 0 10px 4px; border-radius: 10px; display: inline-block; transform: rotate(-2deg); }
