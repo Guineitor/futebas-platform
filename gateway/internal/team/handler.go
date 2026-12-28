@@ -1,0 +1,185 @@
+package team
+
+import (
+	"encoding/json"
+	"errors"
+	"io"
+	"net/http"
+
+	"futebas/gateway/internal/auth"
+)
+
+// Handler expõe os casos de uso de team via net/http.
+type Handler struct {
+	svc *Service
+}
+
+func NewHandler(svc *Service) *Handler { return &Handler{svc: svc} }
+
+// RegisterRoutes registra as rotas de team em mux. O mux deve estar sob AuthMiddleware.
+func RegisterRoutes(mux *http.ServeMux, h *Handler) {
+	mux.HandleFunc("POST /api/teams", h.createTeam)
+	mux.HandleFunc("GET /api/teams", h.listTeams)
+	mux.HandleFunc("POST /api/teams/join", h.joinTeam)
+	mux.HandleFunc("GET /api/teams/{teamId}", h.getTeam)
+	mux.HandleFunc("GET /api/teams/{teamId}/members", h.listMembers)
+	mux.HandleFunc("PATCH /api/teams/{teamId}/members/{userId}/role", h.updateRole)
+}
+
+type createTeamRequest struct {
+	Name            string `json:"name"`
+	Kind            string `json:"kind"`
+	Weekday         string `json:"weekday"`
+	StartTime       string `json:"startTime"`
+	VenueName       string `json:"venueName"`
+	RentAmountCents *int64 `json:"rentAmountCents"`
+	WelcomeText     string `json:"welcomeText"`
+}
+
+type joinTeamRequest struct {
+	InviteCode string `json:"inviteCode"`
+}
+
+type updateRoleRequest struct {
+	Role string `json:"role"`
+}
+
+func writeJSON(w http.ResponseWriter, status int, v any) {
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(status)
+	_ = json.NewEncoder(w).Encode(v)
+}
+
+func writeError(w http.ResponseWriter, status int, code, msg string) {
+	writeJSON(w, status, map[string]any{
+		"error": map[string]string{"code": code, "message": msg},
+	})
+}
+
+func writeServiceError(w http.ResponseWriter, err error) {
+	var be *Error
+	if errors.As(err, &be) {
+		writeError(w, be.Status, be.Code, be.Message)
+		return
+	}
+	writeError(w, http.StatusInternalServerError, "INTERNAL_ERROR", "Erro interno do servidor.")
+}
+
+func decodeBody(w http.ResponseWriter, r *http.Request, dst any) bool {
+	r.Body = http.MaxBytesReader(w, r.Body, 1<<20)
+	dec := json.NewDecoder(r.Body)
+	if err := dec.Decode(dst); err != nil {
+		writeError(w, http.StatusBadRequest, "VALIDATION_ERROR", "Corpo da requisição inválido.")
+		return false
+	}
+	if err := dec.Decode(&struct{}{}); !errors.Is(err, io.EOF) {
+		writeError(w, http.StatusBadRequest, "VALIDATION_ERROR", "Corpo da requisição inválido.")
+		return false
+	}
+	return true
+}
+
+func requestUserID(w http.ResponseWriter, r *http.Request) (string, bool) {
+	id, ok := auth.UserIDFromContext(r.Context())
+	if !ok {
+		writeError(w, http.StatusUnauthorized, "UNAUTHORIZED", "Sessão inválida ou expirada.")
+	}
+	return id, ok
+}
+
+func (h *Handler) createTeam(w http.ResponseWriter, r *http.Request) {
+	userID, ok := requestUserID(w, r)
+	if !ok {
+		return
+	}
+	var body createTeamRequest
+	if !decodeBody(w, r, &body) {
+		return
+	}
+	if body.RentAmountCents == nil {
+		writeError(w, http.StatusBadRequest, "VALIDATION_ERROR", "rentAmountCents é obrigatório.")
+		return
+	}
+	t, err := h.svc.Create(r.Context(), userID, CreateTeamInput{
+		Name: body.Name, Kind: body.Kind, Weekday: body.Weekday, StartTime: body.StartTime,
+		VenueName: body.VenueName, RentAmountCents: *body.RentAmountCents, WelcomeText: body.WelcomeText,
+	})
+	if err != nil {
+		writeServiceError(w, err)
+		return
+	}
+	writeJSON(w, http.StatusCreated, t)
+}
+
+func (h *Handler) listTeams(w http.ResponseWriter, r *http.Request) {
+	userID, ok := requestUserID(w, r)
+	if !ok {
+		return
+	}
+	teams, err := h.svc.ListByUser(r.Context(), userID)
+	if err != nil {
+		writeServiceError(w, err)
+		return
+	}
+	writeJSON(w, http.StatusOK, map[string]any{"teams": teams})
+}
+
+func (h *Handler) joinTeam(w http.ResponseWriter, r *http.Request) {
+	userID, ok := requestUserID(w, r)
+	if !ok {
+		return
+	}
+	var body joinTeamRequest
+	if !decodeBody(w, r, &body) {
+		return
+	}
+	t, err := h.svc.Join(r.Context(), userID, body.InviteCode)
+	if err != nil {
+		writeServiceError(w, err)
+		return
+	}
+	writeJSON(w, http.StatusOK, t)
+}
+
+func (h *Handler) getTeam(w http.ResponseWriter, r *http.Request) {
+	userID, ok := requestUserID(w, r)
+	if !ok {
+		return
+	}
+	t, err := h.svc.GetForMember(r.Context(), r.PathValue("teamId"), userID)
+	if err != nil {
+		writeServiceError(w, err)
+		return
+	}
+	writeJSON(w, http.StatusOK, t)
+}
+
+func (h *Handler) listMembers(w http.ResponseWriter, r *http.Request) {
+	userID, ok := requestUserID(w, r)
+	if !ok {
+		return
+	}
+	members, err := h.svc.ListMembers(r.Context(), r.PathValue("teamId"), userID)
+	if err != nil {
+		writeServiceError(w, err)
+		return
+	}
+	writeJSON(w, http.StatusOK, map[string]any{"members": members})
+}
+
+func (h *Handler) updateRole(w http.ResponseWriter, r *http.Request) {
+	userID, ok := requestUserID(w, r)
+	if !ok {
+		return
+	}
+	var body updateRoleRequest
+	if !decodeBody(w, r, &body) {
+		return
+	}
+	m, err := h.svc.UpdateRole(r.Context(), userID, r.PathValue("teamId"), r.PathValue("userId"), body.Role)
+	if err != nil {
+		writeServiceError(w, err)
+		return
+	}
+	writeJSON(w, http.StatusOK, m)
+}

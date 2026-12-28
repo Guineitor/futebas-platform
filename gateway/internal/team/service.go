@@ -1,0 +1,152 @@
+package team
+
+import (
+	"context"
+	"crypto/rand"
+	"encoding/hex"
+	"errors"
+	"net/http"
+	"strings"
+	"unicode/utf8"
+)
+
+// Service concentra validações e regras de negócio de times e papéis.
+type Service struct {
+	repo Repository
+}
+
+func NewService(repo Repository) *Service { return &Service{repo: repo} }
+
+func validationError(msg string) *Error {
+	return &Error{Status: http.StatusBadRequest, Code: "VALIDATION_ERROR", Message: msg}
+}
+
+func validRole(role string) bool {
+	return role == RolePresidente || role == RoleTesoureira || role == RoleMembro
+}
+
+func newInviteCode() (string, error) {
+	b := make([]byte, 12)
+	if _, err := rand.Read(b); err != nil {
+		return "", err
+	}
+	return hex.EncodeToString(b), nil
+}
+
+// Create cria o time e garante que o criador nasça presidente.
+func (s *Service) Create(ctx context.Context, userID string, in CreateTeamInput) (*Team, error) {
+	in.Name = strings.TrimSpace(in.Name)
+	in.Kind = strings.TrimSpace(in.Kind)
+	in.Weekday = strings.TrimSpace(in.Weekday)
+	in.StartTime = strings.TrimSpace(in.StartTime)
+	in.VenueName = strings.TrimSpace(in.VenueName)
+	in.WelcomeText = strings.TrimSpace(in.WelcomeText)
+	switch {
+	case utf8.RuneCountInString(in.Name) < 2 || utf8.RuneCountInString(in.Name) > 80:
+		return nil, validationError("name deve ter entre 2 e 80 caracteres.")
+	case in.Kind != KindRachaAncora && in.Kind != KindColetivo:
+		return nil, validationError("kind deve ser racha_ancora ou coletivo.")
+	case in.RentAmountCents < 0:
+		return nil, validationError("rentAmountCents deve ser maior ou igual a zero.")
+	case utf8.RuneCountInString(in.Weekday) > 20:
+		return nil, validationError("weekday deve ter no máximo 20 caracteres.")
+	case utf8.RuneCountInString(in.StartTime) > 10:
+		return nil, validationError("startTime deve ter no máximo 10 caracteres.")
+	case utf8.RuneCountInString(in.VenueName) > 120:
+		return nil, validationError("venueName deve ter no máximo 120 caracteres.")
+	case utf8.RuneCountInString(in.WelcomeText) > 500:
+		return nil, validationError("welcomeText deve ter no máximo 500 caracteres.")
+	}
+
+	for range 3 {
+		code, err := newInviteCode()
+		if err != nil {
+			return nil, err
+		}
+		created, err := s.repo.CreateTeam(ctx, &Team{
+			Name: in.Name, Kind: in.Kind, Weekday: in.Weekday, StartTime: in.StartTime,
+			VenueName: in.VenueName, RentAmountCents: in.RentAmountCents, WelcomeText: in.WelcomeText,
+			InviteCode: code, CreatedBy: userID,
+		})
+		if errors.Is(err, ErrInviteCodeTaken) {
+			continue
+		}
+		if err != nil {
+			return nil, err
+		}
+		created.Role = RolePresidente
+		return created, nil
+	}
+	return nil, errors.New("não foi possível gerar invite_code único")
+}
+
+func (s *Service) ListByUser(ctx context.Context, userID string) ([]Team, error) {
+	teams, err := s.repo.ListByUser(ctx, userID)
+	if teams == nil && err == nil {
+		teams = []Team{}
+	}
+	return teams, err
+}
+
+func (s *Service) GetForMember(ctx context.Context, teamID, userID string) (*Team, error) {
+	t, err := s.repo.GetForMember(ctx, teamID, userID)
+	if err != nil {
+		return nil, err
+	}
+	if t == nil {
+		return nil, &Error{Status: http.StatusForbidden, Code: "FORBIDDEN", Message: "Você não é membra deste time."}
+	}
+	return t, nil
+}
+
+func (s *Service) Join(ctx context.Context, userID, inviteCode string) (*Team, error) {
+	code := strings.TrimSpace(inviteCode)
+	if utf8.RuneCountInString(code) < 4 {
+		return nil, validationError("inviteCode deve ter pelo menos 4 caracteres.")
+	}
+	t, err := s.repo.FindByInviteCode(ctx, code)
+	if err != nil {
+		return nil, err
+	}
+	if t == nil {
+		return nil, &Error{Status: http.StatusNotFound, Code: "INVITE_NOT_FOUND", Message: "Código de convite não encontrado."}
+	}
+	role, err := s.repo.Join(ctx, t.ID, userID)
+	if err != nil {
+		return nil, err
+	}
+	t.Role = role
+	return t, nil
+}
+
+func (s *Service) ListMembers(ctx context.Context, teamID, userID string) ([]Member, error) {
+	if _, err := s.GetForMember(ctx, teamID, userID); err != nil {
+		return nil, err
+	}
+	members, err := s.repo.ListMembers(ctx, teamID)
+	if members == nil && err == nil {
+		members = []Member{}
+	}
+	return members, err
+}
+
+func (s *Service) UpdateRole(ctx context.Context, actorID, teamID, targetID, role string) (*Member, error) {
+	if !validRole(role) {
+		return nil, validationError("role deve ser presidente, tesoureira ou membro.")
+	}
+	actorTeam, err := s.GetForMember(ctx, teamID, actorID)
+	if err != nil {
+		return nil, err
+	}
+	if actorTeam.Role != RolePresidente {
+		return nil, &Error{Status: http.StatusForbidden, Code: "FORBIDDEN_ROLE", Message: "Somente a presidente pode alterar papéis."}
+	}
+	m, err := s.repo.UpdateMemberRole(ctx, teamID, targetID, role)
+	if err != nil {
+		return nil, err
+	}
+	if m == nil {
+		return nil, &Error{Status: http.StatusNotFound, Code: "NOT_FOUND", Message: "Membra não encontrada neste time."}
+	}
+	return m, nil
+}
