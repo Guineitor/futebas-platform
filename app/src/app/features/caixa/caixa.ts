@@ -1,0 +1,239 @@
+import { HttpErrorResponse } from '@angular/common/http';
+import { Component, DestroyRef, OnInit, computed, inject, signal } from '@angular/core';
+import { firstValueFrom } from 'rxjs';
+import { TeamContext } from '../../core/team/team-context';
+import { CaixaApiService } from './caixa-api.service';
+import { CaixaGame, Charge, LedgerEntry } from './caixa.model';
+
+const BRL = new Intl.NumberFormat('pt-BR', { style: 'currency', currency: 'BRL' });
+const DATE_TIME = new Intl.DateTimeFormat('pt-BR', {
+  day: '2-digit',
+  month: '2-digit',
+  year: 'numeric',
+  hour: '2-digit',
+  minute: '2-digit',
+  timeZone: 'America/Bahia'
+});
+
+export function formatBRL(cents: number): string {
+  return BRL.format(cents / 100).replace(/\u00A0/g, ' ');
+}
+
+interface PendingConfirmation {
+  kind: 'settle' | 'reverse';
+  charge: Charge;
+}
+
+function extractErrorCode(err: HttpErrorResponse): string {
+  const body: unknown = err.error;
+  if (!body || typeof body !== 'object' || !('error' in body)) return '';
+  const inner = (body as { error?: unknown }).error;
+  if (!inner || typeof inner !== 'object' || !('code' in inner)) return '';
+  const code = (inner as { code?: unknown }).code;
+  return typeof code === 'string' ? code : '';
+}
+
+function describeError(err: unknown): string {
+  if (!(err instanceof HttpErrorResponse)) {
+    return 'Não foi possível concluir a operação. Tente novamente.';
+  }
+  const code = extractErrorCode(err);
+  if (code === 'NO_CONFIRMED_RSVP') {
+    return 'Não há jogadoras confirmadas para ratear. Confirme a presença no jogo antes de gerar o rateio.';
+  }
+  if (code === 'ALREADY_REVERSED') {
+    return 'Esta cobrança já foi estornada. Confira o extrato atualizado abaixo.';
+  }
+  if (code === 'CHARGE_NOT_PAID') {
+    return 'Só é possível estornar uma cobrança que já foi paga.';
+  }
+  if (code === 'CHARGE_VOID') {
+    return 'Esta cobrança está anulada e não pode receber baixa Pix.';
+  }
+  if (err.status === 403) {
+    return 'Sem permissão: somente a tesoureira pode realizar esta operação no caixa.';
+  }
+  return 'Não foi possível concluir a operação. Verifique sua conexão e tente novamente.';
+}
+
+@Component({
+  selector: 'app-caixa',
+  templateUrl: './caixa.html',
+  styleUrl: './caixa.css'
+})
+export class Caixa implements OnInit {
+  private readonly api = inject(CaixaApiService);
+  private readonly destroyRef = inject(DestroyRef);
+  private readonly teamContext = inject(TeamContext);
+
+  private readonly balanceState = signal(0);
+  private readonly entriesState = signal<LedgerEntry[]>([]);
+  private readonly gamesState = signal<CaixaGame[]>([]);
+  private readonly selectedGameIdState = signal<string | null>(null);
+  private readonly chargesState = signal<Charge[]>([]);
+
+  readonly balanceCents = this.balanceState.asReadonly();
+  readonly entries = this.entriesState.asReadonly();
+  readonly games = this.gamesState.asReadonly();
+  readonly selectedGameId = this.selectedGameIdState.asReadonly();
+  readonly charges = this.chargesState.asReadonly();
+
+  readonly submitting = signal(false);
+  readonly errorMessage = signal('');
+  readonly online = signal(typeof navigator === 'undefined' ? true : navigator.onLine);
+  readonly pendingAction = signal<PendingConfirmation | null>(null);
+  readonly reverseNote = signal('');
+
+  readonly hasTeam = computed(() => this.teamContext.activeTeamId() !== null);
+  readonly isTreasurer = computed(() => this.teamContext.activeRole() === 'tesoureira');
+
+  ngOnInit(): void {
+    const onOnline = () => this.online.set(true);
+    const onOffline = () => this.online.set(false);
+    window.addEventListener('online', onOnline);
+    window.addEventListener('offline', onOffline);
+    this.destroyRef.onDestroy(() => {
+      window.removeEventListener('online', onOnline);
+      window.removeEventListener('offline', onOffline);
+    });
+    void this.reload();
+  }
+
+  async reload(): Promise<void> {
+    this.errorMessage.set('');
+    this.pendingAction.set(null);
+    const teamId = this.teamContext.activeTeamId();
+    if (!teamId) {
+      this.balanceState.set(0);
+      this.entriesState.set([]);
+      this.gamesState.set([]);
+      this.selectedGameIdState.set(null);
+      this.chargesState.set([]);
+      return;
+    }
+    await Promise.all([this.loadLedger(teamId, false), this.loadGames(teamId)]);
+  }
+
+  onGameChange(event: Event): void {
+    const gameId = (event.target as HTMLSelectElement).value;
+    this.selectedGameIdState.set(gameId);
+    this.chargesState.set([]);
+    const teamId = this.teamContext.activeTeamId();
+    if (teamId && gameId) void this.loadCharges(teamId, gameId, false);
+  }
+
+  openConfirm(kind: 'settle' | 'reverse', charge: Charge): void {
+    if (this.submitting() || !this.online()) return;
+    this.errorMessage.set('');
+    this.reverseNote.set('');
+    this.pendingAction.set({ kind, charge });
+  }
+
+  cancelConfirm(): void {
+    if (!this.submitting()) this.pendingAction.set(null);
+  }
+
+  onReverseNoteInput(event: Event): void {
+    this.reverseNote.set((event.target as HTMLInputElement).value);
+  }
+
+  async generateRateio(): Promise<void> {
+    const teamId = this.teamContext.activeTeamId();
+    const gameId = this.selectedGameId();
+    if (this.submitting() || !this.online() || !teamId || !gameId) return;
+    this.submitting.set(true);
+    this.errorMessage.set('');
+    try {
+      await firstValueFrom(this.api.generateCharges(teamId, gameId));
+    } catch (err) {
+      this.errorMessage.set(describeError(err));
+    } finally {
+      await this.reloadFinancials(teamId, gameId);
+      this.submitting.set(false);
+    }
+  }
+
+  async confirmPending(): Promise<void> {
+    const pending = this.pendingAction();
+    const teamId = this.teamContext.activeTeamId();
+    if (!pending || !teamId || this.submitting() || !this.online()) return;
+    this.submitting.set(true);
+    this.errorMessage.set('');
+    try {
+      if (pending.kind === 'settle') {
+        await firstValueFrom(this.api.settleCharge(teamId, pending.charge.id));
+      } else {
+        await firstValueFrom(this.api.reverseCharge(teamId, pending.charge.id, this.reverseNote()));
+      }
+    } catch (err) {
+      this.errorMessage.set(describeError(err));
+    } finally {
+      this.pendingAction.set(null);
+      await this.reloadFinancials(teamId, pending.charge.gameId);
+      this.submitting.set(false);
+    }
+  }
+
+  formatBRL(cents: number): string {
+    return formatBRL(cents);
+  }
+
+  formatSigned(cents: number): string {
+    return cents > 0 ? `+${formatBRL(cents)}` : formatBRL(cents);
+  }
+
+  formatDate(iso: string): string {
+    const date = new Date(iso);
+    return Number.isNaN(date.getTime()) ? iso : DATE_TIME.format(date);
+  }
+
+  kindLabel(kind: LedgerEntry['kind']): string {
+    return kind === 'charge_payment' ? 'Pagamento Pix' : 'Estorno';
+  }
+
+  entryName(entry: LedgerEntry): string {
+    return entry.displayName || entry.note || 'Lançamento do caixa';
+  }
+
+  statusLabel(status: Charge['status']): string {
+    if (status === 'PENDING') return 'Pendente';
+    if (status === 'PAID') return 'Paga';
+    return 'Estornada';
+  }
+
+  private async reloadFinancials(teamId: string, gameId: string): Promise<void> {
+    await Promise.all([this.loadLedger(teamId, true), this.loadCharges(teamId, gameId, true)]);
+  }
+
+  private async loadLedger(teamId: string, silent: boolean): Promise<void> {
+    try {
+      const ledger = await firstValueFrom(this.api.getLedger(teamId));
+      this.balanceState.set(ledger.balanceCents);
+      this.entriesState.set(ledger.entries);
+    } catch {
+      if (!silent) this.errorMessage.set('Não foi possível carregar o saldo e o extrato do caixa.');
+    }
+  }
+
+  private async loadGames(teamId: string): Promise<void> {
+    try {
+      const games = await firstValueFrom(this.api.listGames(teamId));
+      this.gamesState.set(games);
+      const firstId = games[0]?.id ?? null;
+      this.selectedGameIdState.set(firstId);
+      this.chargesState.set([]);
+      if (firstId) await this.loadCharges(teamId, firstId, false);
+    } catch {
+      this.errorMessage.set('Não foi possível carregar os jogos do racha.');
+    }
+  }
+
+  private async loadCharges(teamId: string, gameId: string, silent: boolean): Promise<void> {
+    try {
+      const response = await firstValueFrom(this.api.getCharges(teamId, gameId));
+      this.chargesState.set(response.charges);
+    } catch {
+      if (!silent) this.errorMessage.set('Não foi possível carregar as cobranças deste jogo.');
+    }
+  }
+}

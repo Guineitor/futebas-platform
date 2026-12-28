@@ -1,0 +1,224 @@
+:host {
+  display: block;
+  max-width: 100%;
+  color: #1f2937;
+}
+
+.caixa-page {
+  display: flex;
+  flex-direction: column;
+  gap: 1rem;
+  max-width: 760px;
+  margin: 0 auto;
+  padding: 1rem;
+  box-sizing: border-box;
+}
+
+h1, h2, p {
+  margin: 0;
+  overflow-wrap: anywhere;
+}
+
+h1 { font-size: 1.4rem; }
+h2 { font-size: 1.1rem; }
+
+.balance-card,
+.charges-section,
+.ledger-section {
+  background: #ffffff;
+  border: 1px solid #e5e7eb;
+  border-radius: 12px;
+  padding: 1rem;
+  display: flex;
+  flex-direction: column;
+  gap: 0.85rem;
+  max-width: 100%;
+  box-sizing: border-box;
+}
+
+.balance-value {
+  font-size: 2rem;
+  font-weight: 700;
+  color: #166534;
+}
+
+.balance-hint {
+  font-size: 0.85rem;
+  color: #4b5563;
+}
+
+.empty-state,
+.permission-notice {
+  font-size: 0.92rem;
+  color: #374151;
+}
+
+.permission-notice {
+  background: #f3f4f6;
+  border-left: 4px solid #6b7280;
+  padding: 0.75rem;
+  border-radius: 6px;
+}
+
+.offline-banner {
+  background: #fef3c7;
+  color: #92400e;
+  padding: 0.75rem;
+  border-radius: 8px;
+  font-weight: 600;
+}
+
+.error-banner {
+  background: #fee2e2;
+  color: #991b1b;
+  padding: 0.75rem;
+  border-radius: 8px;
+  font-weight: 600;
+}
+
+.field-group {
+  display: flex;
+  flex-direction: column;
+  gap: 0.35rem;
+  max-width: 100%;
+}
+
+label {
+  font-size: 0.88rem;
+  font-weight: 600;
+}
+
+select,
+input {
+  min-height: 44px;
+  padding: 0.5rem 0.75rem;
+  border: 1px solid #9ca3af;
+  border-radius: 8px;
+  font-size: 1rem;
+  background: #fff;
+  width: 100%;
+  max-width: 100%;
+  box-sizing: border-box;
+}
+
+.charges-list,
+.ledger-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 0.65rem;
+}
+
+.charge-item,
+.ledger-item {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  align-items: center;
+  gap: 0.65rem;
+  padding: 0.75rem;
+  border: 1px solid #e5e7eb;
+  border-radius: 8px;
+  max-width: 100%;
+  box-sizing: border-box;
+}
+
+.ledger-item {
+  flex-direction: column;
+  align-items: flex-start;
+}
+
+.charge-info {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.5rem;
+}
+
+.charge-amount {
+  font-weight: 600;
+}
+
+.badge {
+  padding: 0.2rem 0.55rem;
+  border-radius: 999px;
+  font-size: 0.78rem;
+  font-weight: 700;
+}
+
+.badge-pending { background: #fef3c7; color: #92400e; }
+.badge-paid { background: #dcfce7; color: #166534; }
+.badge-void { background: #fee2e2; color: #991b1b; }
+
+.charge-actions,
+.rateio-actions,
+.confirm-buttons {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+}
+
+.btn {
+  min-height: 44px;
+  min-width: 44px;
+  padding: 0.55rem 1rem;
+  border: 1px solid transparent;
+  border-radius: 8px;
+  font-size: 0.92rem;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.btn:disabled {
+  opacity: 0.55;
+  cursor: not-allowed;
+}
+
+.btn-primary { background: #166534; color: #ffffff; }
+.btn-danger { background: #b91c1c; color: #ffffff; }
+.btn-secondary { background: #f3f4f6; color: #1f2937; border-color: #d1d5db; }
+
+button:focus-visible,
+select:focus-visible,
+input:focus-visible {
+  outline: 3px solid #2563eb;
+  outline-offset: 2px;
+}
+
+.confirm-card {
+  display: flex;
+  flex-direction: column;
+  gap: 0.75rem;
+  padding: 0.85rem;
+  border: 2px solid #166534;
+  border-radius: 10px;
+  background: #f0fdf4;
+}
+
+.ledger-meta {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+  font-size: 0.85rem;
+  color: #4b5563;
+}
+
+.ledger-kind {
+  font-weight: 700;
+  color: #1f2937;
+}
+
+.ledger-person {
+  font-weight: 600;
+}
+
+.ledger-amount {
+  font-weight: 700;
+  color: #166534;
+}
+
+.ledger-amount.negative {
+  color: #b91c1c;
+}

@@ -1,0 +1,47 @@
+import { HttpClient } from '@angular/common/http';
+import { Service, inject } from '@angular/core';
+import { Observable, map } from 'rxjs';
+import { CaixaGame, Charge, ChargesResponse, GamesResponse, LedgerResponse } from './caixa.model';
+
+@Service()
+export class CaixaApiService {
+  private readonly http = inject(HttpClient);
+  private readonly baseUrl = '/api/teams';
+
+  listGames(teamId: string): Observable<CaixaGame[]> {
+    return this.http
+      .get<GamesResponse>(`${this.baseUrl}/${teamId}/games`)
+      .pipe(map((response) => response.games ?? []));
+  }
+
+  getLedger(teamId: string): Observable<LedgerResponse> {
+    return this.http.get<LedgerResponse>(`${this.baseUrl}/${teamId}/ledger`);
+  }
+
+  getCharges(teamId: string, gameId: string): Observable<ChargesResponse> {
+    return this.http.get<ChargesResponse>(`${this.baseUrl}/${teamId}/games/${gameId}/charges`);
+  }
+
+  generateCharges(teamId: string, gameId: string): Observable<ChargesResponse> {
+    return this.http.post<ChargesResponse>(
+      `${this.baseUrl}/${teamId}/games/${gameId}/charges`,
+      {}
+    );
+  }
+
+  settleCharge(teamId: string, chargeId: string): Observable<Charge> {
+    return this.http.post<Charge>(
+      `${this.baseUrl}/${teamId}/charges/${chargeId}/settle`,
+      {}
+    );
+  }
+
+  reverseCharge(teamId: string, chargeId: string, note?: string): Observable<Charge> {
+    const trimmed = note?.trim();
+    const body = trimmed ? { note: trimmed } : {};
+    return this.http.post<Charge>(
+      `${this.baseUrl}/${teamId}/charges/${chargeId}/reverse`,
+      body
+    );
+  }
+}

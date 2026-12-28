@@ -1,0 +1,170 @@
+<section class="caixa-page" aria-labelledby="caixa-title">
+  <h1 id="caixa-title">Caixa do racha</h1>
+
+  @if (!hasTeam()) {
+    <p class="empty-state">Escolha ou crie um racha para acompanhar o saldo interno e o rateio do aluguel.</p>
+  } @else {
+    @if (!online()) {
+      <p class="offline-banner">Sem conexão: confirme o caixa quando estiver online</p>
+    }
+
+    @if (errorMessage()) {
+      <p role="alert" class="error-banner">{{ errorMessage() }}</p>
+    }
+
+    <div class="balance-card">
+      <h2>Saldo interno do racha</h2>
+      <p class="balance-value">{{ formatBRL(balanceCents()) }}</p>
+      <p class="balance-hint">Pix pago direto à tesoureira e lançado no livro-caixa do racha.</p>
+    </div>
+
+    @if (!isTreasurer()) {
+      <p class="permission-notice">Somente a tesoureira registra baixas do aluguel</p>
+    }
+
+    <section class="charges-section" aria-labelledby="charges-title">
+      <h2 id="charges-title">Rateio do aluguel</h2>
+
+      @if (games().length === 0) {
+        <p class="empty-state">Nenhum jogo agendado. Crie o jogo da semana antes de gerar o rateio do aluguel.</p>
+      } @else {
+        <div class="field-group">
+          <label for="game-select">Jogo do rateio</label>
+          <select id="game-select" (change)="onGameChange($event)" [disabled]="submitting()">
+            @for (game of games(); track game.id) {
+              <option [value]="game.id" [selected]="game.id === selectedGameId()">
+                {{ formatDate(game.startsAt) }} · {{ game.venueName }} · {{ formatBRL(game.rentAmountCents) }}
+              </option>
+            }
+          </select>
+        </div>
+
+        @if (isTreasurer()) {
+          <div class="rateio-actions">
+            <button
+              type="button"
+              class="btn btn-primary"
+              (click)="generateRateio()"
+              [disabled]="submitting() || !online() || !selectedGameId()"
+            >
+              Gerar rateio
+            </button>
+          </div>
+        }
+
+        @if (charges().length === 0) {
+          <p class="empty-state">Nenhuma cobrança gerada para este jogo. A tesoureira pode gerar o rateio com as confirmadas.</p>
+        } @else {
+          <ul class="charges-list">
+            @for (charge of charges(); track charge.id) {
+              <li class="charge-item">
+                <div class="charge-info">
+                  <strong class="charge-name">{{ charge.displayName }}</strong>
+                  <span class="charge-amount">{{ formatBRL(charge.amountCents) }}</span>
+                  <span
+                    class="badge"
+                    [class.badge-pending]="charge.status === 'PENDING'"
+                    [class.badge-paid]="charge.status === 'PAID'"
+                    [class.badge-void]="charge.status === 'VOID'"
+                  >
+                    {{ statusLabel(charge.status) }}
+                  </span>
+                </div>
+                @if (isTreasurer() && charge.status !== 'VOID') {
+                  <div class="charge-actions">
+                    @if (charge.status === 'PENDING') {
+                      <button
+                        type="button"
+                        class="btn btn-primary"
+                        (click)="openConfirm('settle', charge)"
+                        [disabled]="submitting() || !online()"
+                      >
+                        Dar baixa Pix
+                      </button>
+                    }
+                    @if (charge.status === 'PAID') {
+                      <button
+                        type="button"
+                        class="btn btn-danger"
+                        (click)="openConfirm('reverse', charge)"
+                        [disabled]="submitting() || !online()"
+                      >
+                        Estornar
+                      </button>
+                    }
+                  </div>
+                }
+              </li>
+            }
+          </ul>
+        }
+
+        @if (pendingAction(); as pending) {
+          <div class="confirm-card" role="group" aria-label="Confirmação de operação do caixa">
+            @if (pending.kind === 'settle') {
+              <p>Confirmar recebimento de {{ formatBRL(pending.charge.amountCents) }} em Pix de {{ pending.charge.displayName }}?</p>
+            } @else {
+              <p>Confirmar estorno de {{ formatBRL(pending.charge.amountCents) }} de {{ pending.charge.displayName }}? A cobrança será estornada e a baixa compensada.</p>
+              <div class="field-group">
+                <label for="reverse-note">Motivo do estorno (opcional)</label>
+                <input
+                  id="reverse-note"
+                  type="text"
+                  [value]="reverseNote()"
+                  (input)="onReverseNoteInput($event)"
+                  [disabled]="submitting()"
+                />
+              </div>
+            }
+            <div class="confirm-buttons">
+              @if (pending.kind === 'settle') {
+                <button
+                  type="button"
+                  class="btn btn-primary"
+                  (click)="confirmPending()"
+                  [disabled]="submitting() || !online()"
+                >
+                  Confirmar baixa
+                </button>
+              } @else {
+                <button
+                  type="button"
+                  class="btn btn-danger"
+                  (click)="confirmPending()"
+                  [disabled]="submitting() || !online()"
+                >
+                  Confirmar estorno
+                </button>
+              }
+              <button type="button" class="btn btn-secondary" (click)="cancelConfirm()" [disabled]="submitting()">
+                Cancelar
+              </button>
+            </div>
+          </div>
+        }
+      }
+    </section>
+
+    <section class="ledger-section" aria-labelledby="ledger-title">
+      <h2 id="ledger-title">Extrato do caixa</h2>
+      @if (entries().length === 0) {
+        <p class="empty-state">Nenhum lançamento no caixa ainda.</p>
+      } @else {
+        <ul class="ledger-list">
+          @for (entry of entries(); track entry.id) {
+            <li class="ledger-item">
+              <div class="ledger-meta">
+                <span class="ledger-kind">{{ kindLabel(entry.kind) }}</span>
+                <time [attr.datetime]="entry.createdAt">{{ formatDate(entry.createdAt) }}</time>
+              </div>
+              <p class="ledger-person">{{ entryName(entry) }}</p>
+              <p class="ledger-amount" [class.negative]="entry.signedAmountCents < 0">
+                {{ formatSigned(entry.signedAmountCents) }}
+              </p>
+            </li>
+          }
+        </ul>
+      }
+    </section>
+  }
+</section>
