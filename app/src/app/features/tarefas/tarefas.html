@@ -1,0 +1,54 @@
+<section class="tarefas" aria-labelledby="tarefas-title">
+  <header class="header">
+    <p class="eyebrow">Escala rotativa</p>
+    <h1 id="tarefas-title">Tarefas do jogo</h1>
+  </header>
+
+  @if (!teamContext.activeTeamId()) {
+    <p class="notice">Selecione ou crie um racha para organizar as tarefas do jogo.</p>
+  } @else if (store.loading()) {
+    <p class="notice" role="status">Carregando tarefas...</p>
+  } @else if (store.errorMessage()) {
+    <p role="alert">{{ store.errorMessage() }}</p>
+    <button type="button" class="retry" (click)="retry()">Tentar novamente</button>
+  } @else if (!store.activeGameId()) {
+    <p class="notice">Crie o jogo da semana primeiro para organizar as tarefas.</p>
+  } @else {
+    <p class="support">
+      Tarefas mudam toda semana: assumir uma tarefa não muda seu papel no racha.
+    </p>
+
+    @if (store.tasks().length > 0) {
+      <p class="summary">
+        {{ store.pendingCount() }} pendentes · {{ store.confirmedCount() }} confirmadas
+      </p>
+    }
+
+    @if (store.mutationError()) {
+      <p role="alert" class="error">{{ store.mutationError() }}</p>
+    }
+
+    @if (store.tasks().length === 0) {
+      <div class="empty">
+        <p>Ainda não há tarefas preparadas para este jogo.</p>
+        <button type="button" [disabled]="store.preparing()" (click)="prepare()">
+          {{ store.preparing() ? 'Preparando...' : 'Preparar tarefas deste jogo' }}
+        </button>
+      </div>
+    } @else {
+      <div class="task-list">
+        @for (task of store.tasks(); track task.id) {
+          <app-tarefa-card
+            [task]="task"
+            [members]="store.members()"
+            [userId]="auth.user()?.id ?? null"
+            [submitting]="store.submittingTaskId() !== null"
+            (claim)="claim($event)"
+            (advance)="advance($event)"
+            (assigneeSelected)="changeAssignee($event)"
+          />
+        }
+      </div>
+    }
+  }
+</section>
