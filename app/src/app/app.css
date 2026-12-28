@@ -1,0 +1,37 @@
+.app-root { min-height: 100dvh; width: 100%; max-width: 100%; overflow-x: clip; }
+.app-root button:focus-visible { outline: 3px solid var(--accent-highlight, #f6d56b); outline-offset: 3px; }
+
+.shell-status { max-width: 480px; margin: 0 auto; padding: 48px 16px; text-align: center; }
+.shell-status button, .mvp-onboarding-skip { min-height: 44px; min-width: 44px; border-radius: 999px; border: 1.5px solid var(--surface-ink, #2a6662); font: inherit; font-weight: 700; cursor: pointer; padding: 8px 18px; background: var(--accent-primary, #f6d56b); color: var(--text-main); }
+.mvp-onboarding-bar { display: flex; justify-content: center; padding: 12px 16px 96px; background: var(--surface-page); }
+
+.mvp-shell { min-height: 100dvh; width: 100%; box-sizing: border-box; padding-bottom: 88px; }
+.home-topbar { display: flex; align-items: center; justify-content: space-between; gap: 12px; max-width: 1080px; margin: 0 auto; padding: 12px 16px 8px; box-sizing: border-box; }
+.home-brand { font-family: var(--font-display, sans-serif); font-size: 1.25rem; font-weight: 800; letter-spacing: -0.02em; text-transform: uppercase; color: var(--surface-ink, #2a6662); }
+
+.racha-switcher { position: relative; min-width: 0; max-width: 100%; }
+.racha-switcher-btn { min-height: 44px; max-width: 100%; display: inline-flex; align-items: center; gap: 8px; padding: 8px 12px; border: 1px solid var(--border-subtle, #d8e5df); border-radius: 12px; background: var(--surface-page, #fff); color: var(--text-main); font: inherit; font-weight: 600; cursor: pointer; box-sizing: border-box; }
+.racha-switcher-name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; max-width: 220px; }
+.racha-menu-backdrop { position: fixed; inset: 0; z-index: 20; background: transparent; border: 0; padding: 0; cursor: default; }
+.racha-switcher-list { position: absolute; top: calc(100% + 6px); right: 0; z-index: 25; width: min(320px, calc(100vw - 32px)); background: var(--surface-page, #fff); border: 1px solid var(--border-subtle, #d8e5df); border-radius: 14px; box-shadow: 0 8px 24px rgb(22 62 59 / 0.12); padding: 6px; box-sizing: border-box; display: flex; flex-direction: column; gap: 4px; }
+.racha-option { width: 100%; min-height: 48px; display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 10px 12px; border: 0; border-radius: 10px; background: transparent; color: var(--text-main); font: inherit; text-align: left; cursor: pointer; box-sizing: border-box; }
+.racha-option.selected { background: var(--surface-tint, #eef6f2); color: var(--surface-ink, #2a6662); }
+.racha-option-info { display: flex; flex-direction: column; min-width: 0; overflow-wrap: anywhere; }
+.racha-option-info small { color: var(--text-muted, #486663); font-size: 0.8rem; }
+
+.home-subtabs { display: flex; flex-wrap: nowrap; width: 100%; max-width: 1080px; margin: 0 auto; padding: 0 16px; box-sizing: border-box; border-bottom: 1px solid var(--border-subtle, #d8e5df); }
+.home-subtabs button { flex: 1 1 0; min-width: 0; min-height: 44px; padding: 8px 4px; background: transparent; border: 0; border-bottom: 3px solid transparent; border-radius: 0; box-shadow: none; color: var(--text-muted, #486663); font: inherit; font-size: 0.95rem; cursor: pointer; margin-bottom: -1px; }
+.home-subtabs button.active { border-bottom-color: var(--surface-ink, #2a6662); color: var(--text-main, #163e3b); font-weight: 700; }
+
+.mvp-content { width: 100%; max-width: 1080px; margin: 0 auto; padding: 0 16px 96px; box-sizing: border-box; }
+
+.bottom-nav { position: fixed; left: 0; right: 0; bottom: 0; z-index: 30; display: flex; background: var(--surface-page, #fff); border-top: 1px solid var(--border-subtle, #d8e5df); padding-bottom: env(safe-area-inset-bottom, 0px); }
+.bottom-nav button { flex: 1; min-height: 56px; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 3px; border: 0; border-top: 2px solid transparent; background: transparent; color: var(--text-muted, #486663); font: inherit; font-size: 0.75rem; cursor: pointer; padding: 6px 4px; }
+.bottom-nav button.active { color: var(--surface-ink, #2a6662); font-weight: 700; border-top-color: var(--surface-ink, #2a6662); }
+
+@media (max-width: 480px) {
+  .mvp-content { padding: 0 8px 96px; }
+  .home-topbar { padding: 10px 12px 6px; }
+  .home-subtabs { padding: 0 8px; }
+  .home-subtabs button { font-size: 0.875rem; }
+}

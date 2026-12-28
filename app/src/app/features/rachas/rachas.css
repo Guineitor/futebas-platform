@@ -21,6 +21,7 @@
 .role-badge { font-size: .8rem; font-weight: 700; padding: 5px 10px; border-radius: 999px; background: var(--surface-tint, #eef6f2); }
 .forms-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 300px), 1fr)); gap: 16px; align-items: start; }
 .forms-grid .panel { margin-bottom: 0; }
+.forms-grid > * { min-width: 0; }
 form label { display: block; font-weight: 600; font-size: .9rem; margin: 12px 0 6px; }
 form input, form select, form textarea { width: 100%; min-height: 46px; max-width: 100%; padding: 10px 12px; border: 1px solid var(--border-subtle, #c8d8d2); border-radius: 10px; background: #fff; color: inherit; }
 form textarea { min-height: 88px; resize: vertical; }

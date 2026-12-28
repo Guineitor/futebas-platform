@@ -66,6 +66,14 @@ export class TeamContext {
     this.selectTeam(team.id);
   }
 
+  reset(): void {
+    this.teamsState.set([]);
+    this.clearActiveTeam();
+    this.loadErrorState.set('');
+    this.loadedState.set(false);
+    this.loadingState.set(false);
+  }
+
   private clearActiveTeam(): void {
     this.activeTeamIdState.set(null);
     try {

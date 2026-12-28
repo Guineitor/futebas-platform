@@ -94,4 +94,26 @@ describe('TeamContext e TeamApiService', () => {
     expect(context.activeTeam()).toEqual(created);
     expect(localStorage.getItem(STORAGE_KEYS.activeTeamId)).toBe('team-3');
   });
+
+  it('reset limpa times, time ativo, loaded e remove activeTeamId do storage', async () => {
+    const context = TestBed.inject(TeamContext);
+    const promise = context.loadTeams();
+    httpMock.expectOne('/api/teams').flush({ teams: [makeTeam()] });
+    await promise;
+
+    expect(context.teams()).toHaveLength(1);
+    expect(context.loaded()).toBe(true);
+    expect(context.activeTeamId()).toBe('team-1');
+    expect(localStorage.getItem(STORAGE_KEYS.activeTeamId)).toBe('team-1');
+
+    context.reset();
+
+    expect(context.teams()).toEqual([]);
+    expect(context.activeTeamId()).toBeNull();
+    expect(context.activeTeam()).toBeNull();
+    expect(context.loaded()).toBe(false);
+    expect(context.loading()).toBe(false);
+    expect(context.loadError()).toBe('');
+    expect(localStorage.getItem(STORAGE_KEYS.activeTeamId)).toBeNull();
+  });
 });

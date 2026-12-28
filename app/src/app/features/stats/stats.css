@@ -1,0 +1,3 @@
+:host { display: block; }
+.stats-placeholder { max-width: 560px; margin: 0 auto; padding: 48px 16px; text-align: center; color: var(--text-muted, #486663); }
+.stats-placeholder h1 { font-family: var(--font-display, sans-serif); font-size: 2rem; color: var(--text-main, #163e3b); margin: 16px 0 8px; }

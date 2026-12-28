@@ -99,8 +99,10 @@ describe('App integração com Rachas', () => {
     expect(el(fixture).querySelector('.rachas-entry-btn')).toBeNull();
     expect(el(fixture).querySelector('app-shell')).toBeNull();
     expect(el(fixture).querySelector('app-rachas')).toBeTruthy();
-    expect(el(fixture).querySelector('nav[aria-label="Navegação do racha"]')).toBeTruthy();
-    const tabs = Array.from(el(fixture).querySelectorAll<HTMLButtonElement>('nav.mvp-tabs button'));
+    expect(el(fixture).querySelector('nav[aria-label="Seções do racha"]')).toBeTruthy();
+    expect(el(fixture).querySelector('nav[aria-label="Navegação principal"]')).toBeTruthy();
+    expect(el(fixture).querySelector('.mvp-logout-btn')).toBeNull();
+    const tabs = Array.from(el(fixture).querySelectorAll<HTMLButtonElement>('nav.home-subtabs button'));
     expect(tabs.map((btn) => btn.textContent?.trim())).toEqual(['Racha', 'Jogo', 'Caixa', 'Tarefas']);
     expect(tabs[0].getAttribute('aria-pressed')).toBe('true');
 
@@ -138,7 +140,8 @@ describe('App integração com Rachas', () => {
     await settle(fixture, []);
 
     expect(el(fixture).querySelector('app-rachas')).toBeTruthy();
-    expect(el(fixture).querySelector('nav')).toBeNull();
+    expect(el(fixture).querySelector('nav[aria-label="Seções do racha"]')).toBeNull();
+    expect(el(fixture).querySelector('nav[aria-label="Navegação principal"]')).toBeTruthy();
   });
 
   it('usuária não autenticada continua vendo Login e não vê Rachas', async () => {
