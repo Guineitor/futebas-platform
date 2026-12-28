@@ -69,7 +69,7 @@ TESTES OBRIGATÓRIOS (todos em `gateway/internal/tasks/**`):
 
 VERIFICAÇÃO ANTES DE ENTREGAR (obrigatória, rodar na sua worktree):
 - `cd gateway && go vet ./... && go test ./...` (deve passar inclusive com `TEST_DATABASE_URL` vazio).
-- `TEST_DATABASE_URL="postgres://futebas:futebas@localhost:5432/futebas_test_fut07?sslmode=disable" go test ./internal/tasks/... -v` (NENHUM teste SQL pode dar skip; todos verdes — se essa URL/banco não existir no seu ambiente, use o `TEST_DATABASE_URL` fornecido pelo orquestrador e comprove com `-v`).
+- `TEST_DATABASE_URL="<url-do-postgres-de-teste>" go test ./internal/tasks/... -v` (NENHUM teste SQL pode dar skip; todos verdes — use o `TEST_DATABASE_URL` fornecido pelo orquestrador/ambiente, com migrations 001 e 002 aplicadas, e comprove com `-v`).
 - Confira `git status` e `git diff --stat` para garantir que NENHUM arquivo fora de `gateway/internal/tasks/` foi modificado.
 - Commitar as mudanças na sua branch atual com mensagem: `feat(tasks): implementa dominio de tarefas rotativas (FUT-07)`.
 Ao final, reporte: lista de arquivos criados, assinatura exata de `NewPgRepository`/`NewHandler`/`RegisterRoutes` para FUT-09 usar, resultado exato dos comandos de teste (com e sem `TEST_DATABASE_URL`) e hash do commit.
