@@ -1,0 +1,74 @@
+package team
+
+import (
+	"context"
+	"errors"
+	"time"
+)
+
+const (
+	RolePresidente = "presidente"
+	RoleTesoureira = "tesoureira"
+	RoleMembro     = "membro"
+
+	KindRachaAncora = "racha_ancora"
+	KindColetivo    = "coletivo"
+)
+
+var ErrInviteCodeTaken = errors.New("invite_code já existe")
+
+// Error representa um erro de negócio ou validação exposto pela API.
+type Error struct {
+	Status  int
+	Code    string
+	Message string
+}
+
+func (e *Error) Error() string { return e.Code + ": " + e.Message }
+
+// Team corresponde ao schema Team do OpenAPI; Role é o papel da usuária autenticada.
+type Team struct {
+	ID              string    `json:"id"`
+	Name            string    `json:"name"`
+	Kind            string    `json:"kind"`
+	Weekday         string    `json:"weekday"`
+	StartTime       string    `json:"startTime"`
+	VenueName       string    `json:"venueName"`
+	RentAmountCents int64     `json:"rentAmountCents"`
+	WelcomeText     string    `json:"welcomeText"`
+	InviteCode      string    `json:"inviteCode"`
+	Role            string    `json:"role"`
+	CreatedBy       string    `json:"createdBy"`
+	CreatedAt       time.Time `json:"createdAt"`
+}
+
+// Member corresponde ao schema Member do OpenAPI.
+type Member struct {
+	UserID   string    `json:"userId"`
+	Name     string    `json:"name"`
+	Email    string    `json:"email"`
+	Role     string    `json:"role"`
+	JoinedAt time.Time `json:"joinedAt"`
+}
+
+// CreateTeamInput carrega dados já validados para criação do time.
+type CreateTeamInput struct {
+	Name            string
+	Kind            string
+	Weekday         string
+	StartTime       string
+	VenueName       string
+	RentAmountCents int64
+	WelcomeText     string
+}
+
+// Repository define o acesso a dados necessário aos casos de uso de team.
+type Repository interface {
+	CreateTeam(ctx context.Context, t *Team) (*Team, error)
+	ListByUser(ctx context.Context, userID string) ([]Team, error)
+	GetForMember(ctx context.Context, teamID, userID string) (*Team, error)
+	FindByInviteCode(ctx context.Context, code string) (*Team, error)
+	Join(ctx context.Context, teamID, userID string) (string, error)
+	ListMembers(ctx context.Context, teamID string) ([]Member, error)
+	UpdateMemberRole(ctx context.Context, teamID, userID, role string) (*Member, error)
+}

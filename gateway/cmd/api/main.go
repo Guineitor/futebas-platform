@@ -2,59 +2,158 @@ package main
 
 import (
 	"context"
+	"errors"
+	"fmt"
 	"log"
 	"net/http"
 	"os"
+	"os/signal"
+	"strings"
+	"syscall"
 	"time"
 
 	"github.com/jackc/pgx/v5/pgxpool"
 
 	"futebas/gateway/internal/auth"
+	"futebas/gateway/internal/team"
 	"futebas/gateway/internal/token"
 )
 
-func main() {
-	tokens, err := token.NewManagerFromEnv()
-	if err != nil {
-		log.Fatalf("configuração JWT inválida: %v", err)
+// newMux monta a árvore HTTP da API. Em FUT-09, passe registradores extras via
+// extraAPI, por exemplo: func(m *http.ServeMux) { booking.RegisterRoutes(m, bookingH) }.
+func newMux(authHandler *auth.Handler, teamHandler *team.Handler, extraAPI ...func(*http.ServeMux)) http.Handler {
+	apiMux := http.NewServeMux()
+	team.RegisterRoutes(apiMux, teamHandler)
+	for _, register := range extraAPI {
+		if register != nil {
+			register(apiMux)
+		}
 	}
+	protectedAPI := authHandler.AuthMiddleware(apiMux)
 
-	dbURL := os.Getenv("DATABASE_URL")
-	if dbURL == "" {
-		dbURL = "postgres://futebas:futebas@localhost:5432/futebas?sslmode=disable"
+	root := http.NewServeMux()
+	root.Handle("/auth/", authHandler.Routes())
+	root.Handle("/api", protectedAPI)
+	root.Handle("/api/", protectedAPI)
+
+	origin := os.Getenv("CORS_ALLOWED_ORIGIN")
+	if origin == "" {
+		origin = "http://localhost:4200"
 	}
+	return withAPICORS(root, origin)
+}
 
+func withAPICORS(next http.Handler, origin string) http.Handler {
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.URL.Path != "/api" && !strings.HasPrefix(r.URL.Path, "/api/") {
+			next.ServeHTTP(w, r)
+			return
+		}
+		w.Header().Set("Access-Control-Allow-Origin", origin)
+		w.Header().Set("Access-Control-Allow-Methods", "GET, POST, PATCH, PUT, OPTIONS")
+		w.Header().Set("Access-Control-Allow-Headers", "Authorization, Content-Type")
+		if r.Method == http.MethodOptions {
+			w.WriteHeader(http.StatusNoContent)
+			return
+		}
+		next.ServeHTTP(w, r)
+	})
+}
+
+func newPool(dbURL string) (*pgxpool.Pool, error) {
 	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
 	defer cancel()
 
 	pool, err := pgxpool.New(ctx, dbURL)
 	if err != nil {
-		log.Fatalf("erro ao criar pool do banco: %v", err)
+		return nil, fmt.Errorf("criar pool do banco: %w", err)
 	}
-	defer pool.Close()
-
 	if err := pool.Ping(ctx); err != nil {
-		log.Fatalf("falha ao conectar no banco: %v", err)
+		pool.Close()
+		return nil, fmt.Errorf("conectar no banco: %w", err)
 	}
 	if _, err := pool.Exec(ctx, auth.MigrationSQL); err != nil {
-		log.Fatalf("falha ao aplicar migrations: %v", err)
+		pool.Close()
+		return nil, fmt.Errorf("aplicar migration auth: %w", err)
 	}
+	if _, err := pool.Exec(ctx, team.MigrationSQL); err != nil {
+		pool.Close()
+		return nil, fmt.Errorf("aplicar migration team: %w", err)
+	}
+	return pool, nil
+}
+
+func newServer(addr string, h http.Handler) *http.Server {
+	return &http.Server{
+		Addr:              addr,
+		Handler:           h,
+		ReadHeaderTimeout: 5 * time.Second,
+		ReadTimeout:       15 * time.Second,
+		WriteTimeout:      15 * time.Second,
+		IdleTimeout:       60 * time.Second,
+	}
+}
+
+func run() error {
+	tokens, err := token.NewManagerFromEnv()
+	if err != nil {
+		return fmt.Errorf("configuração JWT inválida: %w", err)
+	}
+	dbURL := os.Getenv("DATABASE_URL")
+	if dbURL == "" {
+		dbURL = "postgres://futebas:futebas@localhost:5432/futebas?sslmode=disable"
+	}
+	pool, err := newPool(dbURL)
+	if err != nil {
+		return err
+	}
+	defer pool.Close()
 
 	svc, err := auth.NewService(auth.NewPgRepository(pool), tokens, auth.OAuthConfig{
 		GoogleClientID: os.Getenv("GOOGLE_CLIENT_ID"),
 		AppleClientID:  os.Getenv("APPLE_CLIENT_ID"),
 	})
 	if err != nil {
-		log.Fatalf("erro ao inicializar serviço de autenticação: %v", err)
+		return fmt.Errorf("inicializar serviço de autenticação: %w", err)
 	}
+	allowedOrigin := os.Getenv("CORS_ALLOWED_ORIGIN")
+	authHandler := auth.NewHandler(svc, tokens, allowedOrigin)
+	teamHandler := team.NewHandler(team.NewService(team.NewPgRepository(pool)))
 
 	port := os.Getenv("PORT")
 	if port == "" {
 		port = "8080"
 	}
-	h := auth.NewHandler(svc, tokens, os.Getenv("CORS_ALLOWED_ORIGIN"))
-	log.Printf("API escutando em :%s", port)
-	if err := http.ListenAndServe(":"+port, h.Routes()); err != nil {
-		log.Fatal(err)
+	srv := newServer(":"+port, newMux(authHandler, teamHandler))
+	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
+	defer stop()
+
+	serverErr := make(chan error, 1)
+	go func() { serverErr <- srv.ListenAndServe() }()
+	log.Printf("API escutando em %s", srv.Addr)
+
+	select {
+	case err := <-serverErr:
+		if errors.Is(err, http.ErrServerClosed) {
+			return nil
+		}
+		return err
+	case <-ctx.Done():
+		shutdownCtx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
+		defer cancel()
+		if err := srv.Shutdown(shutdownCtx); err != nil {
+			return fmt.Errorf("encerrar servidor: %w", err)
+		}
+		err := <-serverErr
+		if errors.Is(err, http.ErrServerClosed) {
+			return nil
+		}
+		return err
+	}
+}
+
+func main() {
+	if err := run(); err != nil {
+		log.Fatalf("falha na API: %v", err)
 	}
 }
