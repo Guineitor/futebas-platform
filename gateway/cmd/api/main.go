@@ -15,12 +15,25 @@ import (
 	"github.com/jackc/pgx/v5/pgxpool"
 
 	"futebas/gateway/internal/auth"
+	"futebas/gateway/internal/booking"
+	"futebas/gateway/internal/ledger"
+	"futebas/gateway/internal/tasks"
 	"futebas/gateway/internal/team"
 	"futebas/gateway/internal/token"
 )
 
-// newMux monta a árvore HTTP da API. Em FUT-09, passe registradores extras via
-// extraAPI, por exemplo: func(m *http.ServeMux) { booking.RegisterRoutes(m, bookingH) }.
+func domainRegistrars(pool *pgxpool.Pool) []func(*http.ServeMux) {
+	bookingH := booking.NewHandler(booking.NewPgRepository(pool))
+	ledgerH := ledger.NewHandler(ledger.NewService(ledger.NewPgRepository(pool)))
+	tasksH := tasks.NewHandler(tasks.NewPgRepository(pool))
+	return []func(*http.ServeMux){
+		func(m *http.ServeMux) { booking.RegisterRoutes(m, bookingH) },
+		func(m *http.ServeMux) { ledger.RegisterRoutes(m, ledgerH) },
+		func(m *http.ServeMux) { tasks.RegisterRoutes(m, tasksH) },
+	}
+}
+
+// newMux monta a árvore HTTP da API com autenticação JWT em todas as rotas /api.
 func newMux(authHandler *auth.Handler, teamHandler *team.Handler, extraAPI ...func(*http.ServeMux)) http.Handler {
 	apiMux := http.NewServeMux()
 	team.RegisterRoutes(apiMux, teamHandler)
@@ -124,7 +137,7 @@ func run() error {
 	if port == "" {
 		port = "8080"
 	}
-	srv := newServer(":"+port, newMux(authHandler, teamHandler))
+	srv := newServer(":"+port, newMux(authHandler, teamHandler, domainRegistrars(pool)...))
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	defer stop()
 
