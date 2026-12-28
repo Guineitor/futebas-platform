@@ -1,0 +1,883 @@
+openapi: 3.0.3
+info:
+  title: Futebas API — Slice 1 (Racha Âncora)
+  version: "1.0.0"
+  description: |
+    Contrato único e congelado do MVP (14 dias) entre backend Go (`gateway/`) e frontend Angular (`app/`).
+    - `/auth/...` já existe em produção (`gateway/internal/auth/handler.go`): documentado apenas para referência, NÃO alterar contrato.
+    - Todas as rotas `/api/...` exigem `Authorization: Bearer <accessToken>` e checagem server-side de membership em `teamId`.
+    - Multi-tenancy: IDs de sub-recursos (`gameId`, `chargeId`, `taskId`) sempre são filtrados por `team_id` no SQL; recurso de outro time retorna `404` (ou `403` na coleção do time) sem vazar dados.
+    - Regras fixadas pelo Tech Lead (prevalecem sobre opções em aberto do BACKLOG):
+      - Criar jogo e incluir convidada: qualquer membra do time (`presidente`, `tesoureira`, `membro`).
+      - Rateio, baixa Pix e estorno: EXCLUSIVOS de `tesoureira` (criador nasce `presidente` e pode se promover a `tesoureira`).
+      - `settle` é idempotente (`200` se já `PAID`, sem duplicar lançamento no ledger). `reverse` marca a cobrança `VOID` e lança reversão negativa no ledger; segundo estorno retorna `409 ALREADY_REVERSED`. Cobrança `VOID` não pode ser baixada (`409 CHARGE_VOID`).
+      - Tarefas não alteram `memberships.role` (não são RBAC). Transições: `open -> done` (exige `assigneeId`), `done -> confirmed`, `done -> open` e `confirmed -> open` (mantém `assigneeId`); enviar `assigneeId: null` com `status: "open"` libera a tarefa.
+servers:
+  - url: http://localhost:8080
+    description: Go gateway local (direto ou via proxy Angular `/api` na porta 4200)
+security:
+  - bearerAuth: []
+tags:
+  - name: Auth
+    description: Rotas existentes de autenticação (contrato inalterado)
+  - name: Teams
+  - name: Booking
+  - name: Ledger
+  - name: Tasks
+
+paths:
+  /auth/email/register:
+    post:
+      tags: [Auth]
+      security: []
+      summary: Cadastro por e-mail e senha (existente)
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [email, password]
+              properties:
+                email: { type: string, format: email }
+                password: { type: string, minLength: 8 }
+      responses:
+        "200":
+          description: Par de tokens emitido
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/AuthResult" }
+        "400": { $ref: "#/components/responses/BadRequest" }
+        "409": { $ref: "#/components/responses/Conflict" }
+
+  /auth/email/login:
+    post:
+      tags: [Auth]
+      security: []
+      summary: Login por e-mail e senha (existente)
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [email, password]
+              properties:
+                email: { type: string, format: email }
+                password: { type: string }
+      responses:
+        "200":
+          description: Par de tokens emitido
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/AuthResult" }
+        "400": { $ref: "#/components/responses/BadRequest" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+
+  /auth/google:
+    post:
+      tags: [Auth]
+      security: []
+      summary: Login com Google ID token (existente)
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                idToken: { type: string }
+                token: { type: string, description: Alias aceito de idToken }
+                name: { type: string }
+      responses:
+        "200":
+          description: Par de tokens emitido
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/AuthResult" }
+        "400": { $ref: "#/components/responses/BadRequest" }
+        "503":
+          description: Provedor OAuth não configurado (AUTH_PROVIDER_DISABLED)
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Error" }
+
+  /auth/apple:
+    post:
+      tags: [Auth]
+      security: []
+      summary: Login com Apple ID token (existente)
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                idToken: { type: string }
+                token: { type: string }
+                name: { type: string }
+      responses:
+        "200":
+          description: Par de tokens emitido
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/AuthResult" }
+        "400": { $ref: "#/components/responses/BadRequest" }
+        "503":
+          description: Provedor OAuth não configurado (AUTH_PROVIDER_DISABLED)
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Error" }
+
+  /auth/refresh:
+    post:
+      tags: [Auth]
+      security: []
+      summary: Rotação de refresh token (existente)
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [refreshToken]
+              properties:
+                refreshToken: { type: string }
+      responses:
+        "200":
+          description: Novo par de tokens (refresh anterior revogado)
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/AuthResult" }
+        "400": { $ref: "#/components/responses/BadRequest" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+
+  /auth/logout:
+    post:
+      tags: [Auth]
+      security: []
+      summary: Revoga refresh token (existente)
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [refreshToken]
+              properties:
+                refreshToken: { type: string }
+      responses:
+        "204":
+          description: Sessão revogada (ou já revogada)
+        "400": { $ref: "#/components/responses/BadRequest" }
+
+  /auth/me:
+    get:
+      tags: [Auth]
+      summary: Usuária autenticada (existente)
+      responses:
+        "200":
+          description: Dados da usuária
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [user]
+                properties:
+                  user: { $ref: "#/components/schemas/AuthUser" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+
+  /api/teams:
+    post:
+      tags: [Teams]
+      summary: Criar racha (criador nasce presidente e recebe inviteCode)
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/CreateTeamRequest" }
+      responses:
+        "201":
+          description: Racha criado
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Team" }
+        "400": { $ref: "#/components/responses/BadRequest" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+    get:
+      tags: [Teams]
+      summary: Listar meus rachas (com meu role em cada um)
+      responses:
+        "200":
+          description: Lista de rachas da usuária
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [teams]
+                properties:
+                  teams:
+                    type: array
+                    items: { $ref: "#/components/schemas/Team" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+
+  /api/teams/join:
+    post:
+      tags: [Teams]
+      summary: Entrar em racha por código de convite (papel inicial membro, idempotente)
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [inviteCode]
+              properties:
+                inviteCode: { type: string, minLength: 4 }
+      responses:
+        "200":
+          description: Membership existente ou recém-criada (reentrar não duplica nem rebaixa papel)
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Team" }
+        "400": { $ref: "#/components/responses/BadRequest" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "404":
+          description: Código de convite inexistente (INVITE_NOT_FOUND)
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Error" }
+
+  /api/teams/{teamId}:
+    get:
+      tags: [Teams]
+      summary: Detalhes do racha (qualquer membra)
+      parameters: [{ $ref: "#/components/parameters/TeamId" }]
+      responses:
+        "200":
+          description: Racha com meu papel (`role`)
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Team" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { $ref: "#/components/responses/NotFound" }
+
+  /api/teams/{teamId}/members:
+    get:
+      tags: [Teams]
+      summary: Listar membros do racha (qualquer membra)
+      parameters: [{ $ref: "#/components/parameters/TeamId" }]
+      responses:
+        "200":
+          description: Lista de membros com nome, e-mail e papel
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [members]
+                properties:
+                  members:
+                    type: array
+                    items: { $ref: "#/components/schemas/Member" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { $ref: "#/components/responses/NotFound" }
+
+  /api/teams/{teamId}/members/{userId}/role:
+    patch:
+      tags: [Teams]
+      summary: Alterar papel de membro (somente presidente)
+      parameters:
+        - { $ref: "#/components/parameters/TeamId" }
+        - { $ref: "#/components/parameters/UserId" }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/UpdateRoleRequest" }
+      responses:
+        "200":
+          description: Papel atualizado
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Member" }
+        "400": { $ref: "#/components/responses/BadRequest" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403":
+          description: Não é membra do time ou não é presidente (FORBIDDEN_ROLE)
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Error" }
+        "404": { $ref: "#/components/responses/NotFound" }
+
+  /api/teams/{teamId}/games:
+    post:
+      tags: [Booking]
+      summary: Criar jogo da semana (qualquer membra do time)
+      parameters: [{ $ref: "#/components/parameters/TeamId" }]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/CreateGameRequest" }
+      responses:
+        "201":
+          description: Jogo criado com closesAt = startsAt - 48h
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Game" }
+        "400": { $ref: "#/components/responses/BadRequest" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "422": { $ref: "#/components/responses/Unprocessable" }
+
+    get:
+      tags: [Booking]
+      summary: Listar jogos do racha (qualquer membra)
+      parameters:
+        - { $ref: "#/components/parameters/TeamId" }
+        - name: upcoming
+          in: query
+          required: false
+          schema: { type: boolean, default: false }
+      responses:
+        "200":
+          description: Jogos ordenados por startsAt ascendente
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [games]
+                properties:
+                  games:
+                    type: array
+                    items: { $ref: "#/components/schemas/Game" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { $ref: "#/components/responses/NotFound" }
+
+  /api/teams/{teamId}/games/{gameId}:
+    get:
+      tags: [Booking]
+      summary: Detalhe do jogo com contagens e lista de confirmadas
+      parameters:
+        - { $ref: "#/components/parameters/TeamId" }
+        - { $ref: "#/components/parameters/GameId" }
+      responses:
+        "200":
+          description: Dados do jogo
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Game" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404":
+          description: Jogo inexistente ou pertencente a outro time
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Error" }
+
+  /api/teams/{teamId}/games/{gameId}/rsvp:
+    post:
+      tags: [Booking]
+      summary: Registrar/atualizar RSVP próprio ou de convidada (upsert)
+      description: |
+        Sem `guestName`: grava/atualiza o RSVP da própria usuária do JWT.
+        Com `guestName` (2 a 80 caracteres): grava/atualiza convidada sem conta (qualquer membra do time pode registrar; unicidade case-insensitive por jogo).
+        Após `closesAt` (`listClosed = true`), `status = "confirmed"` retorna `409 LIST_CLOSED` (inclusive mudança de `declined` para `confirmed`). `status = "declined"` é permitido mesmo após o fechamento.
+      parameters:
+        - { $ref: "#/components/parameters/TeamId" }
+        - { $ref: "#/components/parameters/GameId" }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/RsvpRequest" }
+      responses:
+        "200":
+          description: Jogo atualizado com novos contadores e lista de confirmadas
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Game" }
+        "400": { $ref: "#/components/responses/BadRequest" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { $ref: "#/components/responses/NotFound" }
+        "409":
+          description: Lista fechada 48h antes do início (LIST_CLOSED)
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Error" }
+
+  /api/teams/{teamId}/games/{gameId}/charges:
+    post:
+      tags: [Ledger]
+      summary: Gerar rateio do aluguel (somente tesoureira, idempotente)
+      description: Divide `rentAmountCents` igualmente entre confirmados no momento; resto em centavos distribuído +1 às primeiras `rem` cobranças ordenadas por `rsvp_id`. Reexecução retorna o rateio vigente sem duplicar nem reescrever cobranças `PAID`/`VOID`.
+      parameters:
+        - { $ref: "#/components/parameters/TeamId" }
+        - { $ref: "#/components/parameters/GameId" }
+      responses:
+        "200":
+          description: Cobranças do rateio (criadas agora ou já existentes)
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/ChargesResponse" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { $ref: "#/components/responses/NotFound" }
+        "422":
+          description: Sem confirmadas para ratear (NO_CONFIRMED_RSVP) ou valor inválido
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Error" }
+    get:
+      tags: [Ledger]
+      summary: Listar cobranças do rateio do jogo (qualquer membra)
+      parameters:
+        - { $ref: "#/components/parameters/TeamId" }
+        - { $ref: "#/components/parameters/GameId" }
+      responses:
+        "200":
+          description: Lista de cobranças (pode ser vazia antes do rateio)
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/ChargesResponse" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { $ref: "#/components/responses/NotFound" }
+
+  /api/teams/{teamId}/charges/{chargeId}/settle:
+    post:
+      tags: [Ledger]
+      summary: Baixa manual de Pix (somente tesoureira, transacional e idempotente)
+      description: Grava `ledger_entries` (`kind = charge_payment`, `signedAmountCents` positivo) e marca `PAID` na mesma transação. Se já `PAID`, retorna `200` sem inserir nova entrada. Se `VOID`, retorna `409 CHARGE_VOID`.
+      parameters:
+        - { $ref: "#/components/parameters/TeamId" }
+        - { $ref: "#/components/parameters/ChargeId" }
+      responses:
+        "200":
+          description: Cobrança paga (ou já paga)
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Charge" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { $ref: "#/components/responses/NotFound" }
+        "409":
+          description: Cobrança estornada/voidada não pode ser baixada (CHARGE_VOID)
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Error" }
+
+  /api/teams/{teamId}/charges/{chargeId}/reverse:
+    post:
+      tags: [Ledger]
+      summary: Estornar baixa manual por lançamento reverso (somente tesoureira)
+      description: Nunca edita nem apaga `ledger_entries`. Insere linha `kind = reversal` com `signedAmountCents` negativo e `reversesEntryId` da baixa original, e marca cobrança `VOID`. Estorno repetido retorna `409 ALREADY_REVERSED`.
+      parameters:
+        - { $ref: "#/components/parameters/TeamId" }
+        - { $ref: "#/components/parameters/ChargeId" }
+      requestBody:
+        required: false
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                note: { type: string, maxLength: 200, description: Motivo curto (default "Estorno de baixa manual") }
+      responses:
+        "200":
+          description: Cobrança estornada (status VOID)
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Charge" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { $ref: "#/components/responses/NotFound" }
+        "409":
+          description: Cobrança não está PAID ou já foi estornada (ALREADY_REVERSED / CHARGE_NOT_PAID)
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Error" }
+
+  /api/teams/{teamId}/ledger:
+    get:
+      tags: [Ledger]
+      summary: Saldo interno e extrato do racha (qualquer membra)
+      description: "`balanceCents` é sempre `COALESCE(SUM(signed_amount_cents), 0)` das entradas do `team_id`. Saldo interno do racha, sem qualquer relação com Stripe."
+      parameters:
+        - { $ref: "#/components/parameters/TeamId" }
+        - name: limit
+          in: query
+          required: false
+          schema: { type: integer, minimum: 1, maximum: 200, default: 50 }
+      responses:
+        "200":
+          description: Saldo interno e extrato ordenado por createdAt DESC
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/LedgerResponse" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { $ref: "#/components/responses/NotFound" }
+
+  /api/teams/{teamId}/games/{gameId}/tasks:
+    post:
+      tags: [Tasks]
+      summary: Preparar/gerar as 5 tarefas padrão do jogo (qualquer membra, idempotente)
+      parameters:
+        - { $ref: "#/components/parameters/TeamId" }
+        - { $ref: "#/components/parameters/GameId" }
+      responses:
+        "200":
+          description: Lista completa das 5 tarefas do jogo (criadas agora ou já existentes)
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/TasksResponse" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { $ref: "#/components/responses/NotFound" }
+    get:
+      tags: [Tasks]
+      summary: Listar tarefas do jogo (qualquer membra; leitura pura, não cria linhas)
+      parameters:
+        - { $ref: "#/components/parameters/TeamId" }
+        - { $ref: "#/components/parameters/GameId" }
+      responses:
+        "200":
+          description: Tarefas existentes do jogo (pode ser lista vazia antes do POST de geração)
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/TasksResponse" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { $ref: "#/components/responses/NotFound" }
+
+  /api/teams/{teamId}/tasks/{taskId}:
+    patch:
+      tags: [Tasks]
+      summary: Assumir/trocar responsável, avançar status ou liberar tarefa (qualquer membra; não altera RBAC)
+      parameters:
+        - { $ref: "#/components/parameters/TeamId" }
+        - { $ref: "#/components/parameters/TaskId" }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/PatchTaskRequest" }
+      responses:
+        "200":
+          description: Tarefa atualizada
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Task" }
+        "400": { $ref: "#/components/responses/BadRequest" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { $ref: "#/components/responses/NotFound" }
+        "422":
+          description: Assignee não é membro do time (ASSIGNEE_NOT_MEMBER) ou conclusão sem responsável (ASSIGNEE_REQUIRED) ou transição inválida (INVALID_TRANSITION)
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Error" }
+
+components:
+  securitySchemes:
+    bearerAuth:
+      type: http
+      scheme: bearer
+      bearerFormat: JWT
+
+  parameters:
+    TeamId:
+      name: teamId
+      in: path
+      required: true
+      schema: { type: string, format: uuid }
+    UserId:
+      name: userId
+      in: path
+      required: true
+      schema: { type: string, format: uuid }
+    GameId:
+      name: gameId
+      in: path
+      required: true
+      schema: { type: string, format: uuid }
+    ChargeId:
+      name: chargeId
+      in: path
+      required: true
+      schema: { type: string, format: uuid }
+    TaskId:
+      name: taskId
+      in: path
+      required: true
+      schema: { type: string, format: uuid }
+
+  responses:
+    BadRequest:
+      description: Corpo ou parâmetro inválido (VALIDATION_ERROR)
+      content:
+        application/json:
+          schema: { $ref: "#/components/schemas/Error" }
+    Unauthorized:
+      description: Ausência de Bearer ou token inválido/expirado (UNAUTHORIZED / INVALID_CREDENTIALS)
+      content:
+        application/json:
+          schema: { $ref: "#/components/schemas/Error" }
+    Forbidden:
+      description: Não é membra do racha ou papel insuficiente (FORBIDDEN / FORBIDDEN_ROLE)
+      content:
+        application/json:
+          schema: { $ref: "#/components/schemas/Error" }
+    NotFound:
+      description: Recurso inexistente ou pertencente a outro time (NOT_FOUND)
+      content:
+        application/json:
+          schema: { $ref: "#/components/schemas/Error" }
+    Conflict:
+      description: Conflito de estado (EMAIL_EXISTS, ALREADY_REVERSED, etc.)
+      content:
+        application/json:
+          schema: { $ref: "#/components/schemas/Error" }
+    Unprocessable:
+      description: Regra de negócio violada (NO_CONFIRMED_RSVP, ASSIGNEE_NOT_MEMBER, etc.)
+      content:
+        application/json:
+          schema: { $ref: "#/components/schemas/Error" }
+
+  schemas:
+    Error:
+      type: object
+      required: [error]
+      properties:
+        error:
+          type: object
+          required: [code, message]
+          properties:
+            code: { type: string, example: LIST_CLOSED }
+            message: { type: string, example: Lista fechada 48 horas antes do jogo. }
+
+    AuthUser:
+      type: object
+      required: [id, email, name, avatarUrl, provider]
+      properties:
+        id: { type: string, format: uuid }
+        email: { type: string, format: email }
+        name: { type: string }
+        avatarUrl: { type: string }
+        provider: { type: string, enum: [google, apple, email] }
+
+    AuthResult:
+      type: object
+      required: [accessToken, refreshToken, expiresIn, user]
+      properties:
+        accessToken: { type: string }
+        refreshToken: { type: string }
+        expiresIn: { type: integer, format: int64, description: Segundos de validade do access token }
+        user: { $ref: "#/components/schemas/AuthUser" }
+
+    Role:
+      type: string
+      enum: [presidente, tesoureira, membro]
+
+    TeamKind:
+      type: string
+      enum: [racha_ancora, coletivo]
+
+    Team:
+      type: object
+      required: [id, name, kind, weekday, startTime, venueName, rentAmountCents, welcomeText, inviteCode, role, createdBy, createdAt]
+      properties:
+        id: { type: string, format: uuid }
+        name: { type: string }
+        kind: { $ref: "#/components/schemas/TeamKind" }
+        weekday: { type: string, description: Dia previsível (ex. "sábado"); vazio se não definido }
+        startTime: { type: string, description: Horário previsível "HH:MM"; vazio se não definido }
+        venueName: { type: string }
+        rentAmountCents: { type: integer, format: int64, minimum: 0 }
+        welcomeText: { type: string }
+        inviteCode: { type: string }
+        role:
+          allOf: [{ $ref: "#/components/schemas/Role" }]
+          description: Papel da usuária autenticada neste racha
+        createdBy: { type: string, format: uuid }
+        createdAt: { type: string, format: date-time }
+
+    CreateTeamRequest:
+      type: object
+      required: [name, kind, rentAmountCents]
+      properties:
+        name: { type: string, minLength: 2, maxLength: 80 }
+        kind: { $ref: "#/components/schemas/TeamKind" }
+        weekday: { type: string, maxLength: 20, default: "" }
+        startTime: { type: string, maxLength: 10, default: "", example: "20:00" }
+        venueName: { type: string, maxLength: 120, default: "" }
+        rentAmountCents: { type: integer, format: int64, minimum: 0, example: 20000 }
+        welcomeText: { type: string, maxLength: 500, default: "" }
+
+    Member:
+      type: object
+      required: [userId, name, email, role, joinedAt]
+      properties:
+        userId: { type: string, format: uuid }
+        name: { type: string }
+        email: { type: string, format: email }
+        role: { $ref: "#/components/schemas/Role" }
+        joinedAt: { type: string, format: date-time }
+
+    UpdateRoleRequest:
+      type: object
+      required: [role]
+      properties:
+        role: { $ref: "#/components/schemas/Role" }
+
+    CreateGameRequest:
+      type: object
+      required: [startsAt, rentAmountCents]
+      properties:
+        startsAt: { type: string, format: date-time, description: Deve ser futuro; closesAt será startsAt - 48h }
+        venueName: { type: string, maxLength: 120, description: Default = venue_name do racha quando omitido }
+        rentAmountCents: { type: integer, format: int64, minimum: 0, example: 20000 }
+
+    RsvpStatus:
+      type: string
+      enum: [confirmed, declined]
+
+    ConfirmedPerson:
+      type: object
+      required: [rsvpId, name, isFirstTime]
+      properties:
+        rsvpId: { type: string, format: uuid }
+        userId: { type: string, format: uuid, nullable: true, description: Null quando convidada sem conta }
+        name: { type: string, description: Nome da usuária em users ou guest_name da convidada }
+        isFirstTime: { type: boolean }
+
+    Game:
+      type: object
+      required: [id, teamId, startsAt, closesAt, venueName, rentAmountCents, listClosed, confirmedCount, firstTimeCount, confirmed, createdBy, createdAt]
+      properties:
+        id: { type: string, format: uuid }
+        teamId: { type: string, format: uuid }
+        startsAt: { type: string, format: date-time }
+        closesAt: { type: string, format: date-time }
+        venueName: { type: string }
+        rentAmountCents: { type: integer, format: int64, minimum: 0 }
+        listClosed: { type: boolean, description: true quando now >= closesAt (calculado no servidor) }
+        confirmedCount: { type: integer, minimum: 0 }
+        firstTimeCount: { type: integer, minimum: 0 }
+        confirmed:
+          type: array
+          items: { $ref: "#/components/schemas/ConfirmedPerson" }
+        createdBy: { type: string, format: uuid }
+        createdAt: { type: string, format: date-time }
+
+    RsvpRequest:
+      type: object
+      required: [status]
+      properties:
+        status: { $ref: "#/components/schemas/RsvpStatus" }
+        isFirstTime: { type: boolean, default: false }
+        guestName: { type: string, minLength: 2, maxLength: 80, description: Omitir para RSVP da própria usuária }
+
+    ChargeStatus:
+      type: string
+      enum: [PENDING, PAID, VOID]
+
+    Charge:
+      type: object
+      required: [id, teamId, gameId, rsvpId, displayName, amountCents, status, createdAt]
+      properties:
+        id: { type: string, format: uuid }
+        teamId: { type: string, format: uuid }
+        gameId: { type: string, format: uuid }
+        rsvpId: { type: string, format: uuid }
+        userId: { type: string, format: uuid, nullable: true }
+        displayName: { type: string, description: Nome da jogadora em users ou guest_name da convidada }
+        amountCents: { type: integer, format: int64, minimum: 1 }
+        status: { $ref: "#/components/schemas/ChargeStatus" }
+        createdAt: { type: string, format: date-time }
+
+    ChargesResponse:
+      type: object
+      required: [gameId, rentAmountCents, charges]
+      properties:
+        gameId: { type: string, format: uuid }
+        rentAmountCents: { type: integer, format: int64, minimum: 0 }
+        charges:
+          type: array
+          items: { $ref: "#/components/schemas/Charge" }
+
+    LedgerEntryKind:
+      type: string
+      enum: [charge_payment, reversal]
+
+    LedgerEntry:
+      type: object
+      required: [id, teamId, kind, signedAmountCents, note, createdBy, createdAt]
+      properties:
+        id: { type: string, format: uuid }
+        teamId: { type: string, format: uuid }
+        chargeId: { type: string, format: uuid, nullable: true }
+        reversesEntryId: { type: string, format: uuid, nullable: true }
+        kind: { $ref: "#/components/schemas/LedgerEntryKind" }
+        signedAmountCents: { type: integer, format: int64, description: Positivo em charge_payment, negativo em reversal }
+        note: { type: string }
+        displayName: { type: string, description: Nome da jogadora/convidada associada quando houver cobrança }
+        createdBy: { type: string, format: uuid }
+        createdAt: { type: string, format: date-time }
+
+    LedgerResponse:
+      type: object
+      required: [balanceCents, entries]
+      properties:
+        balanceCents: { type: integer, format: int64, description: SUM(signed_amount_cents) do time }
+        entries:
+          type: array
+          items: { $ref: "#/components/schemas/LedgerEntry" }
+
+    TaskKind:
+      type: string
+      enum: [bola, coletes, pagar_aluguel, levar_caixa, sumula]
+
+    TaskStatus:
+      type: string
+      enum: [open, done, confirmed]
+
+    Task:
+      type: object
+      required: [id, teamId, gameId, kind, status, dueDate, updatedAt]
+      properties:
+        id: { type: string, format: uuid }
+        teamId: { type: string, format: uuid }
+        gameId: { type: string, format: uuid }
+        kind: { $ref: "#/components/schemas/TaskKind" }
+        assigneeId: { type: string, format: uuid, nullable: true }
+        assigneeName: { type: string, nullable: true }
+        status: { $ref: "#/components/schemas/TaskStatus" }
+        dueDate: { type: string, format: date }
+        updatedAt: { type: string, format: date-time }
+
+    TasksResponse:
+      type: object
+      required: [gameId, tasks]
+      properties:
+        gameId: { type: string, format: uuid }
+        tasks:
+          type: array
+          items: { $ref: "#/components/schemas/Task" }
+
+    PatchTaskRequest:
+      type: object
+      description: "Pelo menos um dos campos deve ser enviado. `assigneeId: null` remove o responsável."
+      properties:
+        assigneeId:
+          type: string
+          format: uuid
+          nullable: true
+        status:
+          allOf: [{ $ref: "#/components/schemas/TaskStatus" }]
