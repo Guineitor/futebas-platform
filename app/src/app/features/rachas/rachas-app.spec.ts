@@ -1,20 +1,38 @@
 import { provideZonelessChangeDetection, signal } from '@angular/core';
-import { TestBed } from '@angular/core/testing';
+import { ComponentFixture, TestBed } from '@angular/core/testing';
 import { provideHttpClient } from '@angular/common/http';
 import { HttpTestingController, provideHttpClientTesting } from '@angular/common/http/testing';
 import { App } from '../../app';
 import { AUTH_CONFIG } from '../../core/auth/auth.config';
 import { AuthService } from '../../core/auth/auth.service';
 import { STORAGE_KEYS } from '../../core/constants/storage-keys';
+import { Team } from '../../core/team/team.model';
+
+const fakeTeam: Team = {
+  id: 'team-1',
+  name: 'Racha de Teste',
+  kind: 'racha_ancora',
+  weekday: 'quinta',
+  startTime: '20:00',
+  venueName: 'Campo Society',
+  rentAmountCents: 10000,
+  welcomeText: '',
+  inviteCode: 'XYZ123',
+  role: 'presidente',
+  createdBy: 'u1',
+  createdAt: '2026-01-01T00:00:00Z'
+};
 
 describe('App integração com Rachas', () => {
   let httpMock: HttpTestingController;
 
   beforeEach(() => {
     localStorage.clear();
+    TestBed.resetTestingModule();
   });
 
   afterEach(() => {
+    flushPending([]);
     httpMock.verify();
     localStorage.clear();
     TestBed.resetTestingModule();
@@ -48,60 +66,89 @@ describe('App integração com Rachas', () => {
     return authMock;
   }
 
-  it('autenticada acessa Rachas no gate do App e alterna para o shell existente sem perder Login gate', async () => {
+  function flushPending(teams: Team[]): void {
+    httpMock.match(() => true).forEach((req) => {
+      if (req.request.url.endsWith('/members')) {
+        req.flush({ members: [] });
+      } else if (req.request.method === 'GET' && req.request.url.endsWith('/api/teams')) {
+        req.flush({ teams });
+      } else {
+        req.flush({});
+      }
+    });
+  }
+
+  async function settle(fixture: ComponentFixture<App>, teams: Team[]): Promise<void> {
+    for (let i = 0; i < 4; i++) {
+      flushPending(teams);
+      fixture.detectChanges();
+      await fixture.whenStable();
+    }
+  }
+
+  function el(fixture: ComponentFixture<App>): HTMLElement {
+    return fixture.nativeElement as HTMLElement;
+  }
+
+  it('autenticada com racha vê o shell de abas com Rachas ativo e sem shell legado', async () => {
     const authMock = setupApp(true, true);
     const fixture = TestBed.createComponent(App);
     fixture.detectChanges();
+    await settle(fixture, [fakeTeam]);
 
-    expect((fixture.nativeElement as HTMLElement).querySelector('app-rachas')).toBeTruthy();
-    httpMock.expectOne('/api/teams').flush({ teams: [] });
-    await fixture.whenStable();
-    fixture.detectChanges();
-
-    (fixture.nativeElement as HTMLElement).querySelector<HTMLButtonElement>('.rachas-entry-btn')?.click();
-    await fixture.whenStable();
-    fixture.detectChanges();
-    expect((fixture.nativeElement as HTMLElement).querySelector('app-shell')).toBeTruthy();
-    expect((fixture.nativeElement as HTMLElement).querySelector('app-rachas')).toBeNull();
-
-    (fixture.nativeElement as HTMLElement).querySelector<HTMLButtonElement>('.rachas-entry-btn')?.click();
-    await fixture.whenStable();
-    fixture.detectChanges();
-    httpMock.match((r) => r.url === '/api/teams' && r.method === 'GET').forEach((req) => req.flush({ teams: [] }));
-    await fixture.whenStable();
+    expect(el(fixture).querySelector('.rachas-entry-btn')).toBeNull();
+    expect(el(fixture).querySelector('app-shell')).toBeNull();
+    expect(el(fixture).querySelector('app-rachas')).toBeTruthy();
+    expect(el(fixture).querySelector('nav[aria-label="Navegação do racha"]')).toBeTruthy();
+    const tabs = Array.from(el(fixture).querySelectorAll<HTMLButtonElement>('nav.mvp-tabs button'));
+    expect(tabs.map((btn) => btn.textContent?.trim())).toEqual(['Racha', 'Jogo', 'Caixa', 'Tarefas']);
+    expect(tabs[0].getAttribute('aria-pressed')).toBe('true');
 
     authMock.isAuthenticated.set(false);
     fixture.detectChanges();
-    await fixture.whenStable();
-    fixture.detectChanges();
-    expect((fixture.nativeElement as HTMLElement).querySelector('app-login')).toBeTruthy();
-    expect((fixture.nativeElement as HTMLElement).querySelector('app-rachas')).toBeNull();
+    await settle(fixture, []);
+
+    expect(el(fixture).querySelector('app-login')).toBeTruthy();
+    expect(el(fixture).querySelector('app-rachas')).toBeNull();
+    expect(el(fixture).querySelector('nav')).toBeNull();
   });
 
-  it('preserva Onboarding como padrão quando jornada não concluída com entrada clara para Rachas', async () => {
+  it('preserva Onboarding como padrão quando jornada não concluída com entrada clara para o MVP', async () => {
     setupApp(true, false);
     const fixture = TestBed.createComponent(App);
     fixture.detectChanges();
+    await settle(fixture, []);
 
-    expect((fixture.nativeElement as HTMLElement).querySelector('app-onboarding')).toBeTruthy();
-    expect((fixture.nativeElement as HTMLElement).querySelector('app-rachas')).toBeNull();
+    expect(el(fixture).querySelector('app-onboarding')).toBeTruthy();
+    expect(el(fixture).querySelector('app-rachas')).toBeNull();
 
-    fixture.nativeElement.querySelector('.rachas-entry-btn')?.click();
-    fixture.detectChanges();
-    await fixture.whenStable();
+    const skipButton = el(fixture).querySelector<HTMLButtonElement>('.mvp-onboarding-skip');
+    expect(skipButton?.textContent?.trim()).toBe('Acessar meus rachas');
+    skipButton?.click();
+    await settle(fixture, []);
 
-    expect((fixture.nativeElement as HTMLElement).querySelector('app-rachas')).toBeTruthy();
-    expect((fixture.nativeElement as HTMLElement).querySelector('app-onboarding')).toBeNull();
-    httpMock.match('/api/teams').forEach((req) => req.flush({ teams: [] }));
-    await fixture.whenStable();
+    expect(el(fixture).querySelector('app-rachas')).toBeTruthy();
+    expect(el(fixture).querySelector('app-onboarding')).toBeNull();
   });
 
-  it('usuária não autenticada continua vendo Login e não vê Rachas', () => {
+  it('autenticada sem racha vê Rachas para criar ou entrar sem barra de abas', async () => {
+    setupApp(true, true);
+    const fixture = TestBed.createComponent(App);
+    fixture.detectChanges();
+    await settle(fixture, []);
+
+    expect(el(fixture).querySelector('app-rachas')).toBeTruthy();
+    expect(el(fixture).querySelector('nav')).toBeNull();
+  });
+
+  it('usuária não autenticada continua vendo Login e não vê Rachas', async () => {
     setupApp(false, false);
     const fixture = TestBed.createComponent(App);
     fixture.detectChanges();
+    await fixture.whenStable();
 
-    expect((fixture.nativeElement as HTMLElement).querySelector('app-login')).toBeTruthy();
-    expect((fixture.nativeElement as HTMLElement).querySelector('app-rachas')).toBeNull();
+    expect(el(fixture).querySelector('app-login')).toBeTruthy();
+    expect(el(fixture).querySelector('app-rachas')).toBeNull();
+    expect(el(fixture).querySelector('nav')).toBeNull();
   });
 });
