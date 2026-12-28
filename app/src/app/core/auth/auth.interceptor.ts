@@ -14,19 +14,22 @@ const PUBLIC_AUTH_ROUTES = [
 ];
 
 export const authInterceptor: HttpInterceptorFn = (req, next) => {
-  const auth = inject(AuthService);
   const path = req.url.split('?')[0];
   const isProtectedAuthRoute = path.startsWith('/auth/') && !PUBLIC_AUTH_ROUTES.includes(path);
 
+  if (!isProtectedAuthRoute) {
+    return next(req);
+  }
+
+  const auth = inject(AuthService);
   const withBearer = (request: HttpRequest<unknown>, token: string | null): HttpRequest<unknown> =>
     token ? request.clone({ setHeaders: { Authorization: `Bearer ${token}` } }) : request;
 
-  const outgoing = isProtectedAuthRoute ? withBearer(req, auth.getAccessToken()) : req;
+  const outgoing = withBearer(req, auth.getAccessToken());
 
   return next(outgoing).pipe(
     catchError((err: unknown) => {
       if (
-        isProtectedAuthRoute &&
         err instanceof HttpErrorResponse &&
         err.status === 401 &&
         !req.context.get(RETRIED)
