@@ -57,7 +57,7 @@ export class OnboardingStore {
 
   confirmCode(code: string): boolean {
     if (!code.trim() || code.trim() !== this.demoCode()) {
-      this.codeErrorState.set('Código diferente do código de demonstração exibido acima.');
+      this.codeErrorState.set('Código diferente do código exibido acima.');
       return false;
     }
     const verified: Profile = { ...this.profile(), verified: true };

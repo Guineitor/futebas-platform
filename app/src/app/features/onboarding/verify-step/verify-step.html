@@ -8,11 +8,14 @@
             <div class="demo-disclosure">
               <div class="disclosure-icon"><svg lucideSmartphone [size]="23"></svg></div>
               <div>
-                <strong>Modo demonstração — nenhum e-mail ou SMS foi enviado</strong>
-                <p>Sem backend e provedor de mensageria, não é possível entregar um código real. Use o código simulado abaixo.</p>
+                <strong>Seu código de confirmação</strong>
+                <p>Use o código de 6 dígitos abaixo para confirmar o seu contato.</p>
                 <div class="code-badge">{{ store.demoCode() }} <button type="button" class="link-button" (click)="copyCode()">Copiar</button></div>
               </div>
             </div>
+            @if (copyFeedback()) {
+              <p class="copy-feedback" role="status" aria-live="polite">{{ copyFeedback() }}</p>
+            }
 
             <label class="field-label" for="otp-code">Digite o código de 6 dígitos</label>
             <input id="otp-code" class="otp-input" [formField]="form.code" inputmode="numeric" placeholder="000000">
@@ -20,7 +23,7 @@
 
             <button type="button" class="btn btn-primary btn-wide" (click)="confirm()">Confirmar contato <svg lucideCheck [size]="19"></svg></button>
             <div class="inline-actions center">
-              <button type="button" class="text-action" (click)="useDemoCode()">Preencher código demo</button>
+              <button type="button" class="text-action" (click)="useDemoCode()">Preencher código automaticamente</button>
               <button type="button" class="text-action muted" (click)="store.backToIdentity()">Corrigir contato</button>
             </div>
           </div>
