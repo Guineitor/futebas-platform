@@ -7,6 +7,7 @@ import { AppShell } from './layout/app-shell/app-shell';
 import { AppOverlays } from './layout/app-overlays/app-overlays';
 import { AuthService } from './core/auth/auth.service';
 import { Login } from './features/login/login';
+import { Rachas } from './features/rachas/rachas';
 
 @Component({
   selector: 'app-root',
@@ -15,9 +16,14 @@ import { Login } from './features/login/login';
     Onboarding,
     AppShell,
     AppOverlays,
-    Login
+    Login,
+    Rachas
   ],
-  templateUrl: './app.html'
+  templateUrl: './app.html',
+  styles: [
+    '.rachas-entry-bar { max-width: 1040px; margin: 0 auto; padding: 12px 16px 0; display: flex; justify-content: flex-end; }',
+    '.rachas-entry-btn { min-height: 44px; padding: 8px 16px; border-radius: 999px; border: 1px solid var(--surface-ink); background: var(--surface-page); color: var(--surface-ink); font-weight: 700; }'
+  ]
 })
 export class App {
   private readonly destroyRef = inject(DestroyRef);
@@ -27,6 +33,11 @@ export class App {
 
   protected readonly splashVisible = signal(true);
   protected readonly splashLeaving = signal(false);
+  protected readonly showRachas = signal(this.onboarding.completed());
+
+  protected toggleRachas(): void {
+    this.showRachas.update((visible) => !visible);
+  }
 
   private startTimer?: ReturnType<typeof setTimeout>;
   private removeTimer?: ReturnType<typeof setTimeout>;

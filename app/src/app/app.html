@@ -6,10 +6,19 @@
   @if (auth.initializing()) {
   } @else if (!auth.isAuthenticated()) {
     <app-login/>
-  } @else if (!onboarding.completed()) {
-    <app-onboarding/>
   } @else {
-    <app-shell/>
+    <div class="rachas-entry-bar">
+      <button type="button" class="rachas-entry-btn" (click)="toggleRachas()">
+        {{ showRachas() ? 'Voltar ao início' : 'Abrir meus rachas' }}
+      </button>
+    </div>
+    @if (showRachas()) {
+      <app-rachas/>
+    } @else if (!onboarding.completed()) {
+      <app-onboarding/>
+    } @else {
+      <app-shell/>
+    }
   }
 
   <app-overlays/>
