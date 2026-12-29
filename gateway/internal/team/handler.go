@@ -27,13 +27,15 @@ func RegisterRoutes(mux *http.ServeMux, h *Handler) {
 }
 
 type createTeamRequest struct {
-	Name            string `json:"name"`
-	Kind            string `json:"kind"`
-	Weekday         string `json:"weekday"`
-	StartTime       string `json:"startTime"`
-	VenueName       string `json:"venueName"`
-	RentAmountCents *int64 `json:"rentAmountCents"`
-	WelcomeText     string `json:"welcomeText"`
+	Name             string `json:"name"`
+	Kind             string `json:"kind"`
+	Weekday          string `json:"weekday"`
+	StartTime        string `json:"startTime"`
+	VenueName        string `json:"venueName"`
+	RentAmountCents  *int64 `json:"rentAmountCents"`
+	WelcomeText      string `json:"welcomeText"`
+	PaymentFrequency string `json:"paymentFrequency"`
+	PaymentDueDay    *int   `json:"paymentDueDay"`
 }
 
 type joinTeamRequest struct {
@@ -103,6 +105,7 @@ func (h *Handler) createTeam(w http.ResponseWriter, r *http.Request) {
 	t, err := h.svc.Create(r.Context(), userID, CreateTeamInput{
 		Name: body.Name, Kind: body.Kind, Weekday: body.Weekday, StartTime: body.StartTime,
 		VenueName: body.VenueName, RentAmountCents: *body.RentAmountCents, WelcomeText: body.WelcomeText,
+		PaymentFrequency: body.PaymentFrequency, PaymentDueDay: body.PaymentDueDay,
 	})
 	if err != nil {
 		writeServiceError(w, err)

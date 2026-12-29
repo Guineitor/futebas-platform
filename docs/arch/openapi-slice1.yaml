@@ -285,6 +285,80 @@ paths:
         "403": { $ref: "#/components/responses/Forbidden" }
         "404": { $ref: "#/components/responses/NotFound" }
 
+  /api/teams/{teamId}/monthly-fees:
+    get:
+      tags: [Teams]
+      summary: Resumo e rateio mensal do racha
+      security: [{ bearerAuth: [] }]
+      description: |
+        Qualquer membro do racha (`AuthMiddleware` + membership) pode consultar. Cross-team retorna `403` ou `404`.
+        Quando o racha é mensal (`paymentFrequency == 'mensal'`) e `rent_amount_cents > 0`, gera automaticamente
+        e de forma idempotente as mensalidades do mês para membros ativos que ainda não têm linha, com divisão
+        igualitária em centavos e resto distribuído deterministicamente por `user_id ASC`.
+        Não contém telefone nem e-mail dos membros.
+      parameters:
+        - { $ref: "#/components/parameters/TeamId" }
+        - name: month
+          in: query
+          required: false
+          description: Mês de referência no formato YYYY-MM (default mês corrente)
+          schema: { type: string, pattern: '^\d{4}-(0[1-9]|1[0-2])$', example: "2027-01" }
+      responses:
+        "200":
+          description: Resumo mensal e mensalidades por membro
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/MonthlyFeesResponse" }
+        "400": { $ref: "#/components/responses/BadRequest" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { $ref: "#/components/responses/NotFound" }
+
+  /api/teams/{teamId}/monthly-fees/{userId}/settle:
+    post:
+      tags: [Teams]
+      summary: Dar baixa manual da mensalidade de um membro
+      security: [{ bearerAuth: [] }]
+      description: |
+        Somente `tesoureira`: `presidente` e `membro` recebem `403 FORBIDDEN_ROLE`; quem não é membro do time recebe
+        `403 FORBIDDEN`. `userId` que não é membro do time recebe `404 NOT_FOUND`.
+        Baixa repetida da mesma mensalidade é idempotente (`200` com `status: "PAID"` preservando o `paidAt` original).
+      parameters:
+        - { $ref: "#/components/parameters/TeamId" }
+        - { $ref: "#/components/parameters/UserId" }
+      requestBody:
+        required: false
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/MonthlyFeeSettleRequest" }
+      responses:
+        "200":
+          description: Mensalidade baixada (ou já paga, preservando paidAt original)
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [userId, month, amountCents, status, paidAt]
+                properties:
+                  userId: { type: string, format: uuid }
+                  month: { type: string, example: "2027-01" }
+                  amountCents: { type: integer, format: int64, minimum: 0 }
+                  status: { type: string, enum: [PAID] }
+                  paidAt: { type: string, format: date-time }
+        "400": { $ref: "#/components/responses/BadRequest" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403":
+          description: Não é membra do time (FORBIDDEN) ou papel diferente de tesoureira (FORBIDDEN_ROLE)
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Error" }
+        "404":
+          description: Membro não encontrado neste time (NOT_FOUND)
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Error" }
+        "422": { $ref: "#/components/responses/Unprocessable" }
+
   /api/teams/{teamId}/members/{userId}/role:
     patch:
       tags: [Teams]
@@ -689,9 +763,14 @@ components:
       type: string
       enum: [racha_ancora, coletivo]
 
+    PaymentFrequency:
+      type: string
+      enum: [diaria, mensal]
+
     Team:
       type: object
-      required: [id, name, kind, weekday, startTime, venueName, rentAmountCents, welcomeText, inviteCode, role, createdBy, createdAt]
+      description: Racha. `paymentDueDay` é sempre `null` quando `paymentFrequency == 'diaria'`.
+      required: [id, name, kind, weekday, startTime, venueName, rentAmountCents, welcomeText, inviteCode, role, createdBy, createdAt, paymentFrequency]
       properties:
         id: { type: string, format: uuid }
         name: { type: string }
@@ -707,6 +786,8 @@ components:
           description: Papel da usuária autenticada neste racha
         createdBy: { type: string, format: uuid }
         createdAt: { type: string, format: date-time }
+        paymentFrequency: { $ref: "#/components/schemas/PaymentFrequency" }
+        paymentDueDay: { type: integer, minimum: 1, maximum: 28, nullable: true }
 
     CreateTeamRequest:
       type: object
@@ -719,6 +800,47 @@ components:
         venueName: { type: string, maxLength: 120, default: "" }
         rentAmountCents: { type: integer, format: int64, minimum: 0, example: 20000 }
         welcomeText: { type: string, maxLength: 500, default: "" }
+        paymentFrequency:
+          allOf: [{ $ref: "#/components/schemas/PaymentFrequency" }]
+          default: diaria
+          description: Periodicidade do pagamento da quadra; default `diaria` quando omitido.
+        paymentDueDay: { type: integer, minimum: 1, maximum: 28, nullable: true, description: Obrigatório (1..28) quando mensal; normalizado para null quando diaria. }
+
+    MonthlyFeesResponse:
+      type: object
+      required: [month, paymentFrequency, monthlyTargetCents, baseAmountCents, paidCents, remainingCents, fees]
+      properties:
+        month: { type: string, example: "2027-01" }
+        paymentFrequency: { $ref: "#/components/schemas/PaymentFrequency" }
+        dueDay: { type: integer, nullable: true, minimum: 1, maximum: 28 }
+        dueDate: { type: string, nullable: true, example: "2027-01-10", description: "Data ISO YYYY-MM-DD de vencimento no mês; null quando diaria ou dueDay nulo" }
+        monthlyTargetCents: { type: integer, format: int64, minimum: 0 }
+        baseAmountCents: { type: integer, format: int64, minimum: 0, description: "Parcela base mensal por membro em centavos (monthlyTargetCents / n)" }
+        paidCents: { type: integer, format: int64, minimum: 0, description: "Soma de amountCents das mensalidades com status PAID no mês" }
+        remainingCents: { type: integer, format: int64, minimum: 0, description: "max(0, monthlyTargetCents - paidCents)" }
+        fees:
+          type: array
+          items: { $ref: "#/components/schemas/MonthlyFeeItem" }
+
+    MonthlyFeeItem:
+      type: object
+      required: [userId, name, role, amountCents, status, paidAt]
+      properties:
+        userId: { type: string, format: uuid }
+        name: { type: string }
+        role: { type: string, enum: [presidente, tesoureira, membro] }
+        amountCents: { type: integer, format: int64, minimum: 0 }
+        status: { type: string, enum: [PENDING, PAID] }
+        paidAt: { type: string, format: date-time, nullable: true }
+
+    MonthlyFeeSettleRequest:
+      type: object
+      properties:
+        month:
+          type: string
+          pattern: '^\d{4}-(0[1-9]|1[0-2])$'
+          example: "2027-01"
+          description: Mês de referência opcional no formato YYYY-MM; default mês corrente quando omitido.
 
     Member:
       type: object
