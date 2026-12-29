@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"context"
 	"encoding/json"
+	"fmt"
 	"net/http"
 	"net/http/httptest"
 	"os"
@@ -33,13 +34,37 @@ func newPgFeeEnv(t *testing.T) *pgFeeEnv {
 	}
 	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
 	defer cancel()
-	pool, err := pgxpool.New(ctx, dbURL)
+
+	cfg, err := pgxpool.ParseConfig(dbURL)
 	if err != nil {
-		t.Fatal(err)
+		t.Fatalf("ParseConfig: %v", err)
 	}
+	schema := fmt.Sprintf("fees_test_%d", time.Now().UnixNano())
+	cfg.ConnConfig.RuntimeParams["search_path"] = schema
+
+	bootstrap, err := pgxpool.New(ctx, dbURL)
+	if err != nil {
+		t.Fatalf("pool bootstrap: %v", err)
+	}
+	if _, err := bootstrap.Exec(ctx, `CREATE SCHEMA `+schema); err != nil {
+		bootstrap.Close()
+		t.Fatalf("criar schema isolado: %v", err)
+	}
+
+	pool, err := pgxpool.NewWithConfig(ctx, cfg)
+	if err != nil {
+		_, _ = bootstrap.Exec(context.Background(), `DROP SCHEMA `+schema+` CASCADE`)
+		bootstrap.Close()
+		t.Fatalf("pool isolado: %v", err)
+	}
+	t.Cleanup(func() {
+		pool.Close()
+		_, _ = bootstrap.Exec(context.Background(), `DROP SCHEMA `+schema+` CASCADE`)
+		bootstrap.Close()
+	})
+
 	for _, m := range []string{auth.MigrationSQL, team.MigrationSQL, team.PaymentMigrationSQL} {
 		if _, err := pool.Exec(ctx, m); err != nil {
-			pool.Close()
 			t.Fatalf("aplicar migration: %v", err)
 		}
 	}
@@ -48,10 +73,6 @@ func newPgFeeEnv(t *testing.T) *pgFeeEnv {
 		id := e.newUser(t, key)
 		e.users[key] = id
 	}
-	t.Cleanup(func() {
-		_, _ = pool.Exec(context.Background(), `DELETE FROM users WHERE id = ANY($1::uuid[])`, e.userIDs)
-		pool.Close()
-	})
 	tokens, err := token.NewManager("0123456789abcdef0123456789abcdef", "fees-pg", "fees-pg")
 	if err != nil {
 		t.Fatal(err)
