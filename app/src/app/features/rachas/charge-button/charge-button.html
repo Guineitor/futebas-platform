@@ -1,0 +1,22 @@
+<div class="charge-actions">
+  <button
+    type="button"
+    class="charge-btn"
+    (click)="openWhatsapp()"
+    [attr.aria-label]="'Cobrar pagamento da quadra de ' + memberName()"
+  >
+    Cobrar pagamento da quadra
+  </button>
+  <button type="button" class="copy-charge-btn" (click)="copyMessage()">Copiar mensagem</button>
+
+  @if (copyFeedback()) {
+    <p role="status" class="copy-status">{{ copyFeedback() }}</p>
+  }
+
+  @if (copyFallback()) {
+    <div class="copy-fallback">
+      <p class="copy-fallback-hint">Não foi possível copiar automaticamente. Selecione e copie a mensagem abaixo:</p>
+      <p class="copy-fallback-text" data-testid="charge-message-fallback">{{ message() }}</p>
+    </div>
+  }
+</div>
