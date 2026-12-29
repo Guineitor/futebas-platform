@@ -13,6 +13,20 @@
       <option value="coletivo">Coletivo</option>
     </select>
 
+    <label for="team-payment-frequency">Periodicidade do pagamento</label>
+    <select id="team-payment-frequency" [formField]="createForm.paymentFrequency">
+      <option value="diaria">Por pelada (diária)</option>
+      <option value="mensal">Mensal</option>
+    </select>
+
+    @if (createModel().paymentFrequency === 'mensal') {
+      <label for="team-payment-due-day">Dia de vencimento</label>
+      <input id="team-payment-due-day" type="text" inputmode="numeric" placeholder="Ex.: 10" [formField]="createForm.paymentDueDay">
+      @if (createForm.paymentDueDay().invalid()) {
+        <p class="field-error">{{ createForm.paymentDueDay().errors()[0]?.message }}</p>
+      }
+    }
+
     <div class="two-cols">
       <div>
         <label for="team-weekday">Dia da semana</label>
