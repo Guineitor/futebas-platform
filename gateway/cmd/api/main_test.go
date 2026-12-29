@@ -51,6 +51,8 @@ func protectedTestRoutes() [][2]string {
 		{http.MethodPost, game + "/tasks"},
 		{http.MethodGet, game + "/tasks"},
 		{http.MethodPatch, base + "/tasks/" + taskID},
+		{http.MethodGet, base + "/monthly-fees"},
+		{http.MethodPost, base + "/monthly-fees/" + userID + "/settle"},
 	}
 }
 

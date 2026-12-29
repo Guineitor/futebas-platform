@@ -1,0 +1,85 @@
+package fees
+
+import (
+	"context"
+	"net/http"
+	"regexp"
+	"time"
+)
+
+var monthPattern = regexp.MustCompile(`^\d{4}-(0[1-9]|1[0-2])$`)
+
+type Repository interface {
+	MemberRole(ctx context.Context, teamID, userID string) (string, error)
+	MonthlySummary(ctx context.Context, teamID string, refMonth time.Time) (*MonthlyFeesResponse, error)
+	Settle(ctx context.Context, teamID, targetUserID, actorUserID string, refMonth time.Time, paidAt time.Time) (*SettleResponse, error)
+}
+
+type Service struct {
+	repo Repository
+	now  func() time.Time
+}
+
+func NewService(repo Repository) *Service {
+	return &Service{repo: repo, now: time.Now}
+}
+
+// WithClock substitui o relógio do serviço (usado para fixar meses e horários em testes).
+func (s *Service) WithClock(now func() time.Time) *Service {
+	if now != nil {
+		s.now = now
+	}
+	return s
+}
+
+func (s *Service) memberRole(ctx context.Context, teamID, userID string) (string, error) {
+	role, err := s.repo.MemberRole(ctx, teamID, userID)
+	if err != nil {
+		return "", err
+	}
+	if role == "" {
+		return "", domainError(http.StatusForbidden, "FORBIDDEN", "Você não é membra deste racha.")
+	}
+	return role, nil
+}
+
+func (s *Service) referenceMonth(raw string) (time.Time, error) {
+	if raw == "" {
+		now := s.now()
+		return time.Date(now.Year(), now.Month(), 1, 0, 0, 0, 0, time.UTC), nil
+	}
+	if !monthPattern.MatchString(raw) {
+		return time.Time{}, domainError(http.StatusBadRequest, "VALIDATION_ERROR", "month deve estar no formato YYYY-MM.")
+	}
+	ref, err := time.Parse("2006-01", raw)
+	if err != nil || ref.Year() < 1 {
+		return time.Time{}, domainError(http.StatusBadRequest, "VALIDATION_ERROR", "month deve estar no formato YYYY-MM.")
+	}
+	return ref, nil
+}
+
+func (s *Service) MonthlySummary(ctx context.Context, teamID, userID, rawMonth string) (*MonthlyFeesResponse, error) {
+	if _, err := s.memberRole(ctx, teamID, userID); err != nil {
+		return nil, err
+	}
+	ref, err := s.referenceMonth(rawMonth)
+	if err != nil {
+		return nil, err
+	}
+	return s.repo.MonthlySummary(ctx, teamID, ref)
+}
+
+func (s *Service) Settle(ctx context.Context, teamID, targetUserID, userID, rawMonth string) (*SettleResponse, error) {
+	role, err := s.memberRole(ctx, teamID, userID)
+	if err != nil {
+		return nil, err
+	}
+	if role != RoleTesoureira {
+		return nil, domainError(http.StatusForbidden, "FORBIDDEN_ROLE", "Somente a tesoureira pode executar esta ação.")
+	}
+	ref, err := s.referenceMonth(rawMonth)
+	if err != nil {
+		return nil, err
+	}
+	return s.repo.Settle(ctx, teamID, targetUserID, userID, ref, s.now().UTC())
+}
