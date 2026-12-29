@@ -4,9 +4,9 @@ import { FormField, form, maxLength, minLength, required, submit, validate } fro
 import { firstValueFrom } from 'rxjs';
 import { TeamApiService } from '../../../core/team/team-api.service';
 import { TeamContext } from '../../../core/team/team-context';
-import { CreateTeamRequest, Team, TeamKind } from '../../../core/team/team.model';
+import { CreateTeamRequest, PaymentFrequency, Team, TeamKind } from '../../../core/team/team.model';
 
-interface CreateRachaFormModel {
+export interface CreateRachaFormModel {
   name: string;
   kind: TeamKind;
   weekday: string;
@@ -14,16 +14,20 @@ interface CreateRachaFormModel {
   venueName: string;
   rentAmount: string;
   welcomeText: string;
+  paymentFrequency: PaymentFrequency;
+  paymentDueDay: string;
 }
 
-const INITIAL_CREATE_MODEL: CreateRachaFormModel = {
+export const INITIAL_CREATE_MODEL: CreateRachaFormModel = {
   name: '',
   kind: 'racha_ancora',
   weekday: '',
   startTime: '',
   venueName: '',
   rentAmount: '0,00',
-  welcomeText: ''
+  welcomeText: '',
+  paymentFrequency: 'diaria',
+  paymentDueDay: '10'
 };
 
 export function parseRentAmountToCents(value: string): number | null {
@@ -78,6 +82,15 @@ export class CreateRachaForm {
         ? { kind: 'rentAmount', message: 'Informe um valor de aluguel válido (R$ 0,00 ou mais).' }
         : null
     );
+    required(path.paymentFrequency, { message: 'Informe a periodicidade do pagamento.' });
+    validate(path.paymentDueDay, ({ value, valueOf }) => {
+      if (valueOf(path.paymentFrequency) !== 'mensal') return null;
+      const raw = value().trim();
+      const valid = /^\d{1,2}$/.test(raw) && Number(raw) >= 1 && Number(raw) <= 28;
+      return valid
+        ? null
+        : { kind: 'paymentDueDay', message: 'Informe um dia de vencimento entre 1 e 28.' };
+    });
   });
 
   protected onCreateSubmit(event: Event): void {
@@ -96,7 +109,9 @@ export class CreateRachaForm {
             weekday: value.weekday.trim(),
             startTime: value.startTime.trim(),
             venueName: value.venueName.trim(),
-            welcomeText: value.welcomeText.trim()
+            welcomeText: value.welcomeText.trim(),
+            paymentFrequency: value.paymentFrequency,
+            paymentDueDay: value.paymentFrequency === 'mensal' ? Number(value.paymentDueDay.trim()) : null
           };
           const team = await firstValueFrom(this.api.createTeam(body));
           this.teamContext.addTeam(team);

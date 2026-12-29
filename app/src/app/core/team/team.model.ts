@@ -2,6 +2,8 @@ export type Role = 'presidente' | 'tesoureira' | 'membro';
 
 export type TeamKind = 'racha_ancora' | 'coletivo';
 
+export type PaymentFrequency = 'diaria' | 'mensal';
+
 export interface Team {
   id: string;
   name: string;
@@ -15,6 +17,8 @@ export interface Team {
   role: Role;
   createdBy: string;
   createdAt: string;
+  paymentFrequency?: PaymentFrequency;
+  paymentDueDay?: number | null;
 }
 
 export interface Member {
@@ -33,6 +37,8 @@ export interface CreateTeamRequest {
   startTime?: string;
   venueName?: string;
   welcomeText?: string;
+  paymentFrequency?: PaymentFrequency;
+  paymentDueDay?: number | null;
 }
 
 export interface JoinTeamRequest {
