@@ -47,17 +47,24 @@ func TestPaymentMigration003IntegracaoPostgres(t *testing.T) {
 
 	execAll := func(label string) {
 		t.Helper()
-		for name, ddl := range map[string]string{"auth": auth.MigrationSQL, "002": MigrationSQL, "003": PaymentMigrationSQL} {
-			if _, err := pool.Exec(ctx, ddl); err != nil {
-				t.Fatalf("aplicar %s (%s): %v", name, label, err)
+		for _, m := range []struct{ name, ddl string }{
+			{"auth", auth.MigrationSQL},
+			{"002", MigrationSQL},
+			{"003", PaymentMigrationSQL},
+		} {
+			if _, err := pool.Exec(ctx, m.ddl); err != nil {
+				t.Fatalf("aplicar %s (%s): %v", m.name, label, err)
 			}
 		}
 	}
 
 	// Aplicar auth + 002 antes da 003 para simular racha pré-existente.
-	for name, ddl := range map[string]string{"auth": auth.MigrationSQL, "002": MigrationSQL} {
-		if _, err := pool.Exec(ctx, ddl); err != nil {
-			t.Fatalf("aplicar %s pré-003: %v", name, err)
+	for _, m := range []struct{ name, ddl string }{
+		{"auth", auth.MigrationSQL},
+		{"002", MigrationSQL},
+	} {
+		if _, err := pool.Exec(ctx, m.ddl); err != nil {
+			t.Fatalf("aplicar %s pré-003: %v", m.name, err)
 		}
 	}
 	domainTables := `('teams','memberships','game_sessions','game_rsvps','charges','ledger_entries','task_occurrences')`
