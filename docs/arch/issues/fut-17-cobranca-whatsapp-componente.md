@@ -1,0 +1,73 @@
+# FUT-17 — Componente isolado de cobrança via WhatsApp (deep link sem telefone + copiar mensagem)
+
+> Use em sessão NOVA, na raiz do repo: `kimi -w fut-17-cobranca-whatsapp --agent frontend-angular`. Abre worktree isolada a partir do `HEAD` commitado da `main`.
+> Escolha `/model` = K3.2 Flash e `/effort` = `high`. Não mude modelo nem effort no meio da sessão. Não chame subagentes.
+> Requisito de ambiente: Node 22.22.3+ (`nvm use` antes de rodar npm). Pode rodar em paralelo com FUT-13 (`gateway/**` e OpenAPI): os arquivos permitidos são totalmente disjuntos. Crie symlink de `app/node_modules` para o do repo principal na worktree (ou rode `npm ci`) antes de testar.
+
+Implemente SOMENTE a issue FUT-17 abaixo.
+
+Leia apenas: `app/AGENTS.md`, `docs/mvp/BACKLOG.md` (apenas seção FUT-17 e regras globais do Lote 4), o componente existente `app/src/app/features/rachas/rachas.ts` (linhas de `copyInviteCode`/`selectInviteCodeText` — somente leitura, para ver o padrão de Clipboard + fallback do projeto) e `app/src/app/features/rachas/rachas.css` (somente referência de variáveis visuais e botões, sem editar). Não leia `AGENTS.md` da raiz (não existe) e não varra outras features nem `gateway/`.
+
+- Agente/papel desta sessão: `frontend-angular`
+- História: Como presidente ou tesoureira de um racha, quero acionar um botão de cobrança que abra o WhatsApp com a mensagem padrão preenchida sem precisar informar ou expor o telefone do membro (escolhendo o contato manualmente no WhatsApp) e poder copiar a mensagem como alternativa, para cobrar rapidamente preservando a privacidade e funcionando também em computador sem app instalado.
+- Contexto e regras invioláveis desta feature:
+  - Esta funcionalidade é **100% client-side**. Nenhum endpoint novo, nenhuma chamada HTTP, nenhum serviço HTTP, nenhuma autorização server-side, nenhum disparo automático.
+  - **Privacidade por não utilização:** o número de telefone do membro **NÃO** é buscado, não aparece nos modelos/inputs, não é exibido na tela e **NÃO** entra no link. A URL usada é sempre `https://wa.me/?text=<mensagem>` (sem número no caminho — é `wa.me/?text=`, e não `wa.me/<numero>`). O usuário escolhe o contato manualmente dentro do WhatsApp após a abertura.
+  - O seletor de racha e a permissão de quem vê o botão na lista (apenas `activeRole()` `presidente`/`tesoureira` e apenas em linha pendente) serão aplicados pelo **componente pai** na FUT-18 — este componente filho apenas renderiza os botões e executa a ação quando clicado (não faz checagem de papel nem lê `TeamContext`).
+  - Não existe `provideRouter` e não deve existir. Padrão 2025 do `app/AGENTS.md`: classe `ChargeButton` sem sufixo `Component`, arquivos `charge-button.ts`, `charge-button.html`, `charge-button.css`, `charge-button.spec.ts` dentro de `app/src/app/features/rachas/charge-button/`, `selector: 'app-charge-button'`, `templateUrl: './charge-button.html'`, `styleUrl: './charge-button.css'`, OnPush implícito (omitir `changeDetection` e `standalone`), `imports: [...]` no `@Component` com identificadores literais (se usar ícone Lucide, importar literalmente ex. `LucideMessageCircle`/`LucideCopy` de `@lucide/angular` e declarar direto em `imports` — sem emoji como ícone).
+
+- Escopo:
+  - **Funções puras exportadas em `charge-button.ts`** (também podem ficar em `whatsapp-message.ts` dentro da mesma pasta e ser re-exportadas de `charge-button.ts` — escolha uma forma e mantenha imports literais diretos):
+    - `export interface ChargeMessageParams { memberName: string; referenceDate: string; amountCents: number; }` — apenas esses 3 campos (sem `phone`, sem `telefone`, sem `userId` obrigatório, sem `email`).
+    - `formatBrlNumberNoSymbol(amountCents: number): string` (helper interno ou exportado): converte centavos inteiros para string com vírgula decimal e 2 casas fixas usando `Intl.NumberFormat('pt-BR', { minimumFractionDigits: 2, maximumFractionDigits: 2 }).format(amountCents / 100)` — ex.: `2000` → `"20,00"`, `2222` → `"22,22"`, `20050` → `"200,50"` (pode incluir separador de milhar de `Intl.NumberFormat` normalmente: `200000` → `"2.000,00"`). Nunca usar `toFixed` ponto decimal.
+    - `buildChargeMessage(params: ChargeMessageParams): string` retornando **exatamente** o template fixo (sem template personalizável):
+      `Olá, {memberName}! Sua cota da quadra ({referenceDate}) é de R$ {valorFormatado}. Pode me passar quando conseguir acertar via Pix? Obrigado(a)!`
+      Exemplo real obrigatório de teste: com `memberName: 'Ana'`, `referenceDate: '09/01/2027'`, `amountCents: 2222` → `'Olá, Ana! Sua cota da quadra (09/01/2027) é de R$ 22,22. Pode me passar quando conseguir acertar via Pix? Obrigado(a)!'` (exatamente um `R$`, vírgula decimal, acentuação e pontuação idênticos). Fazer `.trim()` em `memberName` antes de interpolar.
+    - `buildWhatsappUrl(message: string): string` retornando `'https://wa.me/?text=' + encodeURIComponent(message)` — para o exemplo acima, começa com `'https://wa.me/?text='`, não contém espaços literais (`%20` ou `+` conforme encodeURIComponent — `encodeURIComponent` usa `%20`) e `decodeURIComponent(url.split('?text=')[1])` recupera exatamente a mensagem.
+  - **Componente `ChargeButton`:**
+    - Inputs via signal `input()`:
+      - `readonly memberName = input.required<string>();`
+      - `readonly referenceDate = input.required<string>();` (já vem formatada `dd/MM/yyyy` pronta do pai)
+      - `readonly amountCents = input.required<number>();`
+      - Nenhum outro input obrigatório (opcional `readonly compact = input<boolean>(false);` se ajudar a deixar discreto na lista — opcional, não obrigatório).
+    - Estado local de feedback com `signal` privado + `asReadonly()` (ou signal protegido de leitura): `copyFeedback` (string, ex.: `''` → `'Mensagem copiada'`) e `copyFallback` (`boolean` — quando clipboard falha/não existe).
+    - Mensagem computada: `readonly message = computed(() => buildChargeMessage({ memberName: this.memberName(), referenceDate: this.referenceDate(), amountCents: this.amountCents() }));`
+    - Template `charge-button.html` (HTML balanceado, `@if` nativo, sem `ngClass`):
+      - Container `.charge-actions` com:
+        1. Botão principal: `<button type="button" class="charge-btn" (click)="openWhatsapp()" aria-label="...">` — texto visível exato **"Cobrar pagamento da quadra"** (pode compor com o nome do membro no `aria-label` para acessibilidade: ex.: `[attr.aria-label]="'Cobrar pagamento da quadra de ' + memberName()"`, mantendo o texto do botão exato `Cobrar pagamento da quadra` ou com o texto exato contido; preferência por texto simples exato no botão e `aria-label` opcional com nome do membro — atenção: em testes por `textContent`, o texto do botão principal deve conter exatamente `'Cobrar pagamento da quadra'`). Alvo de toque `min-height: 44px` (preferir `44px`–`48px`).
+        2. Botão secundário discreto: `<button type="button" class="copy-charge-btn" (click)="copyMessage()">Copiar mensagem</button>` (também `min-height: 44px`, visual secundário sem poluir a lista).
+      - Quando `copyFeedback()` não vazio: `<p role="status" class="copy-status">{{ copyFeedback() }}</p>`.
+      - Quando `copyFallback()` for true: bloco com `<p class="copy-fallback-hint">Não foi possível copiar automaticamente. Selecione e copie a mensagem abaixo:</p>` e elemento de texto legível contendo exatamente `{{ message() }}` (ex.: `<p class="copy-fallback-text" data-testid="charge-message-fallback">{{ message() }}</p>` ou `<textarea readonly>` sem `ngModel`/`formField` — usar `<p>` com seleção programática simples ou `<textarea readonly [value]="message()">` sem `formField` para não cair na regra NG8022). Selecionar automaticamente o conteúdo se usar `<p>` (padrão `selectInviteCodeText` com `document.createRange()`/`getSelection()` visto em `rachas.ts`, guardado contra ambiente sem `document.createRange`), sempre sem lançar erro se `globalThis.getSelection` não existir.
+    - Método `openWhatsapp(): void` (público/protegido para o template): chama `globalThis.open(buildWhatsappUrl(this.message()), '_blank', 'noopener')` (em browser `window.open` é `globalThis.open` — em testes com Vitest/JSDOM usar `vi.spyOn(window, 'open').mockImplementation(() => null)`; garantir que `window === globalThis` no JSDOM). Não fazer navegação na mesma aba (`location.href` proibido) e não usar `<a target>` com `href` que dependa de telefone. Se quiser se proteger contra referência opaca, basta `globalThis.open(url, '_blank', 'noopener')` — não chamar `.focus()` nem escrever em outra janela.
+    - Método `copyMessage(): Promise<void>`:
+      - Zera `copyFeedback` e `copyFallback` no início.
+      - Tenta `navigator.clipboard.writeText(this.message())`: em sucesso seta `copyFeedback.set('Mensagem copiada')` (e garante `copyFallback.set(false)`).
+      - Em falha (promise rejeitada) OU se `navigator.clipboard?.writeText` for undefined: captura com `try/catch` (ou verificação explícita antes de chamar), seta `copyFallback.set(true)` e tenta selecionar o texto de fallback. Nunca deixa exceção não tratada vazar.
+  - **CSS `charge-button.css`:** `.charge-actions` pode empilhar ou alinhar em coluna (`display: flex; flex-direction: column; gap: 8px; align-items: stretch;`), botões com `min-height: 44px`, padding confortável, `:focus-visible` com `outline` visível, cores coerentes com as variáveis do projeto (`var(--surface-ink)`, `var(--border-subtle, #d8e5df)` etc. com fallback hex), fonte legível no mobile e zero largura fixa que cause overflow a 375px.
+- Testes (`charge-button.spec.ts` com Vitest 5 + JSDOM, padrão zoneless do projeto):
+  - Testes unitários das funções puras: template exato, formatação com centavos (`0` → `0,00`, `5` → `0,05`, `2222` → `22,22`, `20050` → `200,50`), `buildWhatsappUrl` começando com `https://wa.me/?text=` sem telefone e round-trip `decodeURIComponent`.
+  - Testes de componente via DOM real (`TestBed.createComponent(ChargeButton)`, setar inputs via `fixture.componentRef.setInput('memberName', ...)` etc. e `await fixture.whenStable()`):
+    1. Renderiza botão principal com texto contendo `Cobrar pagamento da quadra` e botão `Copiar mensagem`. Não renderiza nenhum número de telefone nem texto de input de telefone.
+    2. Clicar no botão principal chama `window.open` (`vi.spyOn(window, 'open')`) exatamente **1 vez** com `(url, '_blank', 'noopener')`: `url` começa com `https://wa.me/?text=`, contém a mensagem `encodeURIComponent` correta e **não** contém nenhum `tel:` nem dígitos de telefone inventados (testar passando mensagem cujo único número é a data e o valor — confirmar que a string antes de `?text=` é exatamente `'https://wa.me/'`). Limpar o spy em `afterEach` (`vi.restoreAllMocks()`).
+    3. Clicar em `Copiar mensagem` com `navigator.clipboard.writeText` mockado resolvendo (mockar via `Object.defineProperty(navigator, 'clipboard', { configurable: true, value: { writeText } })` — restaurar o original no `afterEach`!) chama `writeText` com a mensagem exata e após `await fixture.whenStable()` exibe `'Mensagem copiada'` em elemento com `role="status"`.
+    4. Quando `writeText` rejeita (`Promise.reject(new Error('denied'))`): exibe o fallback com a mensagem exata visível no DOM (texto com a mensagem de cobrança presente no `textContent` do componente) e não lança exceção. Quando `navigator.clipboard` é `undefined`, também cai no fallback exibindo a mensagem sem erro.
+    5. Teste estático de privacidade do código-fonte/modelo: checar via TypeScript que `ChargeMessageParams` não possui chave `phone`/`telefone` (teste de tipo `// @ts-expect-error` intencional ou simples verificação de `Object.keys(params)` no unit test confirmando exatamente `['memberName', 'referenceDate', 'amountCents']`).
+- Fora de escopo:
+  - Não integrar em `rachas.ts`, `rachas.html`, `rachas.css` nem em `summary/**` (isso é FUT-18).
+  - Não editar `app.ts`, `app.html`, `core/**`, `styles.css` nem qualquer arquivo de `gateway/**` ou `docs/**`.
+  - Não fazer chamada HTTP, não criar `HttpClient` no componente, não importar `TeamContext` nem `AuthService`, não consultar contatos da agenda (`navigator.contacts` proibido), não usar `FormsModule`/`ngModel`, não usar `any`, não usar emoji como ícone.
+- Arquivos permitidos (criar/editar SOMENTE estes):
+  - `app/src/app/features/rachas/charge-button/**` (`charge-button.ts`, `charge-button.html`, `charge-button.css`, `charge-button.spec.ts`, e opcionalmente `whatsapp-message.ts`/`whatsapp-message.spec.ts` dentro da mesma pasta)
+- Critérios de Aceite:
+  - O componente `ChargeButton` existe no padrão 2025 (`selector: 'app-charge-button'`, classe `ChargeButton`, arquivos `nome.ts/html/css/spec.ts`, `imports` com identificadores literais) e não faz nenhuma requisição HTTP nem depende de backend.
+  - Clicar em "Cobrar pagamento da quadra" abre `https://wa.me/?text=<mensagem>` em nova aba com `'noopener'` e a mensagem exata pré-preenchida (com nome, data e valor com centavos formatados em PT-BR, exatamente 1 ocorrência de `R$`), sem qualquer telefone no link — o contato será escolhido manualmente dentro do WhatsApp.
+  - Botão "Copiar mensagem" copia via Clipboard API e mostra feedback de sucesso em `role="status"`; com Clipboard API falhando ou indisponível, exibe a mensagem completa na tela em fallback legível para cópia manual, sem erro de console/não tratado.
+  - `ChargeMessageParams` e o template do componente não contêm campo de telefone (`phone`/`telefone`); nenhum número é concatenado no path da URL `wa.me`.
+  - `cd app && npm run test:run` passa com 100% dos testes (os seus novos e os existentes do projeto, sem editar specs alheios) e `cd app && npm run build` passa sem erros. Botões com `type="button"`, `:focus-visible` visível, touch targets ≥44px e sem overflow horizontal a 375px.
+
+Regras de execução:
+1. Se precisar de alteração fora da sua lista de arquivos permitidos, NÃO altere: pare, registre o bloqueio e sugira issue separada.
+2. Respeite integralmente `app/AGENTS.md` (Angular 22.3 zoneless, Signals, OnPush implícito, classes sem sufixo `Component`, Lucide literal, zero emoji, zero `any`).
+3. Comandos focados durante desenvolvimento: `cd app && npx ng test --include='src/app/features/rachas/charge-button/*.spec.ts' --watch=false`. Não rode build/E2E a cada edição.
+4. No fim, rode UMA vez `cd app && npm run test:run` e `cd app && npm run build` e informe os resultados reais em 2 linhas.
+5. Proibido `git push`, merge em main ou commit em main. Commitar na branch da worktree com `feat(app): componente de cobrança via WhatsApp sem telefone (FUT-17)` usando `git add` explícito apenas de `app/src/app/features/rachas/charge-button/` e deixar worktree limpa.
