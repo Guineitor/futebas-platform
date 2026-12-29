@@ -26,10 +26,11 @@
 .role-badge, .status-badge { font-size: .8rem; font-weight: 700; padding: 5px 10px; border-radius: 999px; background: var(--surface-tint, #eef6f2); }
 .status-badge { background: #fff4d6; color: #6b4d00; }
 .status-badge.paid { background: #e4f5ec; color: #164b31; }
+.member-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
 .pagination-bar { display: flex; flex-wrap: wrap; align-items: center; justify-content: center; gap: 12px; margin-top: 16px; }
-.pagination-bar button { min-height: 44px; min-width: 96px; padding: 8px 16px; border-radius: 999px; border: 1px solid #2a6662; background: #fff; color: #2a6662; font-weight: 700; cursor: pointer; }
-.pagination-bar button:disabled { opacity: .5; cursor: not-allowed; }
-.pagination-bar button:focus-visible, .btn-outline:focus-visible, .btn-dark:focus-visible { outline: 3px solid #f6d56b; outline-offset: 2px; }
+.page-btn { min-height: 44px; min-width: 96px; padding: 8px 16px; border-radius: 999px; border: 1px solid #2a6662; background: #fff; color: #2a6662; font-weight: 700; cursor: pointer; }
+.page-btn:disabled { opacity: .5; cursor: not-allowed; }
+.rachas-page :focus-visible { outline: 3px solid #f6d56b; outline-offset: 2px; }
 .page-indicator { font-weight: 600; }
 .forms-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 300px), 1fr)); gap: 16px; align-items: start; }
 .forms-grid .panel { margin-bottom: 0; }
@@ -48,5 +49,5 @@ form input { width: 100%; min-height: 46px; max-width: 100%; padding: 10px 12px;
   .rachas-page { padding: 16px 12px 32px; }
   .panel, .status-box, .empty-state { padding: 16px; border-radius: 16px; }
   .pagination-bar { gap: 8px; }
-  .pagination-bar button { min-width: 88px; padding: 8px 12px; }
+  .page-btn { min-width: 88px; padding: 8px 12px; }
 }

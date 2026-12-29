@@ -36,6 +36,7 @@ export interface RachaMemberSummary {
   name: string;
   role: MemberRole;
   amountCents?: number | null;
+  paymentAmountCents?: number | null;
   paymentStatus?: PaymentStatus | null;
 }
 
@@ -79,6 +80,16 @@ export interface RachaSummaryViewModel {
   remainingCents: number | null;
   members: RachaMemberSummary[];
   venueName?: string | null;
+  month?: string | null;
   monthLabel?: string | null;
   monthlyTargetLabel?: string | null;
+  chargeReferenceDate?: string | null;
+}
+
+export interface SettleMonthlyFeeResponse {
+  userId: string;
+  month: string;
+  amountCents: number;
+  status: 'PAID';
+  paidAt: string;
 }

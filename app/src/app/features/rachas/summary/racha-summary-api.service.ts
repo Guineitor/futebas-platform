@@ -8,7 +8,8 @@ import {
   GamesSummaryResponse,
   MemberSummaryResponse,
   MonthlyFeesSummaryResponse,
-  RachaMemberSummary
+  RachaMemberSummary,
+  SettleMonthlyFeeResponse
 } from './summary.model';
 
 @Service()
@@ -62,6 +63,14 @@ export class RachaSummaryApiService {
       headers: this.headers(),
       params: month ? { month } : {}
     });
+  }
+
+  settleMonthlyFee(teamId: string, userId: string, month?: string): Observable<SettleMonthlyFeeResponse> {
+    return this.http.post<SettleMonthlyFeeResponse>(
+      `${this.baseUrl}/${teamId}/monthly-fees/${userId}/settle`,
+      month ? { month } : {},
+      { headers: this.headers() }
+    );
   }
 
   private headers(): Record<string, string> {

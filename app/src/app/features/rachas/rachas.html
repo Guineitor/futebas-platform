@@ -80,6 +80,9 @@
 
         <div class="members-block">
           <h3>Membros do racha</h3>
+          @if (settleError()) {
+            <p role="alert" class="alert-text">{{ settleError() }}</p>
+          }
           @if (current.members.length === 0) {
             <p class="empty-state">Nenhum membro encontrado neste racha.</p>
           } @else {
@@ -100,6 +103,24 @@
                       </span>
                     }
                   </div>
+                  <div class="member-actions">
+                    @if (canCharge() && member.paymentStatus === 'PENDING') {
+                      <app-charge-button
+                        [memberName]="member.name"
+                        [amountCents]="member.paymentAmountCents ?? member.amountCents ?? 0"
+                        [referenceDate]="current.chargeReferenceDate ?? ''"
+                      />
+                    }
+                    @if (current.mode === 'mensal' && canSettleMonthly() && member.paymentStatus === 'PENDING') {
+                      <button
+                        type="button"
+                        class="page-btn settle-monthly-btn"
+                        [disabled]="settlingUserId() !== null"
+                        [attr.aria-label]="'Dar baixa na mensalidade de ' + member.name"
+                        (click)="settleMonthly(member.userId)"
+                      >Dar baixa</button>
+                    }
+                  </div>
                 </li>
               }
             </ul>
@@ -107,6 +128,7 @@
             <div class="pagination-bar">
               <button
                 type="button"
+                class="page-btn"
                 aria-label="Página anterior"
                 [disabled]="page() <= 1"
                 (click)="previousPage()"
@@ -114,6 +136,7 @@
               <span class="page-indicator">Página {{ page() }} de {{ totalPages() }}</span>
               <button
                 type="button"
+                class="page-btn"
                 aria-label="Próxima página"
                 [disabled]="page() >= totalPages()"
                 (click)="nextPage()"

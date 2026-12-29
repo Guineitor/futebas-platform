@@ -5,9 +5,18 @@ import { Observable, catchError, firstValueFrom, of } from 'rxjs';
 import { TeamApiService } from '../../core/team/team-api.service';
 import { TeamContext } from '../../core/team/team-context';
 import { Team } from '../../core/team/team.model';
+import { ChargeButton } from './charge-button/charge-button';
 import { CreateRachaForm } from './create-racha-form/create-racha-form';
 import { RachaSummaryApiService } from './summary/racha-summary-api.service';
-import { computeDailyPerMember, computeRemainingDailyCents, formatBrlCents, formatDateBr, roleLabel } from './summary/summary-calc';
+import {
+  computeDailyPerMember,
+  computeRemainingDailyCents,
+  formatBrlCents,
+  formatDateBr,
+  monthlyChargeReferenceDate,
+  pendingAmountForUser,
+  roleLabel
+} from './summary/summary-calc';
 import {
   ChargesSummaryResponse,
   GameChargeItem,
@@ -49,7 +58,7 @@ function statusForUser(userId: string, charges: GameChargeItem[]): PaymentStatus
 
 @Component({
   selector: 'app-rachas',
-  imports: [FormField, CreateRachaForm],
+  imports: [FormField, CreateRachaForm, ChargeButton],
   templateUrl: './rachas.html',
   styleUrl: './rachas.css'
 })
@@ -66,6 +75,16 @@ export class Rachas implements OnInit {
   protected readonly joinError = signal('');
   protected readonly successMessage = signal('');
   protected readonly joining = signal(false);
+  private readonly settlingUserIdState = signal<string | null>(null);
+  private readonly settleErrorState = signal('');
+  readonly settlingUserId = this.settlingUserIdState.asReadonly();
+  readonly settleError = this.settleErrorState.asReadonly();
+
+  protected readonly canCharge = computed(() => {
+    const role = this.teamContext.activeRole();
+    return role === 'presidente' || role === 'tesoureira';
+  });
+  protected readonly canSettleMonthly = computed(() => this.teamContext.activeRole() === 'tesoureira');
 
   protected readonly summaryResource = resource({
     params: () => {
@@ -129,6 +148,25 @@ export class Rachas implements OnInit {
     this.summaryResource.reload();
   }
 
+  async settleMonthly(memberId: string): Promise<void> {
+    if (this.settlingUserId() !== null) return;
+    const teamId = this.teamContext.activeTeamId();
+    const current = this.summary();
+    if (!teamId || current?.mode !== 'mensal') return;
+    this.settlingUserIdState.set(memberId);
+    this.settleErrorState.set('');
+    try {
+      await firstValueFrom(
+        this.summaryApi.settleMonthlyFee(teamId, memberId, current.month ?? undefined)
+      );
+      this.summaryResource.reload();
+    } catch (err) {
+      this.settleErrorState.set(apiErrorMessage(err, 'Não foi possível dar baixa. Tente novamente.'));
+    } finally {
+      this.settlingUserIdState.set(null);
+    }
+  }
+
   protected onRachaCreated(team: Team): void {
     this.successMessage.set(`Racha "${team.name}" criado com sucesso.`);
   }
@@ -182,9 +220,11 @@ export class Rachas implements OnInit {
         ? 'Sem base para calcular a cota.'
         : quota.hasCentAdjustment ? CENT_ADJUSTMENT_NOTE : '',
       remainingCents: computeRemainingDailyCents(game.rentAmountCents, charges),
+      chargeReferenceDate: formatDateBr(game.startsAt),
       members: members.map((member) => ({
         ...member,
-        paymentStatus: statusForUser(member.userId, charges)
+        paymentStatus: statusForUser(member.userId, charges),
+        paymentAmountCents: pendingAmountForUser(member.userId, charges)
       }))
     };
   }
@@ -205,6 +245,7 @@ export class Rachas implements OnInit {
       perMemberIsEstimate: false,
       perMemberNote: '',
       remainingCents: null,
+      chargeReferenceDate: null,
       members
     };
   }
@@ -215,11 +256,13 @@ export class Rachas implements OnInit {
       mode: 'mensal',
       nextGameDateLabel: null,
       referenceDateIso: null,
+      month: summary.month,
       monthLabel: formatMonthLabel(summary.month),
       monthlyTargetLabel: formatBrlCents(summary.monthlyTargetCents),
       dueLabel: summary.dueDate
         ? formatDateBr(summary.dueDate)
         : summary.dueDay ? `Dia ${summary.dueDay}` : null,
+      chargeReferenceDate: monthlyChargeReferenceDate(summary),
       perMemberLabel: formatBrlCents(summary.baseAmountCents),
       perMemberIsEstimate: false,
       perMemberNote: hasAdjustment ? CENT_ADJUSTMENT_NOTE : '',
@@ -229,6 +272,7 @@ export class Rachas implements OnInit {
         name: fee.name,
         role: fee.role,
         amountCents: fee.amountCents,
+        paymentAmountCents: fee.amountCents,
         paymentStatus: fee.status
       }))
     };
