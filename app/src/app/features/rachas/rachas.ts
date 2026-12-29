@@ -1,47 +1,98 @@
 import { HttpErrorResponse } from '@angular/common/http';
-import { Component, OnInit, inject, signal } from '@angular/core';
+import { Component, OnInit, computed, inject, linkedSignal, resource, signal } from '@angular/core';
 import { FormField, form, minLength, required, submit } from '@angular/forms/signals';
-import { LucideCopy, LucideUsers } from '@lucide/angular';
-import { firstValueFrom } from 'rxjs';
+import { Observable, catchError, firstValueFrom, of } from 'rxjs';
 import { TeamApiService } from '../../core/team/team-api.service';
 import { TeamContext } from '../../core/team/team-context';
-import { Member, Role, Team, TeamKind } from '../../core/team/team.model';
+import { Team } from '../../core/team/team.model';
 import { CreateRachaForm } from './create-racha-form/create-racha-form';
+import { RachaSummaryApiService } from './summary/racha-summary-api.service';
+import { computeDailyPerMember, computeRemainingDailyCents, formatBrlCents, formatDateBr, roleLabel } from './summary/summary-calc';
+import {
+  ChargesSummaryResponse,
+  GameChargeItem,
+  GameSummaryItem,
+  MonthlyFeesSummaryResponse,
+  PaymentFrequency,
+  PaymentStatus,
+  PaymentFrequencyFields,
+  RachaMemberSummary,
+  RachaSummaryViewModel
+} from './summary/summary.model';
 
 export { parseRentAmountToCents } from './create-racha-form/create-racha-form';
 
+const PAGE_SIZE = 5;
+const CENT_ADJUSTMENT_NOTE = 'Ajuste de R$ 0,01 por centavos em algumas cotas';
+const MONTH_NAMES = ['janeiro', 'fevereiro', 'março', 'abril', 'maio', 'junho', 'julho', 'agosto', 'setembro', 'outubro', 'novembro', 'dezembro'];
+
 function apiErrorMessage(err: unknown, fallback: string): string {
   if (err instanceof HttpErrorResponse && typeof err.error === 'object' && err.error !== null) {
-    const outer = err.error as { error?: unknown };
-    if (typeof outer.error === 'object' && outer.error !== null) {
-      const inner = outer.error as { message?: unknown };
-      if (typeof inner.message === 'string' && inner.message.trim()) return inner.message;
-    }
+    const inner = (err.error as { error?: { message?: unknown } }).error;
+    if (inner && typeof inner.message === 'string' && inner.message.trim()) return inner.message;
   }
   return fallback;
 }
 
+function formatMonthLabel(month: string): string {
+  const [year, monthNumber] = month.split('-');
+  const name = MONTH_NAMES[Number(monthNumber) - 1];
+  return name && year ? `${name[0].toUpperCase()}${name.slice(1)} de ${year}` : month;
+}
+
+function statusForUser(userId: string, charges: GameChargeItem[]): PaymentStatus | null {
+  const own = charges.filter((charge) => charge.userId === userId);
+  if (own.some((charge) => charge.status === 'PENDING')) return 'PENDING';
+  if (own.some((charge) => charge.status === 'PAID')) return 'PAID';
+  return own.some((charge) => charge.status === 'VOID') ? 'VOID' : null;
+}
+
 @Component({
   selector: 'app-rachas',
-  imports: [FormField, LucideCopy, LucideUsers, CreateRachaForm],
+  imports: [FormField, CreateRachaForm],
   templateUrl: './rachas.html',
   styleUrl: './rachas.css'
 })
 export class Rachas implements OnInit {
   protected readonly teamContext = inject(TeamContext);
   private readonly api = inject(TeamApiService);
+  private readonly summaryApi = inject(RachaSummaryApiService);
 
-  protected readonly membersState = signal<Member[]>([]);
-  protected readonly membersLoading = signal(false);
-  protected readonly membersError = signal('');
+  protected readonly pageSize = PAGE_SIZE;
+  protected readonly page = linkedSignal({
+    source: () => this.teamContext.activeTeamId(),
+    computation: () => 1
+  });
   protected readonly joinError = signal('');
   protected readonly successMessage = signal('');
   protected readonly joining = signal(false);
-  protected readonly copyFeedback = signal('');
-  protected readonly copyFallback = signal(false);
 
-  protected readonly members = this.membersState.asReadonly();
-  private membersRequestId = 0;
+  protected readonly summaryResource = resource({
+    params: () => {
+      const teamId = this.teamContext.activeTeamId();
+      const activeTeam = this.teamContext.activeTeam();
+      if (!teamId || (!activeTeam && !this.teamContext.loaded())) return undefined;
+      const fields = activeTeam as (Team & PaymentFrequencyFields) | null;
+      const mode = fields?.paymentFrequency === 'mensal' ? 'mensal' : 'diaria';
+      return `${teamId}|${mode}`;
+    },
+    loader: ({ params }) => {
+      const [teamId, mode] = params.split('|');
+      return this.loadSummary({ teamId, mode: mode === 'mensal' ? 'mensal' : 'diaria' });
+    }
+  });
+
+  protected readonly summary = computed(() =>
+    this.summaryResource.hasValue() ? this.summaryResource.value() : undefined
+  );
+  protected readonly members = computed(() => this.summary()?.members ?? []);
+  protected readonly pagedMembers = computed(() => {
+    const start = (this.page() - 1) * PAGE_SIZE;
+    return this.members().slice(start, start + PAGE_SIZE);
+  });
+  protected readonly totalPages = computed(() =>
+    Math.max(1, Math.ceil(this.members().length / PAGE_SIZE))
+  );
 
   protected readonly joinModel = signal({ inviteCode: '' });
   protected readonly joinForm = form(this.joinModel, (path) => {
@@ -50,40 +101,36 @@ export class Rachas implements OnInit {
   });
 
   ngOnInit(): void {
-    void this.loadInitialData();
+    if (!this.teamContext.loaded() && !this.teamContext.loading()) void this.teamContext.loadTeams();
   }
 
-  protected roleLabel(role: Role): string {
-    const labels: Record<Role, string> = {
-      presidente: 'Presidente',
-      tesoureira: 'Tesoureira',
-      membro: 'Membro'
-    };
-    return labels[role];
+  protected readonly roleLabel = roleLabel;
+  protected readonly formatBrl = formatBrlCents;
+
+  protected paymentStatusLabel(status: PaymentStatus | null | undefined): string {
+    if (status === 'PAID') return 'Pago';
+    if (status === 'VOID') return 'Estornado';
+    return 'Pendente';
   }
 
-  protected kindLabel(kind: TeamKind): string {
-    return kind === 'racha_ancora' ? 'Racha âncora' : 'Coletivo';
+  protected nextPage(): void {
+    this.page.set(Math.min(this.totalPages(), this.page() + 1));
   }
 
-  protected scheduleLabel(team: Team): string {
-    return [team.weekday, team.startTime, team.venueName].filter((part) => part.length > 0).join(' · ');
+  protected previousPage(): void {
+    this.page.set(Math.max(1, this.page() - 1));
   }
 
-  protected selectTeam(teamId: string): void {
-    this.teamContext.selectTeam(teamId);
-    this.copyFeedback.set('');
-    this.copyFallback.set(false);
-    void this.loadMembers(teamId);
+  protected reloadTeams(): void {
+    void this.teamContext.loadTeams();
   }
 
-  protected reload(): void {
-    void this.loadInitialData(true);
+  protected reloadSummary(): void {
+    this.summaryResource.reload();
   }
 
-  protected async onRachaCreated(team: Team): Promise<void> {
-    this.successMessage.set('Racha "' + team.name + '" criado com sucesso.');
-    await this.loadMembers(team.id);
+  protected onRachaCreated(team: Team): void {
+    this.successMessage.set(`Racha "${team.name}" criado com sucesso.`);
   }
 
   protected onJoinSubmit(event: Event): void {
@@ -99,7 +146,6 @@ export class Rachas implements OnInit {
           this.teamContext.addTeam(team);
           this.joinModel.set({ inviteCode: '' });
           this.successMessage.set(`Você entrou no racha "${team.name}".`);
-          await this.loadMembers(team.id);
         } catch (err) {
           this.joinError.set(apiErrorMessage(err, 'Código de convite inválido ou não encontrado.'));
         } finally {
@@ -110,55 +156,81 @@ export class Rachas implements OnInit {
     });
   }
 
-  protected async copyInviteCode(): Promise<void> {
-    const active = this.teamContext.activeTeam();
-    if (!active) return;
-    this.copyFallback.set(false);
-    this.copyFeedback.set('');
-    try {
-      if (!navigator.clipboard?.writeText) throw new Error('Clipboard indisponível');
-      await navigator.clipboard.writeText(active.inviteCode);
-      this.copyFeedback.set('Código copiado');
-    } catch {
-      this.copyFallback.set(true);
-      this.selectInviteCodeText();
+  private async loadSummary(request: { teamId: string; mode: PaymentFrequency }): Promise<RachaSummaryViewModel> {
+    if (request.mode === 'mensal') {
+      const monthly = await firstValueFrom(this.summaryApi.getMonthlyFees(request.teamId));
+      return this.mapMonthlySummary(monthly);
     }
+    const [games, members] = await Promise.all([
+      firstValueFrom(this.summaryApi.listUpcomingGames(request.teamId)),
+      firstValueFrom(this.summaryApi.listMembers(request.teamId))
+    ]);
+    const game = [...games].sort((a, b) => Date.parse(a.startsAt) - Date.parse(b.startsAt))[0] ?? null;
+    if (!game) return this.mapDailyWithoutGame(members);
+    const chargesResponse = await firstValueFrom(this.loadChargesSafely(request.teamId, game));
+    const charges = chargesResponse.charges ?? [];
+    const quota = computeDailyPerMember(game.rentAmountCents, charges, game.confirmedCount, members.length);
+    return {
+      mode: 'diaria',
+      nextGameDateLabel: formatDateBr(game.startsAt),
+      referenceDateIso: game.startsAt,
+      venueName: game.venueName,
+      dueLabel: null,
+      perMemberLabel: quota.perMemberCents === null ? null : formatBrlCents(quota.perMemberCents),
+      perMemberIsEstimate: quota.isEstimate,
+      perMemberNote: quota.perMemberCents === null
+        ? 'Sem base para calcular a cota.'
+        : quota.hasCentAdjustment ? CENT_ADJUSTMENT_NOTE : '',
+      remainingCents: computeRemainingDailyCents(game.rentAmountCents, charges),
+      members: members.map((member) => ({
+        ...member,
+        paymentStatus: statusForUser(member.userId, charges)
+      }))
+    };
   }
 
-  private async loadInitialData(force = false): Promise<void> {
-    if (force || !this.teamContext.loaded()) {
-      await this.teamContext.loadTeams();
-    }
-    const activeId = this.teamContext.activeTeamId();
-    if (activeId && this.teamContext.activeTeam()) {
-      await this.loadMembers(activeId);
-    }
+  private loadChargesSafely(teamId: string, game: GameSummaryItem): Observable<ChargesSummaryResponse> {
+    return this.summaryApi.listCharges(teamId, game.id).pipe(
+      catchError(() => of({ gameId: game.id, rentAmountCents: game.rentAmountCents, charges: [] }))
+    );
   }
 
-  private async loadMembers(teamId: string): Promise<void> {
-    const requestId = ++this.membersRequestId;
-    this.membersLoading.set(true);
-    this.membersError.set('');
-    try {
-      const members = await firstValueFrom(this.api.listMembers(teamId));
-      if (requestId === this.membersRequestId) this.membersState.set(members);
-    } catch (err) {
-      if (requestId === this.membersRequestId) {
-        this.membersState.set([]);
-        this.membersError.set(apiErrorMessage(err, 'Não foi possível carregar os membros deste racha.'));
-      }
-    } finally {
-      if (requestId === this.membersRequestId) this.membersLoading.set(false);
-    }
+  private mapDailyWithoutGame(members: RachaMemberSummary[]): RachaSummaryViewModel {
+    return {
+      mode: 'diaria',
+      nextGameDateLabel: null,
+      referenceDateIso: null,
+      dueLabel: null,
+      perMemberLabel: null,
+      perMemberIsEstimate: false,
+      perMemberNote: '',
+      remainingCents: null,
+      members
+    };
   }
 
-  private selectInviteCodeText(): void {
-    const element = document.getElementById('invite-code-value');
-    const selection = globalThis.getSelection?.();
-    if (!element || !selection || typeof document.createRange !== 'function') return;
-    const range = document.createRange();
-    range.selectNodeContents(element);
-    selection.removeAllRanges();
-    selection.addRange(range);
+  private mapMonthlySummary(summary: MonthlyFeesSummaryResponse): RachaSummaryViewModel {
+    const hasAdjustment = new Set(summary.fees.map((fee) => fee.amountCents)).size > 1;
+    return {
+      mode: 'mensal',
+      nextGameDateLabel: null,
+      referenceDateIso: null,
+      monthLabel: formatMonthLabel(summary.month),
+      monthlyTargetLabel: formatBrlCents(summary.monthlyTargetCents),
+      dueLabel: summary.dueDate
+        ? formatDateBr(summary.dueDate)
+        : summary.dueDay ? `Dia ${summary.dueDay}` : null,
+      perMemberLabel: formatBrlCents(summary.baseAmountCents),
+      perMemberIsEstimate: false,
+      perMemberNote: hasAdjustment ? CENT_ADJUSTMENT_NOTE : '',
+      remainingCents: summary.remainingCents,
+      members: summary.fees.map((fee) => ({
+        userId: fee.userId,
+        name: fee.name,
+        role: fee.role,
+        amountCents: fee.amountCents,
+        paymentStatus: fee.status
+      }))
+    };
   }
 }

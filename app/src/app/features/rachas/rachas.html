@@ -1,10 +1,4 @@
-<section class="rachas-page" aria-labelledby="rachas-title">
-  <header class="rachas-header">
-    <p class="kicker">SEU RACHA, SUA GENTE</p>
-    <h1 id="rachas-title">Meus rachas</h1>
-    <p>Crie um racha, entre por convite e acompanhe quem faz parte do time.</p>
-  </header>
-
+<section class="rachas-page" aria-label="Racha">
   @if (teamContext.loading()) {
     <p class="status-box" role="status">Carregando seus rachas...</p>
   }
@@ -12,112 +6,154 @@
   @if (teamContext.loadError()) {
     <div class="alert-box">
       <p role="alert">{{ teamContext.loadError() }}</p>
-      <button type="button" class="btn-outline" (click)="reload()">Tentar novamente</button>
+      <button type="button" class="btn-outline" (click)="reloadTeams()">Tentar novamente</button>
     </div>
   }
 
-  @if (!teamContext.loading() && !teamContext.loadError() && teamContext.teams().length === 0) {
-    <p class="empty-state">Você ainda não participa de um racha. Crie um novo abaixo ou entre com um código de convite.</p>
-  }
+  @if (teamContext.activeTeamId()) {
+    @if (summaryResource.isLoading() && !summary()) {
+      <p class="status-box" role="status">Carregando resumo do racha...</p>
+    }
 
-  @if (teamContext.teams().length > 0) {
-    <section class="panel" aria-labelledby="teams-list-title">
-      <h2 id="teams-list-title">Rachas que participo</h2>
-      <div class="teams-list">
-        @for (team of teamContext.teams(); track team.id) {
-          <button
-            type="button"
-            class="team-card"
-            [class.selected]="team.id === teamContext.activeTeamId()"
-            [attr.aria-pressed]="team.id === teamContext.activeTeamId()"
-            (click)="selectTeam(team.id)"
-          >
-            <strong>{{ team.name }}</strong>
-            <span>{{ kindLabel(team.kind) }} · {{ roleLabel(team.role) }}</span>
-          </button>
-        }
+    @if (summaryResource.error()) {
+      <div class="alert-box">
+        <p role="alert">Não foi possível carregar o resumo deste racha. Tente novamente.</p>
+        <button type="button" class="btn-outline" (click)="reloadSummary()">Tentar novamente</button>
       </div>
-    </section>
-  }
+    }
 
-  @let active = teamContext.activeTeam();
-  @if (active) {
-    <section class="panel active-panel" aria-labelledby="active-team-title">
-      <div class="active-heading">
-        <div>
-          <p class="kicker">RACHA ATIVO · {{ roleLabel(active.role) }}</p>
-          <h2 id="active-team-title">{{ active.name }}</h2>
-        </div>
-      </div>
-      @if (active.weekday || active.startTime || active.venueName) {
-        <p class="team-meta">{{ scheduleLabel(active) }}</p>
-      }
+    @if (summary(); as current) {
+      <section class="panel summary-panel" aria-labelledby="racha-summary-title">
+        <header class="summary-header">
+          <p class="kicker">{{ roleLabel(teamContext.activeRole() ?? 'membro') }}</p>
+          <h2 id="racha-summary-title">Resumo da quadra</h2>
+          @if (current.mode === 'mensal' && current.monthLabel) {
+            <p class="summary-period">{{ current.monthLabel }}</p>
+          }
+        </header>
 
-      <div class="invite-box">
-        <div>
-          <span class="label-text">Código de convite</span>
-          <code id="invite-code-value" class="invite-code">{{ active.inviteCode }}</code>
-        </div>
-        <button type="button" class="btn-outline copy-btn" (click)="copyInviteCode()">
-          <svg lucideCopy [size]="18" aria-hidden="true"></svg>
-          Copiar código
-        </button>
-      </div>
-      @if (copyFeedback()) {
-        <p role="status" class="success-text">{{ copyFeedback() }}</p>
-      }
-      @if (copyFallback()) {
-        <p class="fallback-text">Não foi possível copiar automaticamente. O código <strong>{{ active.inviteCode }}</strong> já está selecionado: copie manualmente.</p>
-      }
+        @if (summaryResource.isLoading()) {
+          <p role="status" class="loading-note">Carregando resumo do racha...</p>
+        }
 
-      <div class="members-block">
-        <h3><svg lucideUsers [size]="20" aria-hidden="true"></svg> Membros</h3>
-        @if (membersLoading()) {
-          <p role="status">Carregando membros...</p>
-        }
-        @if (membersError()) {
-          <p role="alert" class="alert-text">{{ membersError() }}</p>
-        }
-        @if (!membersLoading() && !membersError() && members().length === 0) {
-          <p class="empty-state">Nenhuma membra encontrada neste racha.</p>
-        }
-        @if (members().length > 0) {
-          <ul class="members-list">
-            @for (member of members(); track member.userId) {
-              <li>
-                <div class="member-info">
-                  <strong>{{ member.name }}</strong>
-                  <span class="member-email">{{ member.email }}</span>
-                </div>
-                <span class="role-badge">{{ roleLabel(member.role) }}</span>
-              </li>
+        <div class="summary-grid">
+          @if (current.mode === 'diaria') {
+            <div class="summary-card">
+              <span class="label-text">Data do próximo jogo</span>
+              @if (current.nextGameDateLabel) {
+                <strong>{{ current.nextGameDateLabel }}</strong>
+                @if (current.venueName) { <small>{{ current.venueName }}</small> }
+              } @else {
+                <strong>Sem jogo futuro</strong>
+              }
+            </div>
+          } @else if (current.dueLabel) {
+            <div class="summary-card">
+              <span class="label-text">Vencimento: </span>
+              <strong>{{ current.dueLabel }}</strong>
+            </div>
+          }
+
+          <div class="summary-card per-member-card">
+            <span class="label-text">Valor por membro</span>
+            <strong class="value-amount">{{ current.perMemberLabel ?? '—' }}</strong>
+            @if (current.perMemberIsEstimate) {
+              <span class="estimate-badge">Estimativa</span>
             }
-          </ul>
+            @if (current.perMemberNote) {
+              <small class="member-note">{{ current.perMemberNote }}</small>
+            }
+          </div>
+
+          <div class="summary-card remaining-card">
+            <span class="label-text">Quanto falta para pagar a quadra</span>
+            <strong class="value-amount remaining-value">{{ current.remainingCents === null ? '—' : formatBrl(current.remainingCents) }}</strong>
+            @if (current.mode === 'mensal' && current.monthlyTargetLabel) {
+              <small>Meta do mês: {{ current.monthlyTargetLabel }}</small>
+            }
+          </div>
+        </div>
+
+        @if (current.mode === 'diaria' && !current.nextGameDateLabel) {
+          <p class="empty-game" role="status">Nenhum jogo futuro agendado para este racha. Abra a aba Jogo para agendar a próxima pelada.</p>
         }
-      </div>
-    </section>
+
+        <div class="members-block">
+          <h3>Membros do racha</h3>
+          @if (current.members.length === 0) {
+            <p class="empty-state">Nenhum membro encontrado neste racha.</p>
+          } @else {
+            <ul class="members-list">
+              @for (member of pagedMembers(); track member.userId) {
+                <li>
+                  <div class="member-info">
+                    <strong>{{ member.name }}</strong>
+                    @if (member.amountCents !== undefined && member.amountCents !== null) {
+                      <small class="member-amount">{{ formatBrl(member.amountCents) }}</small>
+                    }
+                  </div>
+                  <div class="member-badges">
+                    <span class="role-badge">{{ roleLabel(member.role) }}</span>
+                    @if (member.paymentStatus) {
+                      <span class="status-badge" [class.paid]="member.paymentStatus === 'PAID'">
+                        {{ paymentStatusLabel(member.paymentStatus) }}
+                      </span>
+                    }
+                  </div>
+                </li>
+              }
+            </ul>
+
+            <div class="pagination-bar">
+              <button
+                type="button"
+                aria-label="Página anterior"
+                [disabled]="page() <= 1"
+                (click)="previousPage()"
+              >Anterior</button>
+              <span class="page-indicator">Página {{ page() }} de {{ totalPages() }}</span>
+              <button
+                type="button"
+                aria-label="Próxima página"
+                [disabled]="page() >= totalPages()"
+                (click)="nextPage()"
+              >Próxima</button>
+            </div>
+          }
+        </div>
+      </section>
+    }
+  } @else {
+    <header class="rachas-header">
+      <p class="kicker">SEU RACHA, SUA GENTE</p>
+      <h1>Meu racha</h1>
+    </header>
+
+    @if (!teamContext.loading() && !teamContext.loadError() && teamContext.teams().length === 0) {
+      <p class="empty-state">Você ainda não participa de um racha. Crie um novo abaixo ou entre com um código de convite.</p>
+    }
+
+    <div class="forms-grid">
+      <app-create-racha-form (created)="onRachaCreated($event)"/>
+
+      <section class="panel" aria-labelledby="join-team-title">
+        <h2 id="join-team-title">Entrar por código</h2>
+        <form (submit)="onJoinSubmit($event)" novalidate>
+          <label for="invite-code">Código de convite</label>
+          <input id="invite-code" type="text" placeholder="Ex.: RACHA24" [formField]="joinForm.inviteCode">
+          @if (joinForm.inviteCode().touched() && joinForm.inviteCode().invalid()) {
+            <p class="field-error">{{ joinForm.inviteCode().errors()[0]?.message }}</p>
+          }
+          @if (joinError()) {
+            <p role="alert" class="alert-text">{{ joinError() }}</p>
+          }
+          <button type="submit" class="btn-dark" [disabled]="joining()">
+            {{ joining() ? 'Entrando...' : 'Entrar no racha' }}
+          </button>
+        </form>
+      </section>
+    </div>
   }
-
-  <div class="forms-grid">
-    <app-create-racha-form (created)="onRachaCreated($event)"/>
-
-    <section class="panel" aria-labelledby="join-team-title">
-      <h2 id="join-team-title">Entrar por código</h2>
-      <form (submit)="onJoinSubmit($event)" novalidate>
-        <label for="invite-code">Código de convite</label>
-        <input id="invite-code" type="text" placeholder="Ex.: RACHA24" [formField]="joinForm.inviteCode">
-        @if (joinForm.inviteCode().touched() && joinForm.inviteCode().invalid()) {
-          <p class="field-error">{{ joinForm.inviteCode().errors()[0]?.message }}</p>
-        }
-        @if (joinError()) {
-          <p role="alert" class="alert-text">{{ joinError() }}</p>
-        }
-        <button type="submit" class="btn-dark" [disabled]="joining()">
-          {{ joining() ? 'Entrando...' : 'Entrar no racha' }}
-        </button>
-      </form>
-    </section>
-  </div>
 
   @if (successMessage()) {
     <p role="status" class="success-banner">{{ successMessage() }}</p>

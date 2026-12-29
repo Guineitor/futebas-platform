@@ -1,0 +1,84 @@
+export type PaymentFrequency = 'diaria' | 'mensal';
+export type PaymentStatus = 'PENDING' | 'PAID' | 'VOID';
+export type MemberRole = 'presidente' | 'tesoureira' | 'membro';
+
+export interface PaymentFrequencyFields {
+  paymentFrequency?: PaymentFrequency;
+}
+
+export interface GameSummaryItem {
+  id: string;
+  startsAt: string;
+  venueName: string;
+  rentAmountCents: number;
+  confirmedCount: number;
+}
+
+export interface GamesSummaryResponse {
+  games: GameSummaryItem[];
+}
+
+export interface GameChargeItem {
+  id: string;
+  userId?: string | null;
+  amountCents: number;
+  status: PaymentStatus;
+}
+
+export interface ChargesSummaryResponse {
+  gameId: string;
+  rentAmountCents: number;
+  charges: GameChargeItem[];
+}
+
+export interface RachaMemberSummary {
+  userId: string;
+  name: string;
+  role: MemberRole;
+  amountCents?: number | null;
+  paymentStatus?: PaymentStatus | null;
+}
+
+export interface MemberSummaryResponse {
+  members: {
+    userId: string;
+    name: string;
+    role: MemberRole;
+  }[];
+}
+
+export interface MonthlyFeeSummaryItem {
+  userId: string;
+  name: string;
+  role: MemberRole;
+  amountCents: number;
+  status: 'PENDING' | 'PAID';
+  paidAt: string | null;
+}
+
+export interface MonthlyFeesSummaryResponse {
+  month: string;
+  paymentFrequency: PaymentFrequency;
+  dueDay: number | null;
+  dueDate: string | null;
+  monthlyTargetCents: number;
+  baseAmountCents: number;
+  paidCents: number;
+  remainingCents: number;
+  fees: MonthlyFeeSummaryItem[];
+}
+
+export interface RachaSummaryViewModel {
+  mode: PaymentFrequency;
+  nextGameDateLabel: string | null;
+  referenceDateIso: string | null;
+  dueLabel: string | null;
+  perMemberLabel: string | null;
+  perMemberIsEstimate: boolean;
+  perMemberNote: string;
+  remainingCents: number | null;
+  members: RachaMemberSummary[];
+  venueName?: string | null;
+  monthLabel?: string | null;
+  monthlyTargetLabel?: string | null;
+}
