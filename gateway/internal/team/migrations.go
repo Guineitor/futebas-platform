@@ -6,3 +6,8 @@ import _ "embed"
 //
 //go:embed migrations/002_mvp_slice.sql
 var MigrationSQL string
+
+// PaymentMigrationSQL adiciona periodicidade de pagamento em teams e a tabela monthly_fees.
+//
+//go:embed migrations/003_payment_periodicity.sql
+var PaymentMigrationSQL string

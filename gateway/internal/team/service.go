@@ -58,6 +58,12 @@ func (s *Service) Create(ctx context.Context, userID string, in CreateTeamInput)
 		return nil, validationError("welcomeText deve ter no máximo 500 caracteres.")
 	}
 
+	freq, dueDay, err := normalizePaymentPeriodicity(in.PaymentFrequency, in.PaymentDueDay)
+	if err != nil {
+		return nil, err
+	}
+	in.PaymentFrequency, in.PaymentDueDay = freq, dueDay
+
 	for range 3 {
 		code, err := newInviteCode()
 		if err != nil {
@@ -67,6 +73,7 @@ func (s *Service) Create(ctx context.Context, userID string, in CreateTeamInput)
 			Name: in.Name, Kind: in.Kind, Weekday: in.Weekday, StartTime: in.StartTime,
 			VenueName: in.VenueName, RentAmountCents: in.RentAmountCents, WelcomeText: in.WelcomeText,
 			InviteCode: code, CreatedBy: userID,
+			PaymentFrequency: in.PaymentFrequency, PaymentDueDay: in.PaymentDueDay,
 		})
 		if errors.Is(err, ErrInviteCodeTaken) {
 			continue
@@ -78,6 +85,25 @@ func (s *Service) Create(ctx context.Context, userID string, in CreateTeamInput)
 		return created, nil
 	}
 	return nil, errors.New("não foi possível gerar invite_code único")
+}
+
+func normalizePaymentPeriodicity(freq string, dueDay *int) (string, *int, error) {
+	if freq == "" {
+		freq = PaymentFrequencyDiaria
+	}
+	if freq != PaymentFrequencyDiaria && freq != PaymentFrequencyMensal {
+		return "", nil, validationError("paymentFrequency deve ser diaria ou mensal.")
+	}
+	if dueDay != nil && (*dueDay < 1 || *dueDay > 28) {
+		return "", nil, validationError("paymentDueDay deve estar entre 1 e 28.")
+	}
+	if freq == PaymentFrequencyMensal {
+		if dueDay == nil {
+			return "", nil, validationError("paymentDueDay é obrigatório quando paymentFrequency é mensal.")
+		}
+		return freq, dueDay, nil
+	}
+	return freq, nil, nil
 }
 
 func (s *Service) ListByUser(ctx context.Context, userID string) ([]Team, error) {
