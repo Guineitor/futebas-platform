@@ -70,6 +70,12 @@ describe('App integração com Rachas', () => {
     httpMock.match(() => true).forEach((req) => {
       if (req.request.url.endsWith('/members')) {
         req.flush({ members: [] });
+      } else if (req.request.url.endsWith('/monthly-fees')) {
+        req.flush({ month: '2027-01', paymentFrequency: 'mensal', dueDay: null, dueDate: null, monthlyTargetCents: 0, baseAmountCents: 0, paidCents: 0, remainingCents: 0, fees: [] });
+      } else if (req.request.url.includes('/charges')) {
+        req.flush({ gameId: 'game-1', rentAmountCents: 0, charges: [] });
+      } else if (req.request.url.includes('/games')) {
+        req.flush({ games: [] });
       } else if (req.request.method === 'GET' && req.request.url.endsWith('/api/teams')) {
         req.flush({ teams });
       } else {
@@ -82,8 +88,9 @@ describe('App integração com Rachas', () => {
     for (let i = 0; i < 4; i++) {
       flushPending(teams);
       fixture.detectChanges();
-      await fixture.whenStable();
+      await new Promise((resolve) => setTimeout(resolve, 0));
     }
+    fixture.detectChanges();
   }
 
   function el(fixture: ComponentFixture<App>): HTMLElement {
