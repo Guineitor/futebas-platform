@@ -3,41 +3,43 @@
 Atualizado pelo orquestrador a cada parada de lote (STOP). Prompts em `docs/arch/issues/`, plano em `docs/arch/PLANO-LOTE5.md`, backlog em `docs/mvp/BACKLOG.md`.
 
 ## Infraestrutura e regras operacionais
-- Base de worktrees: `/home/fedora/.kimi-code/worktrees/wd_futebas-new-app_bdd4a828c5d5` (branches iguais ao nome da worktree).
-- Lançamento: `./scripts/run-session.sh <agente> <prompt.md> <timeout_min> <worktree>` via Bash `run_in_background=true`.
-- Banco de teste dedicado: `futebas_test_lote5` no container `futebas-new-app-postgres-1`. Env em `source /tmp/futebas-lote5-prompts/db-env.sh && export TEST_DATABASE_URL` (nunca usar o banco de dev).
-- Angular nas worktrees: symlink `app/node_modules` para o repo principal. Node `v22.23.4`.
-- Teto de 3 sessões `run-session.sh` simultâneas (impl + QA somadas).
-- QA lê TODOS os achados P0–P3 do log (não só tail). P0/P1 bloqueiam merge; P2/P3 registrados abaixo.
-- `Cronograma-Futebas-14-dias.md` tem diff pré-existente do usuário: nunca commitar nem incluir em stage.
-- Sem `git push`. Merge `--no-ff` na `main` local só pelo orquestrador com `PARECER: APROVADO`.
+- Base de worktrees: `/home/fedora/.kimi-code/worktrees/wd_futebas-new-app_bdd4a828c5d5` (branches iguais ao nome da worktree, criadas de `main` atual).
+- Angular nas worktrees: `ln -s /home/fedora/Documentos/Projetos/futebas-new-app/app/node_modules <wt>/app/node_modules`. Symlink `app/node_modules` é `??` e NUNCA vai no `git add` (usar `git add` explícito).
+- Lançamento real: `./scripts/run-session.sh <agente> <prompt.md> <timeout_min> <worktree>` via Bash `run_in_background=true` (impl 45 min, QA 20 min, fix 20 min). Prompts temporários de impl são cópias de `docs/arch/issues/<arquivo>` + nota final curta (`TEST_DATABASE_URL` já exportado exclusivo para Go + `go test -p 1 ./... -count=1`; "não faça commit"). Orquestrador commita arquivos explícitos após impl verde e ANTES de abrir QA (`git diff main...HEAD` limpo).
+- Teto de 3 sessões `run-session.sh` simultâneas (impl + QA + fix somados). Vagas liberadas são preenchidas imediatamente pela fila de impl/QA pendentes.
+- DBs Postgres exclusivos por sessão no container `futebas-new-app-postgres-1` (senha na URL de `/tmp/futebas-lote5-prompts/db-env.sh`):
+  - Existentes: `db-env.sh` (lote5), `db-fut24.sh`/`db-qa24.sh` ... `db-fut27.sh`/`db-qa27.sh`, `db-fut32.sh` (`futebas_test_fut32`) e `db-qa32.sh` (`futebas_test_qa32`) JÁ CRIADOS para o Lote 3.
+  - Para QA Go usar `QA_DB_SUF=qaXX python3 /tmp/futebas-lote5-prompts/mkqa.py FUT-XX <prompt-em-issues> go [p3.md]` (mkqa.py já usa `db-<QA_DB_SUF>.sh` e `go test -p 1 ./... -count=1`). Depois corrigir nome da worktree no cabeçalho do arquivo `<fut-lower>-qa.md` gerado.
+- Relatório de QA completo: `python3 /tmp/futebas-lote5-prompts/qa_report.py <worktree>` (lê P0–P3; conferir também `tail -n 40` do log se ambíguo).
+- P0/P1 bloqueiam merge. P2 que quebre AC/contrato ou atrapalhe histórias futuras é corrigido ANTES de merge (fix curto 20 min na worktree, depois testar direto na worktree para revalidar sem gastar nova sessão de QA quando for pontual). P3 pequenos de UX real podem ser ajustados pelo orquestrador na worktree com teste focado (`npx ng test --include=... --watch=false` leva ~20s quente / ~150s frio).
+- `Cronograma-Futebas-14-dias.md` tem diff pré-existente do usuário: nunca commitar nem incluir em stage/merge. Sem `git push`. Merge `--no-ff` local na `main`.
 
 ## Lotes e status
-- **Lote 1 (CONCLUÍDO — parado no STOP 1 para compactação do usuário):** FUT-19, FUT-20, FUT-21, FUT-22, FUT-23 todas mergeadas e revisadas. Gates finais na `main` verdes: Go gofmt/vet/build/`go test -p 1 ./...` com Postgres real em todos os pacotes; Angular `npm run test:run` 25 arquivos/135 testes ok e `npm run build` ok (499,21 kB sem warning).
-- **Lote 2 (PRÓXIMO — iniciar somente após o usuário compactar e pedir para continuar):**
-  - Branch/worktree = nome abaixo; todos partem da `main` atual (já contém FUT-19 OpenAPI + migration 004).
-  - Prompts em `docs/arch/issues/`:
-    - FUT-24 `go-developer` branch `fut-24-fees-a1-externos` prompt `fut-24-a1-fees-rateio-mensal-externos.md` (absorve/checa P3-02 `p3-02-paidcents-omite-ex-membro.md` no QA; DB exclusivo ex. `futebas_test_fut24`, `go test -p 1`).
-    - FUT-25 `go-developer` branch `fut-25-externals-crud-presenca` prompt `fut-25-a3-externals-crud-e-presenca-go.md` (`team/**` sem `main.go`; DB exclusivo).
-    - FUT-26 `go-developer` branch `fut-26-booking-ensure-next` prompt `fut-26-b2-b3-booking-reservas-go.md` (`booking/**`, sem `main.go`; DB exclusivo).
-    - FUT-27 `go-developer` branch `fut-27-avulsos-backend` prompt `fut-27-b5-avulsos-backend-go.md` (única do Lote 2 que edita `main.go` `domainRegistrars`/`main_test.go`; DB exclusivo).
-    - FUT-28 `frontend-angular` branch `fut-28-racha-detail-ui` prompt `fut-28-a2-racha-detail-bola-e-externos-ui.md` (exporta `buildExternalInviteMessage`/`buildInviteWhatsappUrl`).
-    - FUT-29 `frontend-angular` branch `fut-29-task-payment-modal` prompt `fut-29-a4-modal-pagamento-por-tarefa.md` (exporta `PaymentTasksApiService`, `TaskPaymentModal`, `PAYMENT_TASK_OPTIONS`).
-    - FUT-30 `frontend-angular` branch `fut-30-proximos-jogos-ui` prompt `fut-30-b2-b3-proximos-jogos-componente.md`.
-    - FUT-31 `frontend-angular` branch `fut-31-sortear-times-ui` prompt `fut-31-b4-sortear-times-componente.md`.
-  - Ondas (teto 3 sessões ativas somando impl+QA): {24,25,28} → {26,27,29} → {30,31}. Merge sugerido 24,25,26,27,28,29,30,31 após `PARECER: APROVADO` de cada. Gates Go+Angular na `main` → **STOP 2**.
-- **Lote 3 (PENDENTE):** FUT-32, FUT-33, FUT-34 (1 onda). Merge 32, 33, 34. **STOP 3**.
-- **Lote 4 (PENDENTE):** FUT-35, FUT-36 (1 onda; FUT-36 dona de `app.spec.ts`). Merge 35, 36. **STOP 4**.
-- **Lote 5 (PENDENTE):** P3-05 (extrair bloco `text` de `docs/arch/issues/p3-05-trava-settling-reload.md`) + smoke em porta alternativa/DB de teste + issues de novos P3. **STOP 5 final**.
+- **Lote 1 (CONCLUÍDO):** FUT-19, 20, 21, 22, 23 mergeadas. STOP 1 feito.
+- **Lote 2 (CONCLUÍDO — parado no STOP 2 aguardando compactação do usuário):**
+  - FUT-24, 25, 26, 27, 28, 29, 30 e 31 TODAS mergeadas na `main` com QA `APROVADO` (FUT-26 recebeu fix de 2 P2 em RSVP de externos; FUT-28 ajuste de select inicial da bola; FUT-29 reset de form e XOR de periodo; FUT-30 fix de 2 P2 de reatividade/`nextGameChange`).
+  - Gates finais na `main` pós-Lote 2: Go gofmt vazio, vet OK, build OK, `go test -p 1 ./... -count=1` com Postgres real OK nos 9 pacotes (incluindo `avulsos`); Angular `npm run test:run` 33 arquivos / **206 testes passaram**; `npm run build` OK (`499,21 kB` sem warning).
+  - P3 absorvido: **P3-02 confirmado corrigido** na FUT-24.
+- **Lote 3 (PRÓXIMO — iniciar SOMENTE após o usuário compactar e pedir para continuar Lote 3):**
+  - 3 histórias em 1 onda (teto 3 sessões). Criar worktrees de `main` (branch == nome da worktree); symlink `node_modules` nas duas de FE; para FUT-32 usar `db-fut32.sh` exportado e `run-fut32` com nota de DB exclusivo (DBs `fut32` e `qa32` já existem):
+    1. FUT-32: branch `fut-32-paymenttasks-backend` | `go-developer` | `docs/arch/issues/fut-32-a4-paymenttasks-backend-go.md` (toca `paymenttasks/**` + `main.go`/`main_test.go`; DB `futebas_test_fut32`). QA Go com `QA_DB_SUF=qa32` e testar absorção de P3 conforme prompt.
+    2. FUT-33: branch `fut-33-valor-avulso-form` | `frontend-angular` | `docs/arch/issues/fut-33-c1-valor-avulso-form-criacao-racha.md` (absorve **P3-04**: passar `docs/arch/issues/p3-04-paymentdueday-erro-sem-touched.md` como 4º arg do `mkqa.py`).
+    3. FUT-34: branch `fut-34-home-racha-externos-bola` | `frontend-angular` | `docs/arch/issues/fut-34-integracao-a2-a3-home-racha.md` (consome FUT-21, 24, 25, 28 já na `main`; atenção: P3 conhecido de FUT-28 — `membersResource.error()`/`externalsResource.error()` sem mensagem visual — opcional endurecer se tocar integração, sem sair do escopo).
+  - Ordem de merge sugerida: 32 → 33 → 34, rodar gates completos Go + Angular na `main` (Go usar URL de DB `futebas_test_main_l5` derivada de `db-env.sh`), atualizar este arquivo → **STOP 3** (parar para compactação).
+- **Lote 4 (PENDENTE, após STOP 3 + compactação):**
+  - FUT-35: branch `fut-35-home-racha-pagto-tarefa` | `frontend-angular` | `fut-35-integracao-a4-tarefa-na-home-racha.md` (proibido `app.spec.ts`).
+  - FUT-36: branch `fut-36-jogos-integracao` | `frontend-angular` | `fut-36-integracao-final-guia-jogos.md` (cria `features/jogo/avulsos/**`, integra `Jogo`, única dona de `app.spec.ts`; consumir `<app-proximos-jogos>` output `nextGameChange` `NextGameInfo | null`, `<app-sortear-times>`, FUT-27 `/avulsos` e FUT-29 modal).
+  - Merge 35 → 36, gates completos na `main`, atualizar arquivo → **STOP 4**.
+- **Lote 5 (PENDENTE, após STOP 4 + compactação):**
+  - P3-05: extrair bloco ```` ```text ```` de `docs/arch/issues/p3-05-trava-settling-reload.md` para `/tmp/futebas-lote5-prompts/p3-05-prompt.md`, branch/worktree `p3-05-trava-settling-reload`, agente `frontend-angular` (proibido `app.spec.ts`), QA, merge, gates.
+  - Smoke local SEM matar/reiniciar processos do usuário: binário Go temporário em porta alternativa livre (ex.: `18080`) com env apontando para DB de teste dedicado (checar nomes de env em `gateway/cmd/api/main.go` antes). Via `curl`: login (`expiresIn: 3600`), criar racha mensal com `valorAvulsoCents`, `PATCH /ball-holder`, CRUD `/externals` + presença, `/monthly-fees` (meta = `rent_amount_cents` cheio, divisor com externos), settle de externo por tesoureira, `/payment-tasks` (sem alterar saldo devedor/`remainingCents`) e `/games/ensure-next` (3 reservas idempotentes). Encerrar processo temporário ao final.
+  - Marcar este arquivo `CONCLUÍDO` e entregar **STOP 5 final** com resumo de tudo entregue, P3s fechados/pendentes e testes.
 
-## P3 absorvidos (checar no QA da história, sem sessão separada)
-- P3-01 → FUT-23; P3-02 → FUT-24; P3-03 → FUT-19; P3-04 → FUT-33. P3-05 roda no Lote 5.
+## P3 absorvidos e status
+- P3-01 → FUT-23 (corrigido); P3-03 → FUT-19 (corrigido); **P3-02 → FUT-24 (corrigido)**.
+- P3-04 → checar na FUT-33 (Lote 3); P3-05 → sessão própria no Lote 5; P3-06 → verificado não reproduzir (499,21 kB).
 
-## Mergeadas
-- FUT-22 (`7f136b5`, merge `c68f564`): QA APROVADO, P3 nenhum.
-- FUT-19 (`863ef11`, merge `fac8bf8`): QA APROVADO, P3-03 confirmado corrigido; 2 P3 de estilo já ajustados na `main` (`d4a575a`). **FUT-19 na `main` destrava Lote 2.**
-
-## Achados P2/P3 abertos de QA e notas de integração
-- Regra aprendida: banco Postgres exclusivo por sessão Go paralela (ex. `futebas_test_futXX`) + `go test -p 1 ./...` evita colisão de migrations (`pg_type_typname_nsp_index`). Agentes nem sempre commitam na branch — orquestrador commita arquivos explícitos antes do QA.
-- FUT-20: reconciliar na `main` pós-merge `rachas-app.spec.ts:113` (`'Jogo'` → `'Jogos'`).
-- FUT-21: vigiar specs legados fora de `charge-button/` que buscam texto `'Cobrar pagamento'`.
+## P3 novos abertos registrados (issues em `docs/arch/issues/`)
+- `P3-07` (`p3-07-creategame-sem-advisory-lock.md`): `CreateGame` legado sem advisory lock compartilhado com `ensure-next`.
+- `P3-08` (`p3-08-foco-inicial-modais-tarefa-sorteio.md`): foco inicial/focus trap em `TaskPaymentModal` e `SortearTimes`.
+- Notas P3 menores sem issue própria (registradas aqui para rastreio): membership checada fora do tx de escrita em `externals.go` (FUT-25, TOCTOU teórico); settle de avulso já pago reexecuta `UPDATE` com `COALESCE` (FUT-27, inócuo); `membersResource.error()`/`externalsResource.error()` sem texto visual em `racha-detail` (FUT-28); falta spec dedicado de `note > 200` chars em `task-payment` (FUT-29).
