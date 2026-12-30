@@ -1,4 +1,4 @@
-import { HttpClient, provideHttpClient, withInterceptors } from '@angular/common/http';
+import { HttpClient, HttpErrorResponse, provideHttpClient, withInterceptors } from '@angular/common/http';
 import { HttpTestingController, provideHttpClientTesting } from '@angular/common/http/testing';
 import { TestBed } from '@angular/core/testing';
 import { firstValueFrom } from 'rxjs';
@@ -107,6 +107,57 @@ describe('AuthService', () => {
     expect(service.isAuthenticated()).toBe(false);
     expect(service.sessionNotice()).toBe('');
   });
+
+  function seedTokens(): void {
+    localStorage.setItem(
+      STORAGE_KEYS.authTokens,
+      JSON.stringify({ accessToken: 'old-access', refreshToken: 'refresh-1' })
+    );
+  }
+
+  it('refresh respondendo 401 limpa os tokens da sessão e rejeita', async () => {
+    const service = TestBed.inject(AuthService);
+    seedTokens();
+
+    const promise = service.refresh().catch((err: unknown) => err);
+    httpMock.expectOne('/auth/refresh').flush({}, { status: 401, statusText: 'Unauthorized' });
+
+    const err = (await promise) as HttpErrorResponse;
+    expect(err.status).toBe(401);
+    expect(localStorage.getItem(STORAGE_KEYS.authTokens)).toBeNull();
+    expect(service.getAccessToken()).toBeNull();
+  });
+
+  it('refresh com erro de rede (status 0) rejeita e preserva tokens intactos', async () => {
+    const service = TestBed.inject(AuthService);
+    seedTokens();
+
+    const promise = service.refresh().catch((err: unknown) => err);
+    httpMock.expectOne('/auth/refresh').error(new ProgressEvent('NetworkError'));
+
+    const err = (await promise) as HttpErrorResponse;
+    expect(err.status).toBe(0);
+    expect(localStorage.getItem(STORAGE_KEYS.authTokens)).toContain('refresh-1');
+    expect(service.getAccessToken()).toBe('old-access');
+  });
+
+  it.each([400, 500, 502, 503, 504])(
+    'refresh respondendo %i rejeita e preserva tokens intactos',
+    async (status) => {
+      const service = TestBed.inject(AuthService);
+      seedTokens();
+
+      const promise = service.refresh().catch((err: unknown) => err);
+      httpMock
+        .expectOne('/auth/refresh')
+        .flush({ error: 'failure' }, { status, statusText: 'Error' });
+
+      const err = (await promise) as HttpErrorResponse;
+      expect(err.status).toBe(status);
+      expect(localStorage.getItem(STORAGE_KEYS.authTokens)).toContain('refresh-1');
+      expect(service.getAccessToken()).toBe('old-access');
+    }
+  );
 });
 
 describe('authInterceptor', () => {
