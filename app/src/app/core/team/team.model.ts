@@ -19,6 +19,7 @@ export interface Team {
   createdAt: string;
   paymentFrequency?: PaymentFrequency;
   paymentDueDay?: number | null;
+  valorAvulsoCents?: number;
 }
 
 export interface Member {
@@ -39,6 +40,7 @@ export interface CreateTeamRequest {
   welcomeText?: string;
   paymentFrequency?: PaymentFrequency;
   paymentDueDay?: number | null;
+  valorAvulsoCents?: number;
 }
 
 export interface JoinTeamRequest {

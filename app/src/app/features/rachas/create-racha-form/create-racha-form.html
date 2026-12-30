@@ -22,7 +22,7 @@
     @if (createModel().paymentFrequency === 'mensal') {
       <label for="team-payment-due-day">Dia de vencimento</label>
       <input id="team-payment-due-day" type="text" inputmode="numeric" placeholder="Ex.: 10" [formField]="createForm.paymentDueDay">
-      @if (createForm.paymentDueDay().invalid()) {
+      @if (createForm.paymentDueDay().touched() && createForm.paymentDueDay().invalid()) {
         <p class="field-error">{{ createForm.paymentDueDay().errors()[0]?.message }}</p>
       }
     }
@@ -54,6 +54,12 @@
     <input id="team-rent" type="text" inputmode="decimal" [formField]="createForm.rentAmount">
     @if (createForm.rentAmount().touched() && createForm.rentAmount().invalid()) {
       <p class="field-error">{{ createForm.rentAmount().errors()[0]?.message }}</p>
+    }
+
+    <label for="team-avulso-amount">Valor de avulso (R$)</label>
+    <input id="team-avulso-amount" type="text" inputmode="decimal" placeholder="0,00" [formField]="createForm.valorAvulso">
+    @if (createForm.valorAvulso().touched() && createForm.valorAvulso().invalid()) {
+      <p class="field-error">{{ createForm.valorAvulso().errors()[0]?.message }}</p>
     }
 
     <label for="team-welcome">Texto de boas-vindas</label>

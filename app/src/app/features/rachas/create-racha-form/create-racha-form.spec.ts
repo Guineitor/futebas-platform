@@ -193,4 +193,111 @@ describe('CreateRachaForm', () => {
     expect(root().querySelector<HTMLSelectElement>('#team-payment-frequency')?.value).toBe('mensal');
     expect(root().querySelector<HTMLInputElement>('#team-payment-due-day')?.value).toBe('15');
   });
+
+  it('exibe valorAvulso com default 0,00, label associada e atributos corretos', () => {
+    const input = root().querySelector<HTMLInputElement>('#team-avulso-amount');
+    const label = root().querySelector<HTMLLabelElement>('label[for="team-avulso-amount"]');
+    expect(label?.textContent).toContain('Valor de avulso (R$)');
+    expect(input?.value).toBe('0,00');
+    expect(input?.getAttribute('type')).toBe('text');
+    expect(input?.getAttribute('inputmode')).toBe('decimal');
+    expect(input?.getAttribute('placeholder')).toBe('0,00');
+    expect(input?.hasAttribute('maxlength')).toBe(false);
+  });
+
+  it('envia valorAvulsoCents 0 por padrão e reseta para 0,00 após 201', async () => {
+    const createdSpy = vi.fn();
+    fixture.componentInstance.created.subscribe(createdSpy);
+    await typeInto('#team-avulso-amount', '15,00');
+    await typeInto('#team-avulso-amount', '0,00');
+    await typeInto('#team-name', 'Racha Avulso Default');
+
+    await clickSubmit();
+    const post = httpMock.expectOne((r) => r.method === 'POST' && r.url.endsWith('/api/teams'));
+    expect(post.request.body).toMatchObject({ valorAvulsoCents: 0, paymentFrequency: 'diaria' });
+    const team = makeTeam({ valorAvulsoCents: 0 });
+    post.flush(team, { status: 201, statusText: 'Created' });
+    await fixture.whenStable();
+    fixture.detectChanges();
+
+    expect(createdSpy).toHaveBeenCalledWith(team);
+    expect(root().querySelector<HTMLInputElement>('#team-avulso-amount')?.value).toBe('0,00');
+  });
+
+  it('envia valorAvulsoCents 0 quando não mexe no campo em periodicidade mensal', async () => {
+    await typeInto('#team-name', 'Racha Mensal Default');
+    await selectOption('#team-payment-frequency', 'mensal');
+    await clickSubmit();
+
+    const post = httpMock.expectOne((r) => r.method === 'POST' && r.url.endsWith('/api/teams'));
+    expect(post.request.body).toMatchObject({ valorAvulsoCents: 0, paymentFrequency: 'mensal', paymentDueDay: 10 });
+    post.flush(makeTeam(), { status: 201, statusText: 'Created' });
+    await fixture.whenStable();
+    expect(root().querySelector<HTMLInputElement>('#team-avulso-amount')?.value).toBe('0,00');
+  });
+
+  it.each([
+    ['25,50', 2550],
+    ['1.250,00', 125000],
+    ['20.000', 2000000]
+  ])('converte valorAvulso %s em %i centavos usando parseRentAmountToCents', async (inputValue, expectedCents) => {
+    await typeInto('#team-name', 'Racha Avulso Custom');
+    await typeInto('#team-avulso-amount', inputValue);
+    await clickSubmit();
+
+    const post = httpMock.expectOne((r) => r.method === 'POST' && r.url.endsWith('/api/teams'));
+    expect(post.request.body).toMatchObject({ valorAvulsoCents: expectedCents });
+    post.flush(makeTeam({ valorAvulsoCents: expectedCents }), { status: 201, statusText: 'Created' });
+    await fixture.whenStable();
+    fixture.detectChanges();
+    expect(root().querySelector<HTMLInputElement>('#team-avulso-amount')?.value).toBe('0,00');
+  });
+
+  it.each(['abc', '-5,00'])('bloqueia valorAvulso inválido %s sem POST e mostra erro só após touched/submit', async (invalid) => {
+    const errorMsg = 'Informe um valor de avulso válido (R$ 0,00 ou mais).';
+    await typeInto('#team-name', 'Racha Valida Avulso');
+    await typeInto('#team-avulso-amount', invalid);
+    expect(root().textContent).not.toContain(errorMsg);
+
+    root().querySelector<HTMLInputElement>('#team-avulso-amount')?.dispatchEvent(new Event('blur', { bubbles: true }));
+    await fixture.whenStable();
+    fixture.detectChanges();
+    expect(root().textContent).toContain(errorMsg);
+
+    await clickSubmit();
+    expect(httpMock.match(() => true)).toHaveLength(0);
+  });
+
+  it('mostra erro de valorAvulso e bloqueia POST ao submeter inválido ainda untouched', async () => {
+    const errorMsg = 'Informe um valor de avulso válido (R$ 0,00 ou mais).';
+    await typeInto('#team-name', 'Racha Submit Avulso');
+    await typeInto('#team-avulso-amount', 'abc');
+    await clickSubmit();
+    expect(httpMock.match(() => true)).toHaveLength(0);
+    expect(root().textContent).toContain(errorMsg);
+  });
+
+  it('P3-04: não mostra erro de paymentDueDay ao digitar 29 sem blur, mas mostra após blur', async () => {
+    const errorMsg = 'Informe um dia de vencimento entre 1 e 28.';
+    await selectOption('#team-payment-frequency', 'mensal');
+    await typeInto('#team-payment-due-day', '29');
+    expect(root().textContent).not.toContain(errorMsg);
+
+    root().querySelector<HTMLInputElement>('#team-payment-due-day')?.dispatchEvent(new Event('blur', { bubbles: true }));
+    await fixture.whenStable();
+    fixture.detectChanges();
+    expect(root().textContent).toContain(errorMsg);
+  });
+
+  it('P3-04: não mostra erro ao limpar vencimento sem blur, mas submit inválido marca touched e bloqueia POST', async () => {
+    const errorMsg = 'Informe um dia de vencimento entre 1 e 28.';
+    await typeInto('#team-name', 'Racha P3-04 Submit');
+    await selectOption('#team-payment-frequency', 'mensal');
+    await typeInto('#team-payment-due-day', '');
+    expect(root().textContent).not.toContain(errorMsg);
+
+    await clickSubmit();
+    expect(httpMock.match(() => true)).toHaveLength(0);
+    expect(root().textContent).toContain(errorMsg);
+  });
 });
