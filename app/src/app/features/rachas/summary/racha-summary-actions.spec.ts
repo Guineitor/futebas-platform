@@ -96,6 +96,9 @@ describe('Rachas — ações de cobrança e baixa mensal (FUT-18)', () => {
   });
 
   afterEach(() => {
+    for (const req of httpMock.match((r) => r.method === 'GET' && r.url.includes('/payment-tasks'))) {
+      if (!req.cancelled) req.flush({ items: [] });
+    }
     httpMock.verify();
     vi.restoreAllMocks();
     localStorage.clear();
@@ -106,6 +109,7 @@ describe('Rachas — ações de cobrança e baixa mensal (FUT-18)', () => {
     const data = dataByTeam[teamId];
     if (url.endsWith('/api/teams')) return { teams };
     if (url.endsWith('/monthly-fees')) return data?.monthly ?? {};
+    if (url.includes('/payment-tasks')) return { items: [] };
     if (url.includes('/games/') && url.endsWith('/charges')) {
       return { gameId: data?.games[0]?.id ?? 'game-1', rentAmountCents: 20000, charges: data?.charges ?? [] };
     }

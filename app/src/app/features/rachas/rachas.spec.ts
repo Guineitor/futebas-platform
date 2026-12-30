@@ -146,6 +146,8 @@ describe('Rachas', () => {
         }
       } else if (url.endsWith('/games')) {
         req.flush({ games: config.games ?? [] });
+      } else if (url.includes('/payment-tasks')) {
+        req.flush({ items: [] });
       } else if (url.endsWith('/members')) {
         const teamId = url.split('/').at(-2) ?? '';
         if (config.failFirstMembers) {

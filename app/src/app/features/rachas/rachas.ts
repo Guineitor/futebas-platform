@@ -12,6 +12,10 @@ import { RachaDetail } from './racha-detail/racha-detail';
 import { buildExternalInviteMessage, buildInviteWhatsappUrl } from './racha-detail/invite-message';
 import { RachaSummaryApiService } from './summary/racha-summary-api.service';
 import { mapExternalDailyRow, mapMonthlyFeeRow } from './summary/racha-rows';
+import { paymentTaskForRow, rowHasMoneyPaid } from './summary/task-overlay';
+import { PaymentTasksApiService } from './task-payment/payment-tasks-api.service';
+import { TaskPaymentModal } from './task-payment/task-payment-modal';
+import { PaymentTaskItem } from './task-payment/task-payment.model';
 import {
   computeDailyPerMember,
   computeRemainingDailyCents,
@@ -63,7 +67,7 @@ function statusForUser(userId: string, charges: GameChargeItem[]): PaymentStatus
 
 @Component({
   selector: 'app-rachas',
-  imports: [FormField, CreateRachaForm, ChargeButton, RachaDetail, LucideUserPlus],
+  imports: [FormField, CreateRachaForm, ChargeButton, RachaDetail, LucideUserPlus, TaskPaymentModal],
   templateUrl: './rachas.html',
   styleUrl: './rachas.css'
 })
@@ -71,6 +75,28 @@ export class Rachas implements OnInit {
   protected readonly teamContext = inject(TeamContext);
   private readonly api = inject(TeamApiService);
   private readonly summaryApi = inject(RachaSummaryApiService);
+  private readonly paymentTasksApi = inject(PaymentTasksApiService);
+
+  private readonly paymentTasksState = signal<PaymentTaskItem[]>([]);
+  protected readonly paymentTasks = this.paymentTasksState.asReadonly();
+  protected readonly paymentTasksError = signal('');
+  protected readonly taskActionError = signal('');
+  protected readonly removingTaskId = signal<string | null>(null);
+  protected readonly activeTaskTarget = signal<{
+    rowName: string;
+    targetType: 'member' | 'external';
+    targetId: string;
+  } | null>(null);
+  private readonly taskPeriodState = signal<{ month: string } | { gameId: string } | null>(null);
+  protected readonly taskMonth = computed(() => {
+    const period = this.taskPeriodState();
+    return period && 'month' in period ? period.month : null;
+  });
+  protected readonly taskGameId = computed(() => {
+    const period = this.taskPeriodState();
+    return period && 'gameId' in period ? period.gameId : null;
+  });
+  protected readonly rowHasMoneyPaid = rowHasMoneyPaid;
 
   protected readonly pageSize = PAGE_SIZE;
   protected readonly page = linkedSignal({
@@ -161,6 +187,56 @@ export class Rachas implements OnInit {
     this.summaryResource.reload();
   }
 
+  protected overlayTaskForRow(row: RachaMemberSummary): PaymentTaskItem | null {
+    if (rowHasMoneyPaid(row)) return null;
+    return paymentTaskForRow(row, this.paymentTasks());
+  }
+
+  protected openTaskModal(row: RachaMemberSummary): void {
+    if (!this.canCharge() || rowHasMoneyPaid(row)) return;
+    if (paymentTaskForRow(row, this.paymentTasks())) return;
+    const isExternal = row.isExternal === true || row.targetType === 'external';
+    const targetId = isExternal ? row.externalId || row.userId : row.userId;
+    if (!targetId) return;
+    this.taskActionError.set('');
+    this.activeTaskTarget.set({
+      rowName: row.name,
+      targetType: isExternal ? 'external' : 'member',
+      targetId
+    });
+  }
+
+  protected onTaskSaved(_item: PaymentTaskItem): void {
+    this.activeTaskTarget.set(null);
+    this.retryPaymentTasks();
+  }
+
+  protected retryPaymentTasks(): void {
+    const teamId = this.teamContext.activeTeamId();
+    const period = this.taskPeriodState();
+    if (!teamId || !period) return;
+    void this.fetchPaymentTasks(teamId, period);
+  }
+
+  protected async removeTask(task: PaymentTaskItem): Promise<void> {
+    if (this.removingTaskId() !== null || !this.canCharge()) return;
+    const teamId = this.teamContext.activeTeamId();
+    if (!teamId) return;
+    this.removingTaskId.set(task.id);
+    this.taskActionError.set('');
+    try {
+      await firstValueFrom(this.paymentTasksApi.remove(teamId, task.id));
+      const period = this.taskPeriodState();
+      if (period && this.teamContext.activeTeamId() === teamId) {
+        await this.fetchPaymentTasks(teamId, period);
+      }
+    } catch {
+      this.taskActionError.set('Não foi possível desfazer o pagamento por tarefa. Tente novamente.');
+    } finally {
+      this.removingTaskId.set(null);
+    }
+  }
+
   protected inviteExternal(nickname: string): void {
     const team = this.teamContext.activeTeam();
     if (!team) return;
@@ -222,9 +298,18 @@ export class Rachas implements OnInit {
     });
   }
 
+  private paymentTasksReqSeq = 0;
+
   private async loadSummary(request: { teamId: string; mode: PaymentFrequency }): Promise<RachaSummaryViewModel> {
+    this.paymentTasksReqSeq++;
+    this.activeTaskTarget.set(null);
+    this.paymentTasksState.set([]);
+    this.paymentTasksError.set('');
+    this.taskActionError.set('');
+    this.taskPeriodState.set(null);
     if (request.mode === 'mensal') {
       const monthly = await firstValueFrom(this.summaryApi.getMonthlyFees(request.teamId));
+      this.startPaymentTasksLoad(request.teamId, { month: monthly.month });
       return this.mapMonthlySummary(monthly);
     }
     const [games, members, externals] = await Promise.all([
@@ -237,6 +322,7 @@ export class Rachas implements OnInit {
       .sort((a, b) => a.nickname.localeCompare(b.nickname));
     const game = [...games].sort((a, b) => Date.parse(a.startsAt) - Date.parse(b.startsAt))[0] ?? null;
     if (!game) return this.mapDailyWithoutGame(members, activeExternals);
+    this.startPaymentTasksLoad(request.teamId, { gameId: game.id });
     const chargesResponse = await firstValueFrom(this.loadChargesSafely(request.teamId, game));
     const charges = chargesResponse.charges ?? [];
     const quota = computeDailyPerMember(game.rentAmountCents, charges, game.confirmedCount, members.length);
@@ -263,6 +349,31 @@ export class Rachas implements OnInit {
         ...activeExternals.map((external) => mapExternalDailyRow(external, charges))
       ]
     };
+  }
+
+  private startPaymentTasksLoad(
+    teamId: string,
+    period: { month: string } | { gameId: string }
+  ): void {
+    if (this.teamContext.activeTeamId() !== teamId) return;
+    this.taskPeriodState.set(period);
+    void this.fetchPaymentTasks(teamId, period);
+  }
+
+  private async fetchPaymentTasks(
+    teamId: string,
+    period: { month: string } | { gameId: string }
+  ): Promise<void> {
+    this.paymentTasksError.set('');
+    const seq = ++this.paymentTasksReqSeq;
+    try {
+      const items = await firstValueFrom(this.paymentTasksApi.list(teamId, period));
+      if (seq !== this.paymentTasksReqSeq || this.teamContext.activeTeamId() !== teamId) return;
+      this.paymentTasksState.set(items);
+    } catch {
+      if (seq !== this.paymentTasksReqSeq || this.teamContext.activeTeamId() !== teamId) return;
+      this.paymentTasksError.set('Não foi possível carregar as quitações por tarefa.');
+    }
   }
 
   private loadChargesSafely(teamId: string, game: GameSummaryItem): Observable<ChargesSummaryResponse> {
