@@ -13,6 +13,7 @@ export interface CreateRachaFormModel {
   startTime: string;
   venueName: string;
   rentAmount: string;
+  valorAvulso: string;
   welcomeText: string;
   paymentFrequency: PaymentFrequency;
   paymentDueDay: string;
@@ -25,6 +26,7 @@ export const INITIAL_CREATE_MODEL: CreateRachaFormModel = {
   startTime: '',
   venueName: '',
   rentAmount: '0,00',
+  valorAvulso: '0,00',
   welcomeText: '',
   paymentFrequency: 'diaria',
   paymentDueDay: '10'
@@ -82,6 +84,11 @@ export class CreateRachaForm {
         ? { kind: 'rentAmount', message: 'Informe um valor de aluguel válido (R$ 0,00 ou mais).' }
         : null
     );
+    validate(path.valorAvulso, ({ value }) =>
+      parseRentAmountToCents(value()) === null
+        ? { kind: 'valorAvulso', message: 'Informe um valor de avulso válido (R$ 0,00 ou mais).' }
+        : null
+    );
     required(path.paymentFrequency, { message: 'Informe a periodicidade do pagamento.' });
     validate(path.paymentDueDay, ({ value, valueOf }) => {
       if (valueOf(path.paymentFrequency) !== 'mensal') return null;
@@ -106,6 +113,7 @@ export class CreateRachaForm {
             name: value.name.trim(),
             kind: value.kind,
             rentAmountCents,
+            valorAvulsoCents: parseRentAmountToCents(value.valorAvulso) ?? 0,
             weekday: value.weekday.trim(),
             startTime: value.startTime.trim(),
             venueName: value.venueName.trim(),
