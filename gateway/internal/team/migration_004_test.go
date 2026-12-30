@@ -169,7 +169,7 @@ func TestLote5Migration004IntegracaoPostgres(t *testing.T) {
 	// Service Join também devolve os campos novos.
 	thirdUserID := insertTestUser(t, ctx, pool, "third-"+suffix+"@example.com")
 	joined, err := svc.Join(ctx, thirdUserID, teamIDInvite(t, ctx, pool, teamID))
-	if err != nil || joined.BallHolder == nil {
+	if err != nil || joined.BallHolder == nil || joined.BallHolder.ID == "" || joined.BallHolder.Kind == "" || joined.BallHolder.Name == "" {
 		t.Fatalf("Join hidratação: %+v err=%v", joined, err)
 	}
 

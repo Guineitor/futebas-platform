@@ -678,11 +678,7 @@ paths:
         "401": { $ref: "#/components/responses/Unauthorized" }
         "403": { $ref: "#/components/responses/Forbidden" }
         "404": { $ref: "#/components/responses/NotFound" }
-        "422":
-          description: Alvo não é membro do time nem externo ativo do time (BALL_HOLDER_NOT_IN_TEAM)
-          content:
-            application/json:
-              schema: { $ref: "#/components/schemas/Error" }
+        "422": { $ref: "#/components/responses/Unprocessable" }
 
   /api/teams/{teamId}/externals:
     get:
