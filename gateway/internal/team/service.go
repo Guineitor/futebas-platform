@@ -7,15 +7,25 @@ import (
 	"errors"
 	"net/http"
 	"strings"
+	"time"
 	"unicode/utf8"
 )
 
 // Service concentra validações e regras de negócio de times e papéis.
 type Service struct {
 	repo Repository
+	now  func() time.Time
 }
 
-func NewService(repo Repository) *Service { return &Service{repo: repo} }
+func NewService(repo Repository) *Service { return NewServiceWithClock(repo, time.Now) }
+
+// NewServiceWithClock permite injetar o relógio nos testes determinísticos.
+func NewServiceWithClock(repo Repository, now func() time.Time) *Service {
+	if now == nil {
+		now = time.Now
+	}
+	return &Service{repo: repo, now: now}
+}
 
 func validationError(msg string) *Error {
 	return &Error{Status: http.StatusBadRequest, Code: "VALIDATION_ERROR", Message: msg}

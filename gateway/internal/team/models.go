@@ -91,4 +91,7 @@ type Repository interface {
 	ListMembers(ctx context.Context, teamID string) ([]Member, error)
 	UpdateMemberRole(ctx context.Context, teamID, userID, role string) (*Member, error)
 	SetBallHolder(ctx context.Context, teamID string, userID, externalID *string) (*Team, error)
+	ListExternals(ctx context.Context, teamID string) ([]ExternalParticipant, error)
+	CreateExternal(ctx context.Context, teamID, nickname, createdBy string, now time.Time) (*ExternalParticipant, error)
+	DeleteExternal(ctx context.Context, teamID, externalID string, now time.Time) (bool, error)
 }
