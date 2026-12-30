@@ -47,8 +47,8 @@ func TestIssueAndValidatePair(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if pair.ExpiresIn != 900 {
-		t.Fatalf("ExpiresIn = %d", pair.ExpiresIn)
+	if AccessTTL != time.Hour || pair.ExpiresIn != 3600 {
+		t.Fatalf("AccessTTL = %v, ExpiresIn = %d", AccessTTL, pair.ExpiresIn)
 	}
 	ac, err := m.ValidateAccess(pair.AccessToken)
 	if err != nil {
@@ -57,9 +57,15 @@ func TestIssueAndValidatePair(t *testing.T) {
 	if ac.Subject != "user-uuid" || ac.Email != "ana@example.com" || ac.Name != "Ana" || ac.Type != TypeAccess {
 		t.Fatalf("claims access inesperados: %+v", ac)
 	}
+	if got := ac.ExpiresAt.Time.Sub(ac.IssuedAt.Time); got != time.Hour {
+		t.Fatalf("exp - iat do access = %v, esperado 1h", got)
+	}
 	rc, err := m.ValidateRefresh(pair.RefreshToken)
 	if err != nil {
 		t.Fatal(err)
+	}
+	if got := rc.ExpiresAt.Time.Sub(rc.IssuedAt.Time); got != 7*24*time.Hour {
+		t.Fatalf("exp - iat do refresh = %v, esperado 7 dias", got)
 	}
 	if rc.Type != TypeRefresh || rc.ID != pair.RefreshJTI || rc.Email != "" {
 		t.Fatalf("claims refresh inesperados: %+v", rc)
@@ -124,5 +130,34 @@ func TestValidationFailures(t *testing.T) {
 	}
 	if _, err := m.ValidateAccess(sign(base(), jwt.SigningMethodHS512, m.secret)); !errors.Is(err, ErrInvalidToken) {
 		t.Fatal("HS512 deveria ser rejeitado")
+	}
+}
+
+func TestValidateAccessOneHourWindow(t *testing.T) {
+	m, _ := NewManager(strings.Repeat("s", 32), "futebas-gateway", "futebas-app")
+	signAt := func(age time.Duration) string {
+		iat := time.Now().Add(-age)
+		tok := jwt.NewWithClaims(jwt.SigningMethodHS256, Claims{
+			Type: TypeAccess,
+			RegisteredClaims: jwt.RegisteredClaims{
+				Subject:   "u1",
+				ID:        "jti-ttl",
+				Issuer:    "futebas-gateway",
+				Audience:  jwt.ClaimStrings{"futebas-app"},
+				IssuedAt:  jwt.NewNumericDate(iat),
+				ExpiresAt: jwt.NewNumericDate(iat.Add(AccessTTL)),
+			},
+		})
+		s, err := tok.SignedString(m.secret)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return s
+	}
+	if _, err := m.ValidateAccess(signAt(59*time.Minute + 59*time.Second)); err != nil {
+		t.Fatalf("access com 59min59s deveria ser aceito: %v", err)
+	}
+	if _, err := m.ValidateAccess(signAt(time.Hour + time.Second)); !errors.Is(err, ErrInvalidToken) {
+		t.Fatalf("access expirado deveria falhar com ErrInvalidToken: %v", err)
 	}
 }

@@ -41,7 +41,7 @@ import (
 )
 
 const (
-    AccessTTL   = 15 * time.Minute
+    AccessTTL   = 1 * time.Hour
     RefreshTTL  = 7 * 24 * time.Hour
     TypeAccess  = "access"
     TypeRefresh = "refresh"
@@ -59,7 +59,7 @@ type Pair struct {
     RefreshToken string
     RefreshJTI   string    // igual a claims.ID do refresh
     RefreshExp   time.Time // exp do refresh
-    ExpiresIn    int64     // 900 (segundos do access)
+    ExpiresIn    int64     // 3600 (segundos do access)
 }
 
 type Manager struct{ /* campos privados */ }
