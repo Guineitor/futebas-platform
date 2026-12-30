@@ -1,11 +1,13 @@
 import { HttpErrorResponse } from '@angular/common/http';
-import { Component, computed, inject, resource, signal } from '@angular/core';
+import { Component, computed, inject, signal, viewChild } from '@angular/core';
 import { FormField, form, maxLength, minLength, required, submit, validate } from '@angular/forms/signals';
-import { LucideCalendar, LucideMapPin, LucideUsers } from '@lucide/angular';
 import { firstValueFrom } from 'rxjs';
 import { TeamContext } from '../../core/team/team-context';
 import { JogoApiService } from './jogo-api.service';
-import { CreateGameRequest, Game, RsvpRequest, RsvpStatus } from './jogo.model';
+import { JogoAvulsos } from './avulsos/jogo-avulsos';
+import { CreateGameRequest, Game, RsvpRequest } from './jogo.model';
+import { ProximosJogos } from './proximos-jogos/proximos-jogos';
+import { SortearTimes } from './sortear-times/sortear-times';
 
 interface CreateGameFormModel {
   startsAt: string;
@@ -18,10 +20,10 @@ interface GuestFormModel {
   isFirstTime: boolean;
 }
 
-const DATE_TIME_FORMAT = new Intl.DateTimeFormat('pt-BR', {
-  dateStyle: 'short',
-  timeStyle: 'short',
-  timeZone: 'America/Bahia'
+const DATE_ONLY_FORMAT = new Intl.DateTimeFormat('pt-BR', {
+  day: '2-digit',
+  month: '2-digit',
+  year: 'numeric'
 });
 
 export function parseRentAmountToCents(value: string): number | null {
@@ -43,6 +45,11 @@ export function formatBRL(cents: number): string {
     .replace(/\u00A0/g, ' ');
 }
 
+function isFutureDate(value: string): boolean {
+  const time = new Date(value).getTime();
+  return Boolean(value) && Number.isFinite(time) && time > Date.now();
+}
+
 function isListClosedError(err: unknown): boolean {
   if (!(err instanceof HttpErrorResponse) || err.status !== 409) return false;
   const body: unknown = err.error;
@@ -55,39 +62,21 @@ function isListClosedError(err: unknown): boolean {
   );
 }
 
-function isFutureDate(value: string): boolean {
-  const time = new Date(value).getTime();
-  return Boolean(value) && Number.isFinite(time) && time > Date.now();
-}
-
 @Component({
   selector: 'app-jogo',
-  imports: [FormField, LucideCalendar, LucideMapPin, LucideUsers],
+  imports: [FormField, ProximosJogos, SortearTimes, JogoAvulsos],
   templateUrl: './jogo.html',
   styleUrl: './jogo.css'
 })
 export class Jogo {
   protected readonly teamContext = inject(TeamContext);
   private readonly api = inject(JogoApiService);
+  private readonly proximosJogos = viewChild(ProximosJogos);
 
-  protected readonly gamesResource = resource({
-    params: () => this.teamContext.activeTeamId() ?? undefined,
-    loader: ({ params: teamId }) =>
-      teamId ? firstValueFrom(this.api.listUpcoming(teamId)) : Promise.resolve([])
-  });
-
-  protected readonly games = computed<Game[]>(() => {
-    const status = this.gamesResource.status();
-    return status === 'resolved' || status === 'local' ? (this.gamesResource.value() ?? []) : [];
-  });
-  protected readonly game = computed<Game | null>(() => this.games()[0] ?? null);
+  protected readonly nextPersistedGame = signal<{ id: string; startsAt: string } | null>(null);
   protected readonly isMonthly = computed(
     () => this.teamContext.activeTeam()?.paymentFrequency === 'mensal'
   );
-  protected readonly goalMessage = computed(() => {
-    const count = this.game()?.confirmedCount ?? 0;
-    return count < 8 ? `Faltam ${8 - count} para 8 confirmadas` : 'Meta mínima batida';
-  });
 
   protected readonly showCreateForm = signal(false);
   protected readonly creating = signal(false);
@@ -111,26 +100,27 @@ export class Jogo {
     );
   });
 
-  protected readonly presenceModel = signal({ isFirstTime: false });
-  protected readonly presenceForm = form(this.presenceModel);
-
   protected readonly guestModel = signal<GuestFormModel>({ guestName: '', isFirstTime: false });
   protected readonly guestForm = form(this.guestModel, (path) => {
     required(path.guestName, { message: 'Informe o nome da convidada.' });
     minLength(path.guestName, 2, { message: 'O nome precisa ter pelo menos 2 caracteres.' });
     maxLength(path.guestName, 80, { message: 'Use no máximo 80 caracteres no nome.' });
+    validate(path.guestName, (ctx) =>
+      ctx.value().trim().length < 2 ? { kind: 'trimMinLength', message: 'Informe o nome da convidada (mínimo 2 letras).' } : null
+    );
   });
 
-  protected formatDate(iso: string): string {
-    return DATE_TIME_FORMAT.format(new Date(iso));
+  protected onNextGameChange(game: { id: string; startsAt: string } | null): void {
+    this.nextPersistedGame.set(game ? { id: game.id, startsAt: game.startsAt } : null);
+  }
+
+  protected formatDateOnlyBr(iso: string): string {
+    const date = new Date(iso);
+    return Number.isFinite(date.getTime()) ? DATE_ONLY_FORMAT.format(date) : '';
   }
 
   protected formatBRL(cents: number): string {
     return formatBRL(cents);
-  }
-
-  protected reloadGames(): void {
-    this.gamesResource.reload();
   }
 
   protected openCreateForm(): void {
@@ -158,10 +148,10 @@ export class Jogo {
         };
         this.creating.set(true);
         try {
-          const created = await firstValueFrom(this.api.createGame(teamId, body));
-          this.applyUpdatedGame(created);
+          await firstValueFrom(this.api.createGame(teamId, body));
           this.createModel.set(this.emptyCreateModel());
           this.showCreateForm.set(false);
+          await this.proximosJogos()?.reload();
         } catch {
           this.createError.set('Não foi possível criar o jogo. Tente novamente.');
         } finally {
@@ -172,20 +162,13 @@ export class Jogo {
     });
   }
 
-  protected sendOwnRsvp(status: RsvpStatus): void {
-    const current = this.game();
-    if (!current || this.rsvpSubmitting() || (status === 'confirmed' && current.listClosed)) return;
-    const body: RsvpRequest = { status, isFirstTime: this.presenceModel().isFirstTime };
-    void this.runRsvp(body);
-  }
-
   protected onAddGuestSubmit(event: Event): void {
     event.preventDefault();
     this.rsvpError.set('');
     void submit(this.guestForm, {
       action: async (field) => {
         const value = field().value();
-        const ok = await this.runRsvp({
+        const ok = await this.runGuestRsvp({
           status: 'confirmed',
           guestName: value.guestName.trim(),
           isFirstTime: value.isFirstTime
@@ -196,46 +179,27 @@ export class Jogo {
     });
   }
 
-  private async runRsvp(body: RsvpRequest): Promise<boolean> {
-    const current = this.game();
+  private async runGuestRsvp(body: RsvpRequest): Promise<boolean> {
+    const next = this.nextPersistedGame();
     const teamId = this.teamContext.activeTeamId();
-    if (!current || !teamId || this.rsvpSubmitting()) return false;
-    if (body.status === 'confirmed' && current.listClosed) return false;
+    if (!next || !teamId || this.rsvpSubmitting()) return false;
     this.rsvpSubmitting.set(true);
     this.rsvpError.set('');
     try {
-      const updated = await firstValueFrom(this.api.sendRsvp(teamId, current.id, body));
-      this.applyUpdatedGame(updated);
+      await firstValueFrom(this.api.sendRsvp(teamId, next.id, body));
+      await this.proximosJogos()?.reload();
       return true;
     } catch (err) {
-      await this.handleRsvpError(err, teamId, current.id);
+      await this.proximosJogos()?.reload();
+      this.rsvpError.set(
+        isListClosedError(err)
+          ? 'A lista fechou 48 horas antes do início do jogo. Não foi possível adicionar a convidada agora.'
+          : 'Não foi possível adicionar a convidada. Verifique a conexão e tente novamente.'
+      );
       return false;
     } finally {
       this.rsvpSubmitting.set(false);
     }
-  }
-
-  private async handleRsvpError(err: unknown, teamId: string, gameId: string): Promise<void> {
-    if (isListClosedError(err)) {
-      try {
-        const fresh = await firstValueFrom(this.api.getGame(teamId, gameId));
-        this.applyUpdatedGame(fresh);
-      } catch {
-        // Mantém os dados já confirmados pelo servidor se a recarga também falhar.
-      }
-      this.rsvpError.set(
-        'A lista fechou 48 horas antes do início. Não foi possível confirmar agora, mas você ainda pode marcar "Não vou".'
-      );
-      return;
-    }
-    this.rsvpError.set('Não foi possível salvar sua presença. Verifique a conexão e tente novamente.');
-  }
-
-  private applyUpdatedGame(updated: Game): void {
-    this.gamesResource.update((list) => [
-      updated,
-      ...(list ?? []).filter((item) => item.id !== updated.id)
-    ]);
   }
 
   private emptyCreateModel(): CreateGameFormModel {
