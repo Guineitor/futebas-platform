@@ -1,13 +1,17 @@
 import { HttpErrorResponse } from '@angular/common/http';
 import { Component, OnInit, computed, inject, linkedSignal, resource, signal } from '@angular/core';
 import { FormField, form, minLength, required, submit } from '@angular/forms/signals';
+import { LucideUserPlus } from '@lucide/angular';
 import { Observable, catchError, firstValueFrom, of } from 'rxjs';
 import { TeamApiService } from '../../core/team/team-api.service';
 import { TeamContext } from '../../core/team/team-context';
 import { Team } from '../../core/team/team.model';
 import { ChargeButton } from './charge-button/charge-button';
 import { CreateRachaForm } from './create-racha-form/create-racha-form';
+import { RachaDetail } from './racha-detail/racha-detail';
+import { buildExternalInviteMessage, buildInviteWhatsappUrl } from './racha-detail/invite-message';
 import { RachaSummaryApiService } from './summary/racha-summary-api.service';
+import { mapExternalDailyRow, mapMonthlyFeeRow } from './summary/racha-rows';
 import {
   computeDailyPerMember,
   computeRemainingDailyCents,
@@ -19,6 +23,7 @@ import {
 } from './summary/summary-calc';
 import {
   ChargesSummaryResponse,
+  ExternalParticipantItem,
   GameChargeItem,
   GameSummaryItem,
   MonthlyFeesSummaryResponse,
@@ -58,7 +63,7 @@ function statusForUser(userId: string, charges: GameChargeItem[]): PaymentStatus
 
 @Component({
   selector: 'app-rachas',
-  imports: [FormField, CreateRachaForm, ChargeButton],
+  imports: [FormField, CreateRachaForm, ChargeButton, RachaDetail, LucideUserPlus],
   templateUrl: './rachas.html',
   styleUrl: './rachas.css'
 })
@@ -85,6 +90,10 @@ export class Rachas implements OnInit {
     return role === 'presidente' || role === 'tesoureira';
   });
   protected readonly canSettleMonthly = computed(() => this.teamContext.activeRole() === 'tesoureira');
+  protected readonly canEditBall = computed(() => {
+    const role = this.teamContext.activeRole();
+    return role === 'presidente' || role === 'tesoureira';
+  });
 
   protected readonly summaryResource = resource({
     params: () => {
@@ -148,17 +157,36 @@ export class Rachas implements OnInit {
     this.summaryResource.reload();
   }
 
-  async settleMonthly(memberId: string): Promise<void> {
+  protected onExternalsChanged(): void {
+    this.summaryResource.reload();
+  }
+
+  protected inviteExternal(nickname: string): void {
+    const team = this.teamContext.activeTeam();
+    if (!team) return;
+    const message = buildExternalInviteMessage({
+      teamName: team.name,
+      inviteCode: team.inviteCode,
+      baseUrl: globalThis.location?.origin || ''
+    });
+    globalThis.open(buildInviteWhatsappUrl(message), '_blank', 'noopener');
+  }
+
+  async settleMonthly(memberOrId: string | RachaMemberSummary): Promise<void> {
     if (this.settlingUserId() !== null) return;
     const teamId = this.teamContext.activeTeamId();
     const current = this.summary();
     if (!teamId || current?.mode !== 'mensal') return;
-    this.settlingUserIdState.set(memberId);
+    const isRow = typeof memberOrId !== 'string';
+    const external = isRow && memberOrId.isExternal ? memberOrId : null;
+    const lockKey = external ? `ext:${external.externalId}` : isRow ? memberOrId.userId : memberOrId;
+    this.settlingUserIdState.set(lockKey);
     this.settleErrorState.set('');
     try {
-      await firstValueFrom(
-        this.summaryApi.settleMonthlyFee(teamId, memberId, current.month ?? undefined)
-      );
+      const request = external?.externalId
+        ? this.summaryApi.settleExternalMonthlyFee(teamId, external.externalId, current.month ?? undefined)
+        : this.summaryApi.settleMonthlyFee(teamId, lockKey, current.month ?? undefined);
+      await firstValueFrom(request);
       this.summaryResource.reload();
     } catch (err) {
       this.settleErrorState.set(apiErrorMessage(err, 'Não foi possível dar baixa. Tente novamente.'));
@@ -199,12 +227,16 @@ export class Rachas implements OnInit {
       const monthly = await firstValueFrom(this.summaryApi.getMonthlyFees(request.teamId));
       return this.mapMonthlySummary(monthly);
     }
-    const [games, members] = await Promise.all([
+    const [games, members, externals] = await Promise.all([
       firstValueFrom(this.summaryApi.listUpcomingGames(request.teamId)),
-      firstValueFrom(this.summaryApi.listMembers(request.teamId))
+      firstValueFrom(this.summaryApi.listMembers(request.teamId)),
+      firstValueFrom(this.summaryApi.listExternals(request.teamId))
     ]);
+    const activeExternals = externals
+      .filter((external) => external.active !== false)
+      .sort((a, b) => a.nickname.localeCompare(b.nickname));
     const game = [...games].sort((a, b) => Date.parse(a.startsAt) - Date.parse(b.startsAt))[0] ?? null;
-    if (!game) return this.mapDailyWithoutGame(members);
+    if (!game) return this.mapDailyWithoutGame(members, activeExternals);
     const chargesResponse = await firstValueFrom(this.loadChargesSafely(request.teamId, game));
     const charges = chargesResponse.charges ?? [];
     const quota = computeDailyPerMember(game.rentAmountCents, charges, game.confirmedCount, members.length);
@@ -221,11 +253,15 @@ export class Rachas implements OnInit {
         : quota.hasCentAdjustment ? CENT_ADJUSTMENT_NOTE : '',
       remainingCents: computeRemainingDailyCents(game.rentAmountCents, charges),
       chargeReferenceDate: formatDateBr(game.startsAt),
-      members: members.map((member) => ({
-        ...member,
-        paymentStatus: statusForUser(member.userId, charges),
-        paymentAmountCents: pendingAmountForUser(member.userId, charges)
-      }))
+      members: [
+        ...members.map((member) => ({
+          ...member,
+          rowKey: `user:${member.userId}`,
+          paymentStatus: statusForUser(member.userId, charges),
+          paymentAmountCents: pendingAmountForUser(member.userId, charges)
+        })),
+        ...activeExternals.map((external) => mapExternalDailyRow(external, charges))
+      ]
     };
   }
 
@@ -235,7 +271,10 @@ export class Rachas implements OnInit {
     );
   }
 
-  private mapDailyWithoutGame(members: RachaMemberSummary[]): RachaSummaryViewModel {
+  private mapDailyWithoutGame(
+    members: RachaMemberSummary[],
+    externals: ExternalParticipantItem[]
+  ): RachaSummaryViewModel {
     return {
       mode: 'diaria',
       nextGameDateLabel: null,
@@ -246,7 +285,10 @@ export class Rachas implements OnInit {
       perMemberNote: '',
       remainingCents: null,
       chargeReferenceDate: null,
-      members
+      members: [
+        ...members.map((member) => ({ ...member, rowKey: `user:${member.userId}` })),
+        ...externals.map((external) => mapExternalDailyRow(external, []))
+      ]
     };
   }
 
@@ -267,14 +309,7 @@ export class Rachas implements OnInit {
       perMemberIsEstimate: false,
       perMemberNote: hasAdjustment ? CENT_ADJUSTMENT_NOTE : '',
       remainingCents: summary.remainingCents,
-      members: summary.fees.map((fee) => ({
-        userId: fee.userId,
-        name: fee.name,
-        role: fee.role,
-        amountCents: fee.amountCents,
-        paymentAmountCents: fee.amountCents,
-        paymentStatus: fee.status
-      }))
+      members: summary.fees.map(mapMonthlyFeeRow)
     };
   }
 }

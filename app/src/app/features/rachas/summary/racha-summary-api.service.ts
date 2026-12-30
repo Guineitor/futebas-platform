@@ -4,6 +4,8 @@ import { Observable, map } from 'rxjs';
 import { AuthService } from '../../../core/auth/auth.service';
 import {
   ChargesSummaryResponse,
+  ExternalParticipantItem,
+  ExternalsListResponse,
   GameSummaryItem,
   GamesSummaryResponse,
   MemberSummaryResponse,
@@ -68,6 +70,20 @@ export class RachaSummaryApiService {
   settleMonthlyFee(teamId: string, userId: string, month?: string): Observable<SettleMonthlyFeeResponse> {
     return this.http.post<SettleMonthlyFeeResponse>(
       `${this.baseUrl}/${teamId}/monthly-fees/${userId}/settle`,
+      month ? { month } : {},
+      { headers: this.headers() }
+    );
+  }
+
+  listExternals(teamId: string): Observable<ExternalParticipantItem[]> {
+    return this.http
+      .get<ExternalsListResponse>(`${this.baseUrl}/${teamId}/externals`, { headers: this.headers() })
+      .pipe(map((response) => response.externals ?? []));
+  }
+
+  settleExternalMonthlyFee(teamId: string, externalId: string, month?: string): Observable<SettleMonthlyFeeResponse> {
+    return this.http.post<SettleMonthlyFeeResponse>(
+      `${this.baseUrl}/${teamId}/monthly-fees/externals/${externalId}/settle`,
       month ? { month } : {},
       { headers: this.headers() }
     );

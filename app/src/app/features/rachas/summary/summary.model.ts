@@ -23,6 +23,7 @@ export interface GameChargeItem {
   userId?: string | null;
   amountCents: number;
   status: PaymentStatus;
+  displayName?: string;
 }
 
 export interface ChargesSummaryResponse {
@@ -38,6 +39,20 @@ export interface RachaMemberSummary {
   amountCents?: number | null;
   paymentAmountCents?: number | null;
   paymentStatus?: PaymentStatus | null;
+  rowKey?: string;
+  targetType?: 'member' | 'external';
+  externalId?: string;
+  isExternal?: boolean;
+}
+
+export interface ExternalParticipantItem {
+  id: string;
+  nickname: string;
+  active?: boolean;
+}
+
+export interface ExternalsListResponse {
+  externals: ExternalParticipantItem[];
 }
 
 export interface MemberSummaryResponse {
@@ -55,6 +70,8 @@ export interface MonthlyFeeSummaryItem {
   amountCents: number;
   status: 'PENDING' | 'PAID';
   paidAt: string | null;
+  externalId?: string | null;
+  isExternal?: boolean;
 }
 
 export interface MonthlyFeesSummaryResponse {
