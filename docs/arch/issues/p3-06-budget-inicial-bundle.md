@@ -1,6 +1,7 @@
 # Issue P3-06 — Warning de budget inicial do bundle Angular acima de 500 kB
 
 - **ID:** `P3-06`
+- **Status:** **RESOLVIDA/VERIFICADA na `main` ao fechar Lote 1** — `npm run build` final gerou `Initial total 499.21 kB` sem warning de budget (a remoção do `LucideHeart` em FUT-20 compensou os ícones adicionados). Mantida apenas para rastreio.
 - **Severidade:** P3 (não bloqueante — `maximumError` é `1MB`; build termina com exit code 0)
 - **Agente responsável:** `frontend-angular` (avaliar importação/estilos ou orçamento)
 - **Origem:** Parecer de `qa-reviewer` na branch `fut-21-icones-charge-button` (Lote 5, FUT-21), confirmado também por build em `main` após inclusão de ícones Lucide (`LucideHandCoins`/`LucideCopy`).

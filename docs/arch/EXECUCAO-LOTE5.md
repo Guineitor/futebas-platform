@@ -13,8 +13,19 @@ Atualizado pelo orquestrador a cada parada de lote (STOP). Prompts em `docs/arch
 - Sem `git push`. Merge `--no-ff` na `main` local só pelo orquestrador com `PARECER: APROVADO`.
 
 ## Lotes e status
-- **Lote 1 (EM ANDAMENTO):** FUT-19 (`fut-19-contrato-lote5`, Go), FUT-20 (`fut-20-jogos-limpeza-b1`, FE), FUT-22 (`fut-22-token-ttl-1h`, Go) na onda 1.1; FUT-21 (`fut-21-icones-charge-button`, FE) e FUT-23 (`fut-23-interceptor-api-expiracao`, FE) na onda 1.2. Ordem de merge: 19, 20, 21, 22, 23. Gates Go+Angular na `main` → **STOP 1 para compactar**.
-- **Lote 2 (PENDENTE, após STOP 1 + compactação):** FUT-24..31 (ondas: {24,25,28}, {26,27,29}, {30,31}). Merge 24..31. **STOP 2**.
+- **Lote 1 (CONCLUÍDO — parado no STOP 1 para compactação do usuário):** FUT-19, FUT-20, FUT-21, FUT-22, FUT-23 todas mergeadas e revisadas. Gates finais na `main` verdes: Go gofmt/vet/build/`go test -p 1 ./...` com Postgres real em todos os pacotes; Angular `npm run test:run` 25 arquivos/135 testes ok e `npm run build` ok (499,21 kB sem warning).
+- **Lote 2 (PRÓXIMO — iniciar somente após o usuário compactar e pedir para continuar):**
+  - Branch/worktree = nome abaixo; todos partem da `main` atual (já contém FUT-19 OpenAPI + migration 004).
+  - Prompts em `docs/arch/issues/`:
+    - FUT-24 `go-developer` branch `fut-24-fees-a1-externos` prompt `fut-24-a1-fees-rateio-mensal-externos.md` (absorve/checa P3-02 `p3-02-paidcents-omite-ex-membro.md` no QA; DB exclusivo ex. `futebas_test_fut24`, `go test -p 1`).
+    - FUT-25 `go-developer` branch `fut-25-externals-crud-presenca` prompt `fut-25-a3-externals-crud-e-presenca-go.md` (`team/**` sem `main.go`; DB exclusivo).
+    - FUT-26 `go-developer` branch `fut-26-booking-ensure-next` prompt `fut-26-b2-b3-booking-reservas-go.md` (`booking/**`, sem `main.go`; DB exclusivo).
+    - FUT-27 `go-developer` branch `fut-27-avulsos-backend` prompt `fut-27-b5-avulsos-backend-go.md` (única do Lote 2 que edita `main.go` `domainRegistrars`/`main_test.go`; DB exclusivo).
+    - FUT-28 `frontend-angular` branch `fut-28-racha-detail-ui` prompt `fut-28-a2-racha-detail-bola-e-externos-ui.md` (exporta `buildExternalInviteMessage`/`buildInviteWhatsappUrl`).
+    - FUT-29 `frontend-angular` branch `fut-29-task-payment-modal` prompt `fut-29-a4-modal-pagamento-por-tarefa.md` (exporta `PaymentTasksApiService`, `TaskPaymentModal`, `PAYMENT_TASK_OPTIONS`).
+    - FUT-30 `frontend-angular` branch `fut-30-proximos-jogos-ui` prompt `fut-30-b2-b3-proximos-jogos-componente.md`.
+    - FUT-31 `frontend-angular` branch `fut-31-sortear-times-ui` prompt `fut-31-b4-sortear-times-componente.md`.
+  - Ondas (teto 3 sessões ativas somando impl+QA): {24,25,28} → {26,27,29} → {30,31}. Merge sugerido 24,25,26,27,28,29,30,31 após `PARECER: APROVADO` de cada. Gates Go+Angular na `main` → **STOP 2**.
 - **Lote 3 (PENDENTE):** FUT-32, FUT-33, FUT-34 (1 onda). Merge 32, 33, 34. **STOP 3**.
 - **Lote 4 (PENDENTE):** FUT-35, FUT-36 (1 onda; FUT-36 dona de `app.spec.ts`). Merge 35, 36. **STOP 4**.
 - **Lote 5 (PENDENTE):** P3-05 (extrair bloco `text` de `docs/arch/issues/p3-05-trava-settling-reload.md`) + smoke em porta alternativa/DB de teste + issues de novos P3. **STOP 5 final**.
