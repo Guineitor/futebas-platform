@@ -12,9 +12,11 @@ const (
 )
 
 type FeeItem struct {
-	UserID      string     `json:"userId"`
+	UserID      *string    `json:"userId"`
+	ExternalID  *string    `json:"externalId"`
+	IsExternal  bool       `json:"isExternal"`
 	Name        string     `json:"name"`
-	Role        string     `json:"role"`
+	Role        *string    `json:"role"`
 	AmountCents int64      `json:"amountCents"`
 	Status      string     `json:"status"`
 	PaidAt      *time.Time `json:"paidAt"`
@@ -40,6 +42,14 @@ type SettleResponse struct {
 	PaidAt      time.Time `json:"paidAt"`
 }
 
+type ExternalSettleResponse struct {
+	ExternalID  string    `json:"externalId"`
+	Month       string    `json:"month"`
+	AmountCents int64     `json:"amountCents"`
+	Status      string    `json:"status"`
+	PaidAt      time.Time `json:"paidAt"`
+}
+
 type Error struct {
 	Status  int
 	Code    string
@@ -54,24 +64,4 @@ func domainError(status int, code, msg string) *Error {
 
 func feeNotFoundError() *Error {
 	return domainError(http.StatusNotFound, "NOT_FOUND", "Mensalidade não encontrada para este mês.")
-}
-
-// GamesInMonth conta as ocorrências reais do weekday no mês (fallback 4 se indefinido).
-func GamesInMonth(weekday string, year int, month time.Month) int {
-	weekdayMap := map[string]time.Weekday{
-		"segunda-feira": time.Monday, "terça-feira": time.Tuesday, "quarta-feira": time.Wednesday,
-		"quinta-feira": time.Thursday, "sexta-feira": time.Friday, "sábado": time.Saturday, "domingo": time.Sunday,
-	}
-	wd, ok := weekdayMap[weekday]
-	if !ok {
-		return 4
-	}
-	daysInMonth := time.Date(year, month+1, 0, 0, 0, 0, 0, time.UTC).Day()
-	count := 0
-	for day := 1; day <= daysInMonth; day++ {
-		if time.Date(year, month, day, 0, 0, 0, 0, time.UTC).Weekday() == wd {
-			count++
-		}
-	}
-	return count
 }

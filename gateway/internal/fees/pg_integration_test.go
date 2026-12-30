@@ -63,7 +63,7 @@ func newPgFeeEnv(t *testing.T) *pgFeeEnv {
 		bootstrap.Close()
 	})
 
-	for _, m := range []string{auth.MigrationSQL, team.MigrationSQL, team.PaymentMigrationSQL} {
+	for _, m := range []string{auth.MigrationSQL, team.MigrationSQL, team.PaymentMigrationSQL, team.Lote5MigrationSQL} {
 		if _, err := pool.Exec(ctx, m); err != nil {
 			t.Fatalf("aplicar migration: %v", err)
 		}
@@ -146,7 +146,7 @@ func TestPgRateioSomaExataConcorrenteEIsolamentoContabil(t *testing.T) {
 	e := newPgFeeEnv(t)
 	day := 10
 	members := map[string]string{"treas": "tesoureira", "pres": "presidente", "mem1": "membro", "mem2": "membro"}
-	teamID := e.newTeam(t, "mensal", "sábado", 20000, &day, members)
+	teamID := e.newTeam(t, "mensal", "sábado", 80000, &day, members)
 	// 7 membros para testar resto de centavos com soma exata.
 	for i := 0; i < 3; i++ {
 		uid := e.newUser(t, "extra")
@@ -200,7 +200,7 @@ func TestPgExemploNumericoESemEscritaNoLedger(t *testing.T) {
 	h := e.handlerAt(ts)
 	// Exemplo numérico com 4 membros: 4 parcelas de 20000, 1 baixa -> paid 20000 e remaining 60000.
 	members4 := map[string]string{"treas": "tesoureira", "pres": "presidente", "mem1": "membro", "mem2": "membro"}
-	team4 := e.newTeam(t, "mensal", "sábado", 20000, &day, members4)
+	team4 := e.newTeam(t, "mensal", "sábado", 80000, &day, members4)
 	st, body := e.do(t, h, http.MethodGet, "/api/teams/"+team4+"/monthly-fees?month=2027-02", "mem1", "")
 	if st != 200 {
 		t.Fatalf("GET team4 status %d: %s", st, body)
@@ -219,10 +219,10 @@ func TestPgExemploNumericoESemEscritaNoLedger(t *testing.T) {
 	if res.PaidCents != 20000 || res.RemainingCents != 60000 {
 		t.Fatalf("resumo após baixa incorreto: %+v", res)
 	}
-	// Mês de 5 ocorrências (jan/2027 tem 5 sábados): meta = 5 * 20000 = 100000.
+	// Mês de 5 ocorrências (jan/2027 tem 5 sábados): meta continua o valor cheio 80000.
 	_, body = e.do(t, h, http.MethodGet, "/api/teams/"+team4+"/monthly-fees?month=2027-01", "mem1", "")
 	_ = json.Unmarshal(body, &res)
-	if res.MonthlyTargetCents != 100000 || len(res.Fees) != 4 {
+	if res.MonthlyTargetCents != 80000 || res.BaseAmountCents != 20000 || len(res.Fees) != 4 {
 		t.Fatalf("mês com 5 ocorrências incorreto: %+v", res)
 	}
 	// Isolamento contábil: nada em ledger_entries nem charges nos rachas testados.
@@ -237,7 +237,7 @@ func TestPgExemploNumericoESemEscritaNoLedger(t *testing.T) {
 func TestPgBaixaConcorrentePreservaPaidAtOriginal(t *testing.T) {
 	e := newPgFeeEnv(t)
 	day := 10
-	teamID := e.newTeam(t, "mensal", "sábado", 20000, &day,
+	teamID := e.newTeam(t, "mensal", "sábado", 80000, &day,
 		map[string]string{"treas": "tesoureira", "pres": "presidente", "mem1": "membro", "mem2": "membro"})
 	url := "/api/teams/" + teamID + "/monthly-fees/" + e.users["mem1"] + "/settle"
 

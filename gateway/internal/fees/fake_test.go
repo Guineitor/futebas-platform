@@ -12,19 +12,27 @@ type fakeMember struct {
 	role string
 }
 
+type fakeExternal struct {
+	nickname string
+	active   bool
+}
+
 type fakeTeam struct {
 	frequency string
 	rent      int64
 	dueDay    *int
 	weekday   string
 	members   map[string]fakeMember
+	externals map[string]fakeExternal
 }
 
 type fakeFee struct {
-	amount int64
-	status string
-	paidAt *time.Time
-	paidBy string
+	amount     int64
+	status     string
+	paidAt     *time.Time
+	paidBy     string
+	external   bool
+	storedName string
 }
 
 type fakeRepo struct {
@@ -60,32 +68,50 @@ func (r *fakeRepo) monthFeesLocked(teamID, month string) map[string]*fakeFee {
 	return r.fees[teamID][month]
 }
 
-func ensureFakeFees(t *fakeTeam, monthFees map[string]*fakeFee, target int64, month string) {
-	_ = month
-	n := len(t.members)
+func fakeParticipants(t *fakeTeam) []participant {
+	ids := make([]string, 0, len(t.members))
+	for id := range t.members {
+		ids = append(ids, id)
+	}
+	sort.Strings(ids)
+	parts := make([]participant, 0, len(ids))
+	for _, id := range ids {
+		parts = append(parts, participant{id: id})
+	}
+	extIDs := make([]string, 0, len(t.externals))
+	for id, ext := range t.externals {
+		if ext.active {
+			extIDs = append(extIDs, id)
+		}
+	}
+	sort.Strings(extIDs)
+	for _, id := range extIDs {
+		parts = append(parts, participant{id: id, isExternal: true})
+	}
+	return parts
+}
+
+func ensureFakeFees(t *fakeTeam, monthFees map[string]*fakeFee, target int64) {
+	parts := fakeParticipants(t)
+	n := len(parts)
 	if n == 0 {
 		return
 	}
 	base, rem := target/int64(n), target%int64(n)
-	if len(monthFees) == 0 {
-		ids := make([]string, 0, n)
-		for id := range t.members {
-			ids = append(ids, id)
+	initial := len(monthFees) == 0
+	for i, p := range parts {
+		if _, ok := monthFees[p.id]; ok {
+			continue
 		}
-		sort.Strings(ids)
-		for i, id := range ids {
-			amount := base
-			if int64(i) < rem {
-				amount++
-			}
-			monthFees[id] = &fakeFee{amount: amount, status: StatusPending}
+		amount := base
+		if initial && int64(i) < rem {
+			amount++
 		}
-		return
-	}
-	for id := range t.members {
-		if _, ok := monthFees[id]; !ok {
-			monthFees[id] = &fakeFee{amount: base, status: StatusPending}
+		name := t.members[p.id].name
+		if p.isExternal {
+			name = t.externals[p.id].nickname
 		}
+		monthFees[p.id] = &fakeFee{amount: amount, status: StatusPending, external: p.isExternal, storedName: name}
 	}
 }
 
@@ -95,6 +121,25 @@ func dueDateFor(cfg *fakeTeam, ref time.Time) *string {
 	}
 	d := time.Date(ref.Year(), ref.Month(), *cfg.dueDay, 0, 0, 0, 0, time.UTC).Format("2006-01-02")
 	return &d
+}
+
+func fakeFeeItem(cfg *fakeTeam, key string, f *fakeFee) FeeItem {
+	item := FeeItem{AmountCents: f.amount, Status: f.status, PaidAt: f.paidAt}
+	_, stillExternal := cfg.externals[key]
+	if f.external || stillExternal {
+		id, name := key, f.storedName
+		if ext, ok := cfg.externals[key]; ok {
+			name = ext.nickname
+		}
+		item.ExternalID, item.IsExternal, item.Name = &id, true, name
+		return item
+	}
+	id, name, role := key, f.storedName, "membro"
+	if m, ok := cfg.members[key]; ok {
+		name, role = m.name, m.role
+	}
+	item.UserID, item.Name, item.Role = &id, name, &role
+	return item
 }
 
 func (r *fakeRepo) MonthlySummary(_ context.Context, teamID string, ref time.Time) (*MonthlyFeesResponse, error) {
@@ -109,45 +154,37 @@ func (r *fakeRepo) MonthlySummary(_ context.Context, teamID string, ref time.Tim
 		Month: month, PaymentFrequency: cfg.frequency, DueDay: cfg.dueDay,
 		DueDate: dueDateFor(cfg, ref), Fees: make([]FeeItem, 0),
 	}
-	n := len(cfg.members)
+	n := len(fakeParticipants(cfg))
 	if cfg.frequency != "mensal" || cfg.rent <= 0 || n == 0 {
 		return res, nil
 	}
-	target := cfg.rent * int64(GamesInMonth(cfg.weekday, ref.Year(), ref.Month()))
+	target := cfg.rent
 	monthFees := r.monthFeesLocked(teamID, month)
-	ensureFakeFees(cfg, monthFees, target, month)
+	ensureFakeFees(cfg, monthFees, target)
 
-	type row struct {
-		id string
-		m  fakeMember
-	}
-	rows := make([]row, 0, n)
-	for id, m := range cfg.members {
-		rows = append(rows, row{id, m})
-	}
-	sort.Slice(rows, func(i, j int) bool {
-		if rows[i].m.name != rows[j].m.name {
-			return rows[i].m.name < rows[j].m.name
-		}
-		return rows[i].id < rows[j].id
-	})
-	for _, rw := range rows {
-		f := monthFees[rw.id]
-		var paidAt *time.Time
-		if f.paidAt != nil {
-			t := *f.paidAt
-			paidAt = &t
-		}
-		res.Fees = append(res.Fees, FeeItem{UserID: rw.id, Name: rw.m.name, Role: rw.m.role,
-			AmountCents: f.amount, Status: f.status, PaidAt: paidAt})
+	for key, f := range monthFees {
+		res.Fees = append(res.Fees, fakeFeeItem(cfg, key, f))
 		if f.status == StatusPaid {
 			res.PaidCents += f.amount
 		}
 	}
+	sort.Slice(res.Fees, func(i, j int) bool {
+		if res.Fees[i].Name != res.Fees[j].Name {
+			return res.Fees[i].Name < res.Fees[j].Name
+		}
+		return itemSortID(res.Fees[i]) < itemSortID(res.Fees[j])
+	})
 	res.MonthlyTargetCents = target
 	res.BaseAmountCents = target / int64(n)
 	res.RemainingCents = max(0, target-res.PaidCents)
 	return res, nil
+}
+
+func itemSortID(f FeeItem) string {
+	if f.IsExternal {
+		return *f.ExternalID
+	}
+	return *f.UserID
 }
 
 func (r *fakeRepo) Settle(_ context.Context, teamID, targetUserID, actorUserID string, ref time.Time, paidAt time.Time) (*SettleResponse, error) {
@@ -161,9 +198,8 @@ func (r *fakeRepo) Settle(_ context.Context, teamID, targetUserID, actorUserID s
 		return nil, feeNotFoundError()
 	}
 	monthFees := r.monthFeesLocked(teamID, ref.Format("2006-01"))
-	if cfg.frequency == "mensal" && cfg.rent > 0 && len(cfg.members) > 0 {
-		target := cfg.rent * int64(GamesInMonth(cfg.weekday, ref.Year(), ref.Month()))
-		ensureFakeFees(cfg, monthFees, target, ref.Format("2006-01"))
+	if cfg.frequency == "mensal" && cfg.rent > 0 {
+		ensureFakeFees(cfg, monthFees, cfg.rent)
 	}
 	f, ok := monthFees[targetUserID]
 	if !ok {
@@ -174,5 +210,30 @@ func (r *fakeRepo) Settle(_ context.Context, teamID, targetUserID, actorUserID s
 		f.status, f.paidAt, f.paidBy = StatusPaid, &t, actorUserID
 	}
 	return &SettleResponse{UserID: targetUserID, Month: ref.Format("2006-01"),
+		AmountCents: f.amount, Status: f.status, PaidAt: *f.paidAt}, nil
+}
+
+func (r *fakeRepo) SettleExternal(_ context.Context, teamID, externalID, actorUserID string, ref time.Time, paidAt time.Time) (*ExternalSettleResponse, error) {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	cfg, ok := r.teams[teamID]
+	if !ok {
+		return nil, feeNotFoundError()
+	}
+	ext, exists := cfg.externals[externalID]
+	if !exists || !ext.active || cfg.frequency != "mensal" || cfg.rent <= 0 {
+		return nil, feeNotFoundError()
+	}
+	monthFees := r.monthFeesLocked(teamID, ref.Format("2006-01"))
+	ensureFakeFees(cfg, monthFees, cfg.rent)
+	f, ok := monthFees[externalID]
+	if !ok {
+		return nil, feeNotFoundError()
+	}
+	if f.status != StatusPaid {
+		t := paidAt
+		f.status, f.paidAt, f.paidBy = StatusPaid, &t, actorUserID
+	}
+	return &ExternalSettleResponse{ExternalID: externalID, Month: ref.Format("2006-01"),
 		AmountCents: f.amount, Status: f.status, PaidAt: *f.paidAt}, nil
 }
