@@ -1,0 +1,94 @@
+<section class="proximos-jogos" aria-labelledby="proximos-jogos-title">
+  <h2 id="proximos-jogos-title">Próximos jogos</h2>
+
+  @if (loading()) {
+    <p role="status">Carregando próximos jogos...</p>
+  }
+
+  @if (loadError()) {
+    <div class="error-block">
+      <p role="alert">{{ loadError() }}</p>
+      <button
+        type="button"
+        class="btn-secondary retry-button"
+        [disabled]="loading()"
+        (click)="reload()"
+      >
+        Tentar novamente
+      </button>
+    </div>
+  }
+
+  @if (!teamContext.activeTeamId()) {
+    <p class="empty-message">Selecione ou crie um racha para ver os próximos jogos.</p>
+  } @else if (!loading() && !loadError() && cards().length === 0) {
+    <p class="empty-message">
+      Não foi possível prever os próximos jogos. Verifique dia da semana e horário do racha.
+    </p>
+  }
+
+  <div class="cards-list">
+    @for (card of cards(); track trackKey(card); let i = $index) {
+      <article class="panel game-card">
+        <div class="game-info">
+          <p class="game-date">{{ formatDateTime(card.startsAt) }}</p>
+          <p class="game-venue">{{ venueLabel(card) }}</p>
+          @if (card.isPersisted) {
+            <p class="game-count">{{ card.confirmedCount }} confirmadas</p>
+            @if (card.listClosed) {
+              <span class="badge badge-closed">Lista fechada</span>
+            }
+          } @else {
+            <p class="game-count">Previsão</p>
+          }
+        </div>
+
+        @if (!card.isPersisted) {
+          <div class="card-actions">
+            <span class="badge badge-pending">A confirmar pela gestão</span>
+            @if (canManage()) {
+              <button
+                type="button"
+                class="btn-secondary confirm-date-button"
+                [disabled]="submittingId() !== null"
+                (click)="confirmProjectedDate(card)"
+              >
+                Confirmar data
+              </button>
+            }
+          </div>
+        } @else if (i === 0) {
+          <div class="card-actions">
+            @if (isOwnConfirmed(card)) {
+              <span class="badge badge-confirmed">Presença confirmada</span>
+            }
+            @if (currentListClosed(card)) {
+              <p class="closed-hint">
+                A lista de presença fechou 48 horas antes do início do jogo. Você ainda pode marcar "Não vou".
+              </p>
+            }
+            <div class="rsvp-buttons">
+              <button
+                type="button"
+                class="btn-primary attend-button"
+                [disabled]="currentListClosed(card) || submittingId() !== null"
+                (click)="sendOwnRsvp(card, 'confirmed')"
+              >
+                <svg lucideCalendarCheck [size]="18" aria-hidden="true"></svg>
+                <span>Vou comparecer</span>
+              </button>
+              <button
+                type="button"
+                class="btn-secondary decline-button"
+                [disabled]="submittingId() !== null"
+                (click)="sendOwnRsvp(card, 'declined')"
+              >
+                Não vou
+              </button>
+            </div>
+          </div>
+        }
+      </article>
+    }
+  </div>
+</section>
