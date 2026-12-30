@@ -80,7 +80,11 @@ describe('authInterceptor — restauração de sessão sem ciclo de DI', () => {
 });
 
 describe('authInterceptor — /api e expiração de sessão', () => {
+  let httpMockRef: HttpTestingController | null = null;
+
   afterEach(() => {
+    httpMockRef?.verify();
+    httpMockRef = null;
     vi.restoreAllMocks();
     localStorage.clear();
     TestBed.resetTestingModule();
@@ -95,6 +99,7 @@ describe('authInterceptor — /api e expiração de sessão', () => {
     });
     const auth = TestBed.inject(AuthService);
     const httpMock = TestBed.inject(HttpTestingController);
+    httpMockRef = httpMock;
     const http = TestBed.inject(HttpClient);
     return { auth, httpMock, http };
   }
