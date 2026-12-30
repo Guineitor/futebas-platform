@@ -13,6 +13,7 @@ type Repository interface {
 	MemberRole(ctx context.Context, teamID, userID string) (string, error)
 	MonthlySummary(ctx context.Context, teamID string, refMonth time.Time) (*MonthlyFeesResponse, error)
 	Settle(ctx context.Context, teamID, targetUserID, actorUserID string, refMonth time.Time, paidAt time.Time) (*SettleResponse, error)
+	SettleExternal(ctx context.Context, teamID, externalID, actorUserID string, refMonth time.Time, paidAt time.Time) (*ExternalSettleResponse, error)
 }
 
 type Service struct {
@@ -82,4 +83,19 @@ func (s *Service) Settle(ctx context.Context, teamID, targetUserID, userID, rawM
 		return nil, err
 	}
 	return s.repo.Settle(ctx, teamID, targetUserID, userID, ref, s.now().UTC())
+}
+
+func (s *Service) SettleExternal(ctx context.Context, teamID, externalID, userID, rawMonth string) (*ExternalSettleResponse, error) {
+	role, err := s.memberRole(ctx, teamID, userID)
+	if err != nil {
+		return nil, err
+	}
+	if role != RoleTesoureira {
+		return nil, domainError(http.StatusForbidden, "FORBIDDEN_ROLE", "Somente a tesoureira pode executar esta ação.")
+	}
+	ref, err := s.referenceMonth(rawMonth)
+	if err != nil {
+		return nil, err
+	}
+	return s.repo.SettleExternal(ctx, teamID, externalID, userID, ref, s.now().UTC())
 }

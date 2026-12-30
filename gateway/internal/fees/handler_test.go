@@ -34,7 +34,7 @@ func newTestEnv(t *testing.T) *testEnv {
 	t.Helper()
 	repo := newFakeRepo()
 	day := 10
-	repo.teams[teamA] = &fakeTeam{frequency: "mensal", rent: 20000, dueDay: &day, weekday: "sábado",
+	repo.teams[teamA] = &fakeTeam{frequency: "mensal", rent: 80000, dueDay: &day, weekday: "sábado",
 		members: map[string]fakeMember{
 			uPres:  {"Ana", "presidente"},
 			uTreas: {"Bia", "tesoureira"},
@@ -107,30 +107,11 @@ func errorCode(t *testing.T, rec *httptest.ResponseRecorder) string {
 	return out.Error.Code
 }
 
-func TestGamesInMonth(t *testing.T) {
-	// 1/jan/2027 é sexta-feira: sábados em 02, 09, 16, 23, 30 (5 ocorrências).
-	if got := GamesInMonth("sábado", 2027, time.January); got != 5 {
-		t.Fatalf("jan/2027 sábado: esperado 5, veio %d", got)
-	}
-	if got := GamesInMonth("sábado", 2027, time.February); got != 4 {
-		t.Fatalf("fev/2027 sábado: esperado 4, veio %d", got)
-	}
-	weekdays := []string{"segunda-feira", "terça-feira", "quarta-feira", "quinta-feira", "sexta-feira", "sábado", "domingo"}
-	for _, wd := range weekdays {
-		if got := GamesInMonth(wd, 2027, time.February); got != 4 {
-			t.Fatalf("fev/2027 %s: esperado 4, veio %d", wd, got)
-		}
-	}
-	if GamesInMonth("", 2027, time.January) != 4 || GamesInMonth("indefinido", 2027, time.January) != 4 {
-		t.Fatal("fallback de weekday desconhecido deveria ser 4")
-	}
-}
-
 func TestMonthlyFeesRateioExatoIdempotenteENovoMembro(t *testing.T) {
 	e := newTestEnv(t)
 	path := "/api/teams/" + teamA + "/monthly-fees"
 	first := decodeFees(t, e.call(http.MethodGet, path, uMem1, nil))
-	// fev/2027 tem 4 sábados -> meta 80000, 4 membros -> base 20000.
+	// Meta é o aluguel cheio: 80000 / 4 membros -> base 20000.
 	if first.Month != "2027-02" || first.MonthlyTargetCents != 80000 || first.BaseAmountCents != 20000 {
 		t.Fatalf("resumo inesperado: %+v", first)
 	}
@@ -138,9 +119,9 @@ func TestMonthlyFeesRateioExatoIdempotenteENovoMembro(t *testing.T) {
 		t.Fatalf("dueDate/fees inválidos: %+v", first)
 	}
 
-	// Mês com 5 sábados (jan/2027) e divisão com resto por 7 membros: aluguel 15000 -> meta 75000? usa 4 sábados e n=7.
+	// Divisão com resto por 7 membros sobre valor cheio de 60000.
 	day := 5
-	e.repo.teams["team7"] = &fakeTeam{frequency: "mensal", rent: 15000, dueDay: &day, weekday: "sábado",
+	e.repo.teams["team7"] = &fakeTeam{frequency: "mensal", rent: 60000, dueDay: &day, weekday: "sábado",
 		members: map[string]fakeMember{}}
 	ids := []string{"u-01", "u-02", "u-03", "u-04", "u-05", "u-06", "u-07"}
 	for i, id := range ids {
@@ -173,7 +154,7 @@ func TestMonthlyFeesRateioExatoIdempotenteENovoMembro(t *testing.T) {
 		t.Fatalf("novo membro não gerou 1 linha: %d", len(afterJoin.Fees))
 	}
 	for _, f := range afterJoin.Fees {
-		if f.UserID == "00000000-0000-0000-0000-0000000000aa" && f.AmountCents != 16000 {
+		if f.UserID != nil && *f.UserID == "00000000-0000-0000-0000-0000000000aa" && f.AmountCents != 16000 {
 			t.Fatalf("novo membro deveria receber base atual 16000 (80000/5), veio %d", f.AmountCents)
 		}
 	}
@@ -181,10 +162,10 @@ func TestMonthlyFeesRateioExatoIdempotenteENovoMembro(t *testing.T) {
 
 func TestMonthlyFeesDefaultMonthCincoOcorrenciasEPrivacidade(t *testing.T) {
 	e := newTestEnv(t)
-	// Clock fixado em jan/2027 -> mês default 2027-01 tem 5 sábados: meta 100000.
+	// Clock fixado em jan/2027 (5 sábados): meta continua o valor cheio 80000.
 	e.hClock(t, "2027-01-31T23:59:59Z")
 	res := decodeFees(t, e.call(http.MethodGet, "/api/teams/"+teamA+"/monthly-fees", uPres, nil))
-	if res.Month != "2027-01" || res.MonthlyTargetCents != 100000 || res.BaseAmountCents != 25000 {
+	if res.Month != "2027-01" || res.MonthlyTargetCents != 80000 || res.BaseAmountCents != 20000 {
 		t.Fatalf("default month ou meta de 5 ocorrências errada: %+v", res)
 	}
 	for _, f := range res.Fees {
@@ -311,13 +292,13 @@ func TestValidacaoMesEDiariaOuAluguelZero(t *testing.T) {
 	}
 }
 
-func TestRemainingNuncaNegativoEWeekdayFallback(t *testing.T) {
+func TestRemainingNuncaNegativoComWeekdayIndefinido(t *testing.T) {
 	e := newTestEnv(t)
-	// Semana não definida cai no fallback de 4 jogos: meta = 4 * 20000 = 80000.
+	// Weekday indefinido não altera a meta: continua o valor cheio 80000.
 	e.repo.teams[teamA].weekday = ""
 	res := decodeFees(t, e.call(http.MethodGet, "/api/teams/"+teamA+"/monthly-fees?month=2027-02", uPres, nil))
 	if res.MonthlyTargetCents != 80000 {
-		t.Fatalf("weekday vazio deveria usar 4 jogos (meta 80000), veio %d", res.MonthlyTargetCents)
+		t.Fatalf("meta com weekday vazio deveria ser 80000, veio %d", res.MonthlyTargetCents)
 	}
 	// Força soma PAID acima da meta no fake para provar clamp em zero (nunca negativo).
 	e.repo.mu.Lock()

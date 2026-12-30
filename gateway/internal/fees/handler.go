@@ -28,6 +28,7 @@ func (h *Handler) WithClock(now func() time.Time) *Handler {
 func RegisterRoutes(mux *http.ServeMux, h *Handler) {
 	mux.HandleFunc("GET /api/teams/{teamId}/monthly-fees", h.getMonthlyFees)
 	mux.HandleFunc("POST /api/teams/{teamId}/monthly-fees/{userId}/settle", h.settle)
+	mux.HandleFunc("POST /api/teams/{teamId}/monthly-fees/externals/{externalId}/settle", h.settleExternal)
 }
 
 func (h *Handler) Routes() http.Handler {
@@ -108,6 +109,23 @@ func (h *Handler) settle(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	res, err := h.svc.Settle(r.Context(), r.PathValue("teamId"), r.PathValue("userId"), userID, month)
+	if err != nil {
+		writeServiceError(w, err)
+		return
+	}
+	writeJSON(w, http.StatusOK, res)
+}
+
+func (h *Handler) settleExternal(w http.ResponseWriter, r *http.Request) {
+	userID, ok := requestUserID(w, r)
+	if !ok {
+		return
+	}
+	month, ok := decodeSettleMonth(w, r)
+	if !ok {
+		return
+	}
+	res, err := h.svc.SettleExternal(r.Context(), r.PathValue("teamId"), r.PathValue("externalId"), userID, month)
 	if err != nil {
 		writeServiceError(w, err)
 		return
