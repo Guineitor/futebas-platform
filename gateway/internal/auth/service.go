@@ -5,6 +5,7 @@ import (
 	"errors"
 	"strings"
 	"time"
+	"unicode/utf8"
 
 	"github.com/MicahParks/keyfunc/v3"
 	"github.com/golang-jwt/jwt/v5"
@@ -201,7 +202,7 @@ func (s *Service) issueFor(ctx context.Context, u *User) (*AuthResult, error) {
 	return &AuthResult{Pair: pair, User: u}, nil
 }
 
-func (s *Service) Register(ctx context.Context, email, password string) (*AuthResult, error) {
+func (s *Service) Register(ctx context.Context, email, password, name string) (*AuthResult, error) {
 	email = normalizeEmail(email)
 	if email == "" {
 		return nil, authErr("VALIDATION_ERROR", "E-mail é obrigatório.")
@@ -209,12 +210,19 @@ func (s *Service) Register(ctx context.Context, email, password string) (*AuthRe
 	if len(password) < 8 {
 		return nil, authErr("WEAK_PASSWORD", "A senha deve ter pelo menos 8 caracteres.")
 	}
+	name = strings.TrimSpace(name)
+	if name != "" {
+		if n := utf8.RuneCountInString(name); n < 2 || n > 80 {
+			return nil, authErr("VALIDATION_ERROR", "O nome deve ter entre 2 e 80 caracteres.")
+		}
+	} else {
+		name = strings.Split(email, "@")[0]
+	}
 	hash, err := bcrypt.GenerateFromPassword([]byte(password), bcrypt.DefaultCost)
 	if err != nil {
 		return nil, err
 	}
 	hashStr := string(hash)
-	name := strings.Split(email, "@")[0]
 	u, err := s.repo.CreateUser(ctx, &User{
 		Email:        email,
 		Name:         name,

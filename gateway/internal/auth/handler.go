@@ -132,6 +132,7 @@ func (h *Handler) handleRegister(w http.ResponseWriter, r *http.Request) {
 	var body struct {
 		Email    string `json:"email"`
 		Password string `json:"password"`
+		Name     string `json:"name"`
 	}
 	if !decodeBody(w, r, &body) {
 		return
@@ -140,7 +141,7 @@ func (h *Handler) handleRegister(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusBadRequest, "VALIDATION_ERROR", "E-mail e senha são obrigatórios.")
 		return
 	}
-	res, err := h.svc.Register(r.Context(), body.Email, body.Password)
+	res, err := h.svc.Register(r.Context(), body.Email, body.Password, body.Name)
 	if err != nil {
 		writeServiceError(w, err)
 		return
