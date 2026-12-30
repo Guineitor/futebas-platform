@@ -913,7 +913,7 @@ async function main() {
         const novaBtn = page.locator('.new-date-btn');
         await novaBtn.waitFor({ state: 'visible', timeout: 10000 });
         await novaBtn.click();
-        const headingVisible = await page.locator('h2#create-game-title').isVisible();
+        const headingVisible = await page.locator('h2#create-game-title').waitFor({ state: 'visible', timeout: 5000 }).then(() => true, () => false);
         await page.locator('app-jogo .actions-row button.btn-outline').first().click();
         return { ok: resp.status() === 200 && headingVisible, actual: { confirmDateHttp: resp.status(), novaDataButtonText: (await novaBtn.innerText()).trim(), formReopensWithNovaData: headingVisible }, evidence: { firstDailyGameId } };
       });
