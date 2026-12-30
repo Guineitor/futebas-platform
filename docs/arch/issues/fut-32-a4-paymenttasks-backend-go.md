@@ -1,0 +1,79 @@
+# FUT-32 — Backend isolado de quitação por tarefa (`paymenttasks` em Go) persistindo em `payment_task_settlements` sem tocar saldo
+
+> Use em sessão NOVA, na raiz do repo: `kimi -w fut-32-paymenttasks-backend --agent go-developer`. Abre worktree isolada a partir do `HEAD` commitado da `main` local.
+> Escolha `/model` = K3.2 Flash e `/effort` = `high`. Não mude modelo nem effort no meio da sessão. Não chame subagentes (`Agent`/`AgentSwarm` proibidos).
+> Pode rodar em paralelo na mesma base com: FUT-33, FUT-34 (arquivos permitidos disjuntos — não invada pastas dos vizinhos). **Pré-condição obrigatória antes de abrir a worktree:** ter FUT-19, FUT-27 mergeadas na `main` local (e fazer pull/atualizar a branch base local antes de `kimi -w`).
+
+Implemente SOMENTE a issue FUT-32 abaixo.
+
+Leia apenas: `docs/arch/openapi-slice1.yaml` (seção `/payment-tasks` e schemas `PaymentTask*`, `CreatePaymentTaskRequest`), `gateway/internal/team/migrations/004_lote5_home_racha_jogos.sql` (tabela `payment_task_settlements` e seus 4 índices parciais — leitura), `gateway/internal/fees/` (estrutura pacote isolado e testes — leitura), `gateway/cmd/api/main.go` (`domainRegistrars`), `gateway/cmd/api/main_test.go` (teste 401), `docs/mvp/BACKLOG.md` (só FUT-32). Não leia `AGENTS.md` da raiz (não existe), não releia cronogramas inteiros nem varra o repo; não leia pastas de outros domínios além do estritamente indicado para leitura de padrão.
+
+- Agente/papel desta sessão: `go-developer`
+- ID: `FUT-32`
+- Título: Backend isolado de quitação por tarefa (`paymenttasks` em Go) persistindo em `payment_task_settlements` sem tocar saldo
+- História: Como presidente ou tesoureira, quero registrar, consultar e desfazer a quitação de uma cota mediante tarefa confirmada, sabendo que esse registro não altera o livro-caixa, as mensalidades nem o cálculo do rateio.
+- Contexto:
+  FUT-19 criou `payment_task_settlements` (3ª tabela do lote, com CHECKs XOR de período e alvo e 4 índices únicos parciais por alvo+período) e fixou as rotas em OpenAPI.
+  O frontend usa esse service nas linhas da Home Racha (FUT-29 modal e FUT-35 integração) e espera que `monthly_fees`, `charges` e `ledger_entries` permaneçam 100% intocados.
+
+## Escopo (implemente exatamente isto)
+
+- Criar pacote novo isolado `gateway/internal/paymenttasks/` (`model.go`, `repository.go`/`repo.go`, `service.go`, `handler.go` e testes) com `pgx` SQL parametrizado (`$1...`) direto às tabelas `payment_task_settlements`, `memberships`, `team_externals`, `game_sessions` e `users` (para nome). Não importar `ledger`, `fees`, `team`, `booking` nem `tasks` — usar apenas `auth.UserIDFromContext(ctx)`. Estilo: `Repository` interface + `NewPgRepository(pool)`, `NewService(repo)` com relógio `now` injetável se necessário, `NewHandler`/`RegisterRoutes(mux *http.ServeMux, h *Handler)`.
+- Modelos de resposta Go exatos conforme OpenAPI: `PaymentTaskItem` com `ID string` (`json:"id"`), `TargetType string` (`'member'|'external'`), `TargetID string` (`json:"targetId"`), `TargetName string` (`json:"targetName"`), `TaskKey string` (`json:"taskKey"`), `TaskLabel string` (`json:"taskLabel"`), `Note string` (`json:"note"`), `ConfirmedBy string` (`json:"confirmedBy"`), `CreatedAt time.Time` (`json:"createdAt"`). Resposta de listagem `{ "items": [...] }` com slice inicializada (nunca `null`).
+- Tabela de labels canônicos no backend (fonte da verdade, validar `taskKey` contra ela — `taskKey` fora da lista retorna `400 VALIDATION_ERROR`): `lavar_coletes` → `'Lavar coletes'`, `costurar_coletes` → `'Costurar / remendar coletes'`, `levar_bola` → `'Levar a bola'`, `sumula_caixa` → `'Fazer a lista / súmula ou levar o caixa'`, `outros` → `'Outros'`. O `task_label` persistido no insert vem desse mapa canônico do servidor (ignorando qualquer label enviado pelo cliente — body nem tem `taskLabel`).
+- `GET /api/teams/{teamId}/payment-tasks` (**qualquer papel com membership** no `team_id` — `presidente`, `tesoureira` e `membro` leem; sem membership `403`; sem userID no contexto `401`): query params `month` e `gameId`. Exatamente um deve estar presente e não-vazio (ambos ou nenhum → **`400 VALIDATION_ERROR`**). Validar formato: `month` parse via `time.Parse("2006-01", month)` (e rejeitar formatos diferentes como `'2027-1'` comparando formatação de volta `t.Format("2006-01") == month`), convertendo para primeiro dia `date` (`time.Date(t.Year(), t.Month(), 1, 0,0,0,0, time.UTC)`); `gameId` UUID não-vazio e que exista em `game_sessions` com `team_id` igual ao do path — `gameId` de outro racha/inexistente → **`404`** (`NOT_FOUND`). Retornar `200` com todas as linhas daquele `team_id` e período (`reference_month = $month` quando mensal, ou `game_id = $gameId` quando diário — SQL filtrando exatamente essa coluna, não fazendo OR frouxo que pegaria lixo), preenchendo `targetId` = `COALESCE(target_user_id, target_external_id)::text`, `targetType` = `'member'` se `target_user_id IS NOT NULL` senão `'external'`, `targetName` de `users.name` (quando membro) ou `team_externals.nickname` (quando externo, mesmo que inativo hoje — `LEFT JOIN`), ordenado por `targetName ASC, id ASC`.
+- `POST /api/teams/{teamId}/payment-tasks` (**SOMENTE `presidente` ou `tesoureira`** — role da membership no `team_id`; `membro` recebe `403` código `FORBIDDEN_ROLE`; sem membership `403`; sem userID `401`):
+- - Body JSON obrigatório decodificado com `json.Decoder` (campos `month`, `gameId`, `targetType`, `targetId`, `taskKey`, `note`).
+- - Validar em ordem clara: JSON malformado/campos obrigatórios vazios → `400`; período exatamente um (`month` XOR `gameId` não-vazio) e `month` formato `YYYY-MM` válido → senão `400`; `taskKey` no enum fixo → senão `400`; `note` após `strings.TrimSpace` com no máximo 200 caracteres (runas) → senão `400`; quando `taskKey == 'outros'`, exigir `len([]rune(trimmedNote)) >= 3 && <= 200` → senão `400` (para tarefas fixas `note` pode ser `''` e persistir `task_note` normalizado como o trim).
+- - Validar período e alvo no banco: `gameId` (quando informado) precisa ser de `game_sessions` com `team_id` do path → senão `404`. Alvo: se `targetType == 'member'` (senão valor inválido de `targetType` → `400`), exigir que `targetId` tenha linha em `memberships` com `(team_id, user_id)` (`targetId` inválido/não membro deste time → **`422` código `TARGET_NOT_IN_TEAM`**); se `targetType == 'external'`, exigir linha em `team_externals` com `id = targetId AND team_id = $teamID AND active = true` (`422 TARGET_NOT_IN_TEAM` caso contrário).
+- - Persistir **upsert idempotente por alvo+período** dentro de transação `BEGIN`/`COMMIT`/`ROLLBACK` protegida por `pg_advisory_xact_lock` com chave estável da combinação (team+período+target) para não correr risco de duplicar sob concorrência com os índices parciais: apagar eventuais linhas existentes da MESMA chave exata (`team_id`, `reference_month` ou `game_id` com IS NOT DISTINCT FROM, e `target_user_id` ou `target_external_id`) e inserir a nova linha com `task_key`, `task_label` canônico, `note` trimada, `confirmed_by = userID` do contexto (`created_at` novo ou manter — usar insert novo na tx e ler `RETURNING` `created_at` do servidor; atomicidade garante que observadores nunca veem 0 linhas no commit intermediário porque está tudo na mesma tx). Responder **`200` com o `PaymentTaskItem` persistido** (incluindo `targetName` real e `taskLabel` canônico).
+- `DELETE /api/teams/{teamId}/payment-tasks/{paymentTaskId}` (**SOMENTE `presidente` ou `tesoureira`**): checar membership + role (`membro` → `403 FORBIDDEN_ROLE`); executar `DELETE FROM payment_task_settlements WHERE id = $1 AND team_id = $2` e retornar **`204` em qualquer caso** (existia e apagou, ou já não existia — idempotente; filtro por `team_id` impede apagar registro de outro racha sem vazar nada).
+- **Isolamento contábil absoluto (provar em testes):** nenhum método lê para escrever nem grava em `monthly_fees`, `charges` ou `ledger_entries`. Não mudar `memberships.role`. Testes unitários com fake mostram que as únicas mutações ocorrem no repositório de `payment_task_settlements`.
+- Montagem em `gateway/cmd/api/main.go`: editar **SOMENTE** `domainRegistrars(pool)` e imports correspondentes para incluir `paymenttasks.RegisterRoutes(m, paymenttasks.NewHandler(paymenttasks.NewPgRepository(pool)))` (no mesmo padrão das linhas `fees`/`tasks` existentes), mantendo `main.go` ≤ 250 linhas e `newMux`/`newPool` intocados. Em `gateway/cmd/api/main_test.go`, adicionar SOMENTE as 3 rotas novas ao teste de `401` sem Bearer (e/ou teste de montagem delas), preservando todas as asserções antigas.
+- Testes: unitários com repo fake em memória passando sem Postgres (`GET` por qualquer membro e validação XOR `month`/`gameId`; `gameId` cross-team 404; `POST` só `presidente`/`tesoureira`, `membro` 403; `taskKey` inválido 400; `'outros'` com nota 2 chars ou >200 chars 400 e com 3 chars passa; tarefa fixa com nota vazia passa; `targetType` inválido 400; `targetId` de outro time ou externo inativo → 422 `TARGET_NOT_IN_TEAM`; POST repetido com mesma chave substitui e mantém exatamente 1 item na lista fake; `DELETE` por pres/tes 204 idempotente e por membro 403). Testes SQL com `TEST_DATABASE_URL` (`t.Skip` ausente, isolação de schema) provando que o insert/delete upsert concorrente (2 goroutines na mesma chave) deixa exatamente 1 linha no banco e `DELETE` idempotente em 204.
+
+### Regras invioláveis do papel (Lote 5)
+- Backend exclusivamente Go stdlib `net/http` (`http.ServeMux` com padrões `"MÉTODO /caminho/{param}"`) + `pgx` SQL parametrizado (`$1, $2...`); zero framework HTTP novo, zero dependência nova (`go.mod`/`go.sum` intocados).
+- Toda rota `/api/...` fica sob `auth.AuthMiddleware` e checa membership via SQL em `memberships` com `auth.UserIDFromContext(ctx)`. Nunca confiar em `teamId`/`gameId`/`userId` do cliente sem filtrar por `team_id` na SQL. Cross-team retorna `403`/`404` sem vazar existência. Erro JSON `{ "error": { "code": "...", "message": "<PT-BR curto>" } }`.
+- Papéis reais de `memberships.role`: `'presidente'`, `'tesoureira'`, `'membro'` (a string é `'tesoureira'`, mesmo quando o texto do produto diz tesoureiro).
+- Pacotes de domínio não importam `internal/team`, `internal/fees`, `internal/ledger`, `internal/booking` entre si nem `internal/auth` além de `auth.AuthMiddleware`/`auth.UserIDFromContext` — ler/escrever tabelas vizinhas via SQL `pgx` direto parametrizado. Não importar `ledger` em domínio isolado.
+- Migration existente `002_mvp_slice.sql` e `003_payment_periodicity.sql` intocadas. Toda mudança de banco do Lote 5 está na migration nova `004_lote5_home_racha_jogos.sql` (idempotente, criada na FUT-19); histórias posteriores NÃO editam migrations — se schema estiver divergente do contrato, parar e reportar bloqueio.
+- Testes unitários de service/handler/repository fake DEVEM passar sem Postgres (`go test ./...` verde sem `TEST_DATABASE_URL`). Testes SQL adicionais usam `TEST_DATABASE_URL` com `t.Skip` somente quando ausente (seguindo o padrão de isolação de schema de `fees`).
+
+## Fora de escopo
+
+- Não editar `fees/**`, `ledger/**`, `booking/**`, `team/**`, `avulsos/**`, migrations ou `docs/arch/openapi-slice1.yaml`.
+- Não tocar `main.go` fora de `domainRegistrars`/imports nem `main_test.go` fora do acréscimo das rotas de payment-tasks.
+- Não criar baixa em dinheiro, valor em reais por tarefa, estorno financeiro nem notificações.
+- Não editar nenhum arquivo de outra história em paralelo neste lote; não tocar `docs/**` (exceto onde explicitamente permitido acima).
+
+## Arquivos permitidos (pode criar/editar SOMENTE estes — regra rígida)
+
+- `gateway/internal/paymenttasks/**` (pacote novo)
+- `gateway/cmd/api/main.go` (SOMENTE função `domainRegistrars` e imports correspondentes)
+- `gateway/cmd/api/main_test.go` (SOMENTE adicionar as 3 rotas ao teste de `401` sem Bearer e/ou teste mínimo de registro)
+
+## Critérios de Aceite verificáveis
+
+- Na mux real (`domainRegistrars`), as 3 rotas exigem JWT e membership; `GET` aceita qualquer papel, exige exatamente um de `month` (`YYYY-MM`) ou `gameId` (`400` se ambos/nenhum, `404` se `gameId` de outro time) e devolve `{ items: [...] }` (array `[]` quando vazio) com campos exatos do OpenAPI.
+- `POST` só permite `presidente` ou `tesoureira` (`membro` → `403 FORBIDDEN_ROLE`), valida enum das 5 chaves e grava `taskLabel` canônico do servidor; exige `note.trim()` de 3–200 caracteres quando `'outros'` e permite vazio nas fixas (máx. 200 em todas); rejeita alvo fora do time com `422 TARGET_NOT_IN_TEAM`; chamadas repetidas/concorrentes para o mesmo alvo+período deixam exatamente 1 linha (upsert idempotente retornando `200` com item atualizado).
+- `DELETE .../{paymentTaskId}` por `presidente`/`tesoureira` remove a linha filtrando por `team_id` e devolve `204` inclusive em segunda chamada (idempotente), fazendo a linha do membro deixar de aparecer no `GET` seguinte.
+- Nenhuma chamada grava ou altera `monthly_fees`, `charges` ou `ledger_entries` (verificado em teste SQL conferindo contagens/somas antes e depois de POST/DELETE e baixa anterior em `monthly_fees` intacta).
+- `cd gateway && gofmt -l internal/paymenttasks cmd/api` vazio e `go vet ./... && go test ./...` e `go build ./...` passam sem `TEST_DATABASE_URL` e com Postgres quando disponível.
+
+## Comando de teste e aceite
+
+- Comando(s) de aceite: `cd gateway && gofmt -l internal/paymenttasks cmd/api (vazio) && go vet ./... && go test ./... && go build ./... (e com TEST_DATABASE_URL quando disponível)` (no Linux/bash execute separadamente cada `cd ... && ...` necessário sem repetir `cd` redundante inválido).
+
+## Regras de execução e handoff
+
+1. Se precisar de alteração fora da sua lista de arquivos permitidos (contrato OpenAPI, migration já congelada, `main.go` fora da função permitida, arquivo de outro domínio), NÃO altere: pare, registre o bloqueio e sugira issue separada.
+2. Backend reutiliza auth JWT (`auth.AuthMiddleware`, `auth.UserIDFromContext`) e `pgx` SQL parametrizado; frontend reutiliza `AuthService`/`TeamContext` existentes sem reescrevê-los. Não adicione dependências novas.
+3. Durante o desenvolvimento, rode comandos focados (Go: `cd gateway && go test ./internal/<pacote>/...`; Angular: `cd app && npx ng test --include='...' --watch=false` ou `npx vitest run <arquivo>` conforme scripts de `app/package.json` — verifique `app/package.json` para o script correto). Não repita build completo/E2E inteiro a cada edição.
+4. No final, rode UMA vez os comandos de aceite completos desta issue (`cd gateway && go vet ./... && go test ./... && go build ./...` para Go; `cd app && npm run test:run && cd app && npm run build` para Angular) e informe o resultado real. Nunca invente teste passando nem omita falha causada por fora do escopo — declare o que ficou bloqueado/não verificado com a saída real.
+5. Proibido `git push`, merge em `main` ou commit em `main`. Não rode `git add -A` com `node_modules` symlinkado. Deixe as alterações na worktree para `qa-reviewer` e humano/Tech Lead revisarem.
+6. Handoff final em até 15 linhas nos blocos: `Status` / `Entregue (testado e executado)` / `Escrito mas não verificado` / `Arquivos alterados/criados` / `Testes executados e resultado real` / `Decisão, assunção ou bloqueio`.
+
+## Notas específicas de execução para esta issue
+
+No upsert transacional com os índices únicos parciais, evite `ON CONFLICT` genérico sem predicado (pode falhar em índice parcial) — use `DELETE ... WHERE team_id=$1 AND reference_month IS NOT DISTINCT FROM $2 AND game_id IS NOT DISTINCT FROM $3 AND target_user_id IS NOT DISTINCT FROM $4 AND target_external_id IS NOT DISTINCT FROM $5` seguido de `INSERT` **na mesma transação** com advisory lock da chave (`pg_advisory_xact_lock(hashtext($chave)))`). Assim `IS NOT DISTINCT FROM` funciona também com NULLs e a constraint única nunca falha.
