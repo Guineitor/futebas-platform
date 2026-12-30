@@ -96,6 +96,8 @@ describe('App shell MVP', () => {
       if (req.request.method === 'POST' && req.request.url.endsWith('/api/teams')) return;
       if (req.request.url.endsWith('/members')) {
         req.flush({ members: [] });
+      } else if (req.request.url.endsWith('/externals')) {
+        req.flush({ externals: [] });
       } else if (req.request.url.endsWith('/monthly-fees')) {
         req.flush({ month: '2027-01', paymentFrequency: 'mensal', dueDay: null, dueDate: null, monthlyTargetCents: 0, baseAmountCents: 0, paidCents: 0, remainingCents: 0, fees: [] });
       } else if (req.request.url.includes('/charges')) {
@@ -111,7 +113,7 @@ describe('App shell MVP', () => {
   }
 
   async function settle(fixture: ComponentFixture<App>, teams: Team[] = []): Promise<void> {
-    for (let i = 0; i < 4; i++) {
+    for (let i = 0; i < 8; i++) {
       flushPending(teams);
       fixture.detectChanges();
       await new Promise((resolve) => setTimeout(resolve, 0));

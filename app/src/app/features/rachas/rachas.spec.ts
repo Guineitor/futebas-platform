@@ -8,6 +8,7 @@ import { Role, Team } from '../../core/team/team.model';
 import { Rachas, parseRentAmountToCents } from './rachas';
 import { formatBrlCents, formatDateBr } from './summary/summary-calc';
 import {
+  ExternalParticipantItem,
   GameChargeItem,
   GameSummaryItem,
   MonthlyFeesSummaryResponse,
@@ -30,6 +31,7 @@ interface SummaryMockConfig {
   members?: RawMember[];
   membersByTeam?: Record<string, RawMember[]>;
   monthly?: MonthlyFeesSummaryResponse;
+  externals?: ExternalParticipantItem[];
   failFirstMembers?: boolean;
 }
 
@@ -134,6 +136,8 @@ describe('Rachas', () => {
         req.flush({ teams });
       } else if (url.endsWith('/monthly-fees')) {
         req.flush(config.monthly ?? {});
+      } else if (url.endsWith('/externals')) {
+        req.flush({ externals: config.externals ?? [] });
       } else if (url.includes('/games/') && url.endsWith('/charges')) {
         if (config.chargesFail) {
           req.flush({ error: { message: 'Falha no rateio' } }, { status: 500, statusText: 'Server Error' });

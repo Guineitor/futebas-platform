@@ -78,6 +78,14 @@
           <p class="empty-game" role="status">Nenhum jogo futuro agendado para este racha. Abra a aba Jogo para agendar a próxima pelada.</p>
         }
 
+        @if (teamContext.activeTeam(); as activeTeam) {
+          <app-racha-detail
+            [team]="activeTeam"
+            [canEditBall]="canEditBall()"
+            (externalsChanged)="onExternalsChanged()"
+          />
+        }
+
         <div class="members-block">
           <h3>Membros do racha</h3>
           @if (settleError()) {
@@ -87,16 +95,29 @@
             <p class="empty-state">Nenhum membro encontrado neste racha.</p>
           } @else {
             <ul class="members-list">
-              @for (member of pagedMembers(); track member.userId) {
+              @for (member of pagedMembers(); track (member.rowKey ?? member.userId)) {
                 <li>
                   <div class="member-info">
-                    <strong>{{ member.name }}</strong>
+                    <div class="member-name-row">
+                      <strong>{{ member.name }}</strong>
+                      @if (member.isExternal) {
+                        <button
+                          type="button"
+                          class="invite-external-btn"
+                          [attr.aria-label]="'Convidar ' + member.name"
+                          title="Convidar para o Futebas"
+                          (click)="inviteExternal(member.name)"
+                        >
+                          <svg lucideUserPlus [size]="18" aria-hidden="true"></svg>
+                        </button>
+                      }
+                    </div>
                     @if (member.amountCents !== undefined && member.amountCents !== null) {
                       <small class="member-amount">{{ formatBrl(member.amountCents) }}</small>
                     }
                   </div>
                   <div class="member-badges">
-                    <span class="role-badge">{{ roleLabel(member.role) }}</span>
+                    <span class="role-badge">{{ member.isExternal ? 'Externo' : roleLabel(member.role) }}</span>
                     @if (member.paymentStatus) {
                       <span class="status-badge" [class.paid]="member.paymentStatus === 'PAID'">
                         {{ paymentStatusLabel(member.paymentStatus) }}
@@ -117,7 +138,7 @@
                         class="page-btn settle-monthly-btn"
                         [disabled]="settlingUserId() !== null"
                         [attr.aria-label]="'Dar baixa na mensalidade de ' + member.name"
-                        (click)="settleMonthly(member.userId)"
+                        (click)="settleMonthly(member)"
                       >Dar baixa</button>
                     }
                   </div>
