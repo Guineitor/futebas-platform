@@ -93,8 +93,8 @@ export class RachaDetail {
   readonly ballHolderName = computed(() => this.currentBallHolder()?.name || 'Ninguém definido');
 
   readonly ballModel = linkedSignal({
-    source: () => this.team().id,
-    computation: () => ({ selection: '' }),
+    source: () => this.currentBallHolder(),
+    computation: (holder) => ({ selection: holder ? `${holder.kind}:${holder.id}` : '' }),
   });
   readonly ballForm = form(this.ballModel);
 
