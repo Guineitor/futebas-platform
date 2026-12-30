@@ -132,21 +132,23 @@ func ensureExternalRSVPsTx(ctx context.Context, tx pgx.Tx, teamID, gameID string
 	rows.Close()
 
 	for _, e := range externals {
-		var existingID string
-		err := tx.QueryRow(ctx,
-			`SELECT id FROM game_rsvps WHERE game_id = $1 AND external_participant_id = $2`,
+		tag, err := tx.Exec(ctx,
+			`UPDATE game_rsvps SET status = 'confirmed'
+			 WHERE game_id = $1 AND external_participant_id = $2`,
 			gameID, e.id,
-		).Scan(&existingID)
-		if err == nil {
-			continue
-		}
-		if !errors.Is(err, pgx.ErrNoRows) {
+		)
+		if err != nil {
 			return err
 		}
-		tag, err := tx.Exec(ctx,
-			`UPDATE game_rsvps SET external_participant_id = $3, status = 'confirmed'
-			 WHERE game_id = $1 AND lower(guest_name) = lower($2)
-			   AND user_id IS NULL AND external_participant_id IS NULL`,
+		if tag.RowsAffected() > 0 {
+			continue
+		}
+		tag, err = tx.Exec(ctx,
+			`UPDATE game_rsvps r SET external_participant_id = $3, status = 'confirmed'
+			 WHERE r.game_id = $1 AND lower(r.guest_name) = lower($2)
+			   AND r.user_id IS NULL
+			   AND (r.external_participant_id IS NULL
+			        OR EXISTS (SELECT 1 FROM team_externals te WHERE te.id = r.external_participant_id AND te.active = false))`,
 			gameID, e.nickname, e.id,
 		)
 		if err != nil {

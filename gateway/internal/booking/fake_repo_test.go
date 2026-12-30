@@ -132,6 +132,7 @@ func (f *fakeRepo) ensureExternalRSVPsLocked(gameID, teamID string) {
 		exists := false
 		for _, r := range f.rows[gameID] {
 			if r.externalID != nil && *r.externalID == extID {
+				r.status = StatusConfirmed
 				exists = true
 				break
 			}
@@ -139,15 +140,18 @@ func (f *fakeRepo) ensureExternalRSVPsLocked(gameID, teamID string) {
 		if exists {
 			continue
 		}
-		linked := false
+		guestFound := false
 		for _, r := range f.rows[gameID] {
-			if r.userID == nil && r.externalID == nil && r.guestName != nil && strings.EqualFold(*r.guestName, ext.nickname) {
-				r.externalID, r.status = &extID, StatusConfirmed
-				linked = true
-				break
+			if r.userID != nil || r.guestName == nil || !strings.EqualFold(*r.guestName, ext.nickname) {
+				continue
 			}
+			guestFound = true
+			if r.externalID == nil || f.externalInactiveLocked(*r.externalID) {
+				r.externalID, r.status = &extID, StatusConfirmed
+			}
+			break
 		}
-		if linked {
+		if guestFound { // UPDATE aplicado ou INSERT barrado por ON CONFLICT (game_id, lower(guest_name))
 			continue
 		}
 		f.seq++
@@ -234,6 +238,14 @@ func (f *fakeRepo) UpsertRSVP(_ context.Context, teamID, gameID, userID string, 
 		gname = in.GuestName
 	}
 	row, exists := f.rows[gameID][key]
+	if in.GuestName != nil && !exists {
+		for k, r := range f.rows[gameID] {
+			if r.guestName != nil && strings.EqualFold(*r.guestName, *in.GuestName) {
+				key, row, exists = k, r, true
+				break
+			}
+		}
+	}
 	if !exists {
 		f.seq++
 		row = &fakeRow{id: newTestUUID(f.seq), gameID: gameID, createdAt: now.Add(time.Duration(f.seq))}
@@ -242,6 +254,17 @@ func (f *fakeRepo) UpsertRSVP(_ context.Context, teamID, gameID, userID string, 
 	row.userID, row.guestName = uid, gname
 	row.status, row.isFirstTime = in.Status, in.IsFirstTime
 	return f.getGameLocked(teamID, gameID), nil
+}
+
+func (f *fakeRepo) externalInactiveLocked(externalID string) bool {
+	for _, exts := range f.externals {
+		for _, ext := range exts {
+			if ext.id == externalID {
+				return !ext.active
+			}
+		}
+	}
+	return false
 }
 
 func (f *fakeRepo) getGameLocked(teamID, gameID string) *Game {

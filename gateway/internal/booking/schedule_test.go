@@ -284,3 +284,85 @@ func TestConfirmDateRBACValidacaoEIdempotencia(t *testing.T) {
 		t.Fatalf("confirm-date duplicou jogo: %d", len(env.repo.games))
 	}
 }
+
+func TestEnsureNextReconciliaExternoDeclinadoPorConvidada(t *testing.T) {
+	env := newTestEnv(t)
+	env.now = time.Date(2027, 1, 11, 10, 0, 0, 0, time.UTC)
+	const extID = "ext-p1-bia"
+	env.repo.externals[teamA] = []fakeExternal{{id: extID, nickname: "Bia", active: true}}
+	path := "/api/teams/" + teamA + "/games/ensure-next"
+
+	rec, m := env.do(t, userOwner, http.MethodPost, path, nil)
+	if rec.Code != http.StatusOK {
+		t.Fatalf("1o ensure-next: %d %s", rec.Code, rec.Body.String())
+	}
+	gameID := decodeGames(t, m)[0].ID
+
+	nick := "bia"
+	if _, err := env.repo.UpsertRSVP(t.Context(), teamA, gameID, "", RSVPInput{Status: StatusDeclined, GuestName: &nick}, env.now); err != nil {
+		t.Fatalf("upsert guest declined: %v", err)
+	}
+	if len(env.repo.rows[gameID]) != 1 {
+		t.Fatalf("upsert de convidada deveria reutilizar linha do externo: %+v", env.repo.rows[gameID])
+	}
+
+	rec, m = env.do(t, userOwner, http.MethodPost, path, nil)
+	if rec.Code != http.StatusOK {
+		t.Fatalf("2o ensure-next: %d %s", rec.Code, rec.Body.String())
+	}
+	g := decodeGames(t, m)[0]
+	if len(env.repo.rows[gameID]) != 1 || g.ConfirmedCount != 1 {
+		t.Fatalf("esperado 1 RSVP confirmado apos reconciliacao: rows=%d game=%+v", len(env.repo.rows[gameID]), g)
+	}
+	for _, r := range env.repo.rows[gameID] {
+		if r.externalID == nil || *r.externalID != extID || r.userID != nil || r.status != StatusConfirmed {
+			t.Fatalf("RSVP do externo nao reconciliado: %+v", r)
+		}
+	}
+}
+
+func TestEnsureNextReconciliaNicknameDeExternoInativo(t *testing.T) {
+	env := newTestEnv(t)
+	env.now = time.Date(2027, 1, 11, 10, 0, 0, 0, time.UTC)
+	env.repo.externals[teamA] = []fakeExternal{{id: "ext-e1", nickname: "Bia", active: true}}
+	path := "/api/teams/" + teamA + "/games/ensure-next"
+
+	rec, m := env.do(t, userOwner, http.MethodPost, path, nil)
+	if rec.Code != http.StatusOK {
+		t.Fatalf("1o ensure-next: %d %s", rec.Code, rec.Body.String())
+	}
+	gameID := decodeGames(t, m)[0].ID
+
+	// E1 desativa e E2 ativa reutiliza o mesmo nickname (permitido pelo indice parcial).
+	env.repo.externals[teamA] = []fakeExternal{
+		{id: "ext-e1", nickname: "Bia", active: false},
+		{id: "ext-e2", nickname: "Bia", active: true},
+	}
+	rec, m = env.do(t, userOwner, http.MethodPost, path, nil)
+	if rec.Code != http.StatusOK {
+		t.Fatalf("2o ensure-next: %d %s", rec.Code, rec.Body.String())
+	}
+	g := decodeGames(t, m)[0]
+	if len(env.repo.rows[gameID]) != 1 || g.ConfirmedCount != 1 {
+		t.Fatalf("esperado 1 linha reconciliada para E2: rows=%d game=%+v", len(env.repo.rows[gameID]), g)
+	}
+	for _, r := range env.repo.rows[gameID] {
+		if r.externalID == nil || *r.externalID != "ext-e2" || r.status != StatusConfirmed {
+			t.Fatalf("linha nao reconciliada para E2: %+v", r)
+		}
+		// Nunca rouba linha vinculada a outro externo ativo (ex.: externo ativo de outro time).
+		otherActive := "ext-outro-ativo"
+		r.externalID = &otherActive
+		r.status = StatusDeclined
+	}
+	env.repo.externals[teamB] = []fakeExternal{{id: "ext-outro-ativo", nickname: "Bia", active: true}}
+	env.do(t, userOwner, http.MethodPost, path, nil)
+	if len(env.repo.rows[gameID]) != 1 {
+		t.Fatalf("duplicou linha ao proteger externo ativo: %+v", env.repo.rows[gameID])
+	}
+	for _, r := range env.repo.rows[gameID] {
+		if r.externalID == nil || *r.externalID != "ext-outro-ativo" || r.status != StatusDeclined {
+			t.Fatalf("linha de outro externo ativo foi roubada/alterada: %+v", r)
+		}
+	}
+}

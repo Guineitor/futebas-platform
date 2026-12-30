@@ -16,24 +16,9 @@ import (
 	"github.com/jackc/pgx/v5/pgxpool"
 
 	"futebas/gateway/internal/auth"
+	"futebas/gateway/internal/team"
 	"futebas/gateway/internal/token"
 )
-
-const scheduleExtraDDL = `
-ALTER TABLE teams ADD COLUMN IF NOT EXISTS payment_frequency text NOT NULL DEFAULT 'diaria';
-CREATE TABLE IF NOT EXISTS team_externals (
-    id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
-    team_id uuid NOT NULL REFERENCES teams(id) ON DELETE CASCADE,
-    nickname text NOT NULL,
-    active boolean NOT NULL DEFAULT true,
-    created_by uuid NULL REFERENCES users(id),
-    created_at timestamptz NOT NULL DEFAULT now(),
-    removed_at timestamptz NULL
-);
-CREATE UNIQUE INDEX IF NOT EXISTS team_externals_active_nickname_idx ON team_externals (team_id, lower(nickname)) WHERE active;
-ALTER TABLE game_rsvps ADD COLUMN IF NOT EXISTS external_participant_id uuid NULL REFERENCES team_externals(id) ON DELETE CASCADE;
-CREATE UNIQUE INDEX IF NOT EXISTS game_rsvps_game_external_idx ON game_rsvps (game_id, external_participant_id) WHERE external_participant_id IS NOT NULL;
-`
 
 func TestSchedulePostgresIntegration(t *testing.T) {
 	dbURL := os.Getenv("TEST_DATABASE_URL")
@@ -67,7 +52,7 @@ func TestSchedulePostgresIntegration(t *testing.T) {
 	}
 	defer pool.Close()
 
-	if _, err := pool.Exec(ctx, auth.MigrationSQL+sliceTablesDDL+scheduleExtraDDL); err != nil {
+	if _, err := pool.Exec(ctx, auth.MigrationSQL+sliceTablesDDL+team.PaymentMigrationSQL+team.Lote5MigrationSQL); err != nil {
 		t.Fatalf("migrations no schema isolado: %v", err)
 	}
 
@@ -79,7 +64,7 @@ func TestSchedulePostgresIntegration(t *testing.T) {
 	insertTeam(t, ctx, pool, teamM, uPres, "Quadra Mensal PG")
 	insertTeam(t, ctx, pool, teamD, uPres, "Arena Diaria PG")
 	if _, err := pool.Exec(ctx,
-		`UPDATE teams SET payment_frequency='mensal', weekday='quarta-feira', start_time='20:00', rent_amount_cents=25000 WHERE id=$1`,
+		`UPDATE teams SET payment_frequency='mensal', payment_due_day=15, weekday='quarta-feira', start_time='20:00', rent_amount_cents=25000 WHERE id=$1`,
 		teamM,
 	); err != nil {
 		t.Fatalf("update team mensal: %v", err)
@@ -288,4 +273,120 @@ func TestSchedulePostgresIntegration(t *testing.T) {
 	if repeated.ID != cdIDs[0] {
 		t.Fatalf("confirm-date repetido mudou id: %s vs %s", repeated.ID, cdIDs[0])
 	}
+}
+
+func TestScheduleEnsureExternalRSVPsRegressionPostgres(t *testing.T) {
+	dbURL := os.Getenv("TEST_DATABASE_URL")
+	if dbURL == "" {
+		t.Skip("TEST_DATABASE_URL não definido: pulando teste SQL de regressão de schedule")
+	}
+	ctx := context.Background()
+
+	admin, err := pgx.Connect(ctx, dbURL)
+	if err != nil {
+		t.Fatalf("conectar admin: %v", err)
+	}
+	defer admin.Close(ctx)
+
+	schema := "booking_reg_" + strings.ReplaceAll(newUUID(), "-", "")[:16]
+	if _, err := admin.Exec(ctx, "CREATE SCHEMA "+schema); err != nil {
+		t.Fatalf("criar schema: %v", err)
+	}
+	defer func() {
+		_, _ = admin.Exec(context.Background(), "DROP SCHEMA "+schema+" CASCADE")
+	}()
+
+	cfg, err := pgxpool.ParseConfig(dbURL)
+	if err != nil {
+		t.Fatalf("parse pool config: %v", err)
+	}
+	cfg.ConnConfig.RuntimeParams["search_path"] = schema
+	pool, err := pgxpool.NewWithConfig(ctx, cfg)
+	if err != nil {
+		t.Fatalf("pool: %v", err)
+	}
+	defer pool.Close()
+
+	if _, err := pool.Exec(ctx, auth.MigrationSQL+sliceTablesDDL+team.PaymentMigrationSQL+team.Lote5MigrationSQL); err != nil {
+		t.Fatalf("migrations no schema isolado: %v", err)
+	}
+
+	uOwner := insertUser(t, ctx, pool, "owner@reg.test", "Owner")
+	teamID := newUUID()
+	insertTeam(t, ctx, pool, teamID, uOwner, "Racha Regressao")
+	repo := NewPgRepository(pool)
+	startsAt := time.Date(2027, 3, 10, 23, 0, 0, 0, time.UTC)
+
+	t.Run("P2_1_externo_declinado_via_guest_volta_para_confirmed", func(t *testing.T) {
+		var extID string
+		if err := pool.QueryRow(ctx,
+			`INSERT INTO team_externals (team_id, nickname, active) VALUES ($1, 'Bia P1', true) RETURNING id`, teamID,
+		).Scan(&extID); err != nil {
+			t.Fatal(err)
+		}
+		g, err := repo.ConfirmGameDate(ctx, teamID, uOwner, startsAt)
+		if err != nil {
+			t.Fatalf("ConfirmGameDate inicial: %v", err)
+		}
+		guest := "bia p1"
+		if _, err := repo.UpsertRSVP(ctx, teamID, g.ID, "", RSVPInput{Status: StatusDeclined, GuestName: &guest}, time.Now()); err != nil {
+			t.Fatalf("UpsertRSVP guest declined: %v", err)
+		}
+		var status string
+		if err := pool.QueryRow(ctx,
+			`SELECT status FROM game_rsvps WHERE game_id=$1 AND external_participant_id=$2`, g.ID, extID,
+		).Scan(&status); err != nil || status != StatusDeclined {
+			t.Fatalf("pre-condicao do repro falhou: status=%q err=%v", status, err)
+		}
+
+		if _, err := repo.ConfirmGameDate(ctx, teamID, uOwner, startsAt); err != nil {
+			t.Fatalf("ConfirmGameDate apos decline: %v", err)
+		}
+		var extRSVP, userID *string
+		if err := pool.QueryRow(ctx,
+			`SELECT external_participant_id::text, user_id::text, status FROM game_rsvps WHERE game_id=$1 AND external_participant_id IS NOT NULL`, g.ID,
+		).Scan(&extRSVP, &userID, &status); err != nil {
+			t.Fatalf("consulta RSVP reconciliado: %v", err)
+		}
+		if extRSVP == nil || *extRSVP != extID || userID != nil || status != StatusConfirmed {
+			t.Fatalf("externo nao reconciliado: ext=%v user=%v status=%s", extRSVP, userID, status)
+		}
+	})
+
+	t.Run("P2_2_nickname_reutilizado_por_externo_ativo_reconcilia_linha_antiga", func(t *testing.T) {
+		var e1 string
+		if err := pool.QueryRow(ctx,
+			`INSERT INTO team_externals (team_id, nickname, active) VALUES ($1, 'Bia P2', true) RETURNING id`, teamID,
+		).Scan(&e1); err != nil {
+			t.Fatal(err)
+		}
+		starts2 := startsAt.Add(7 * 24 * time.Hour)
+		g, err := repo.ConfirmGameDate(ctx, teamID, uOwner, starts2)
+		if err != nil {
+			t.Fatalf("ConfirmGameDate inicial E1: %v", err)
+		}
+		if _, err := pool.Exec(ctx, `UPDATE team_externals SET active=false WHERE id=$1`, e1); err != nil {
+			t.Fatal(err)
+		}
+		var e2 string
+		if err := pool.QueryRow(ctx,
+			`INSERT INTO team_externals (team_id, nickname, active) VALUES ($1, 'Bia P2', true) RETURNING id`, teamID,
+		).Scan(&e2); err != nil {
+			t.Fatalf("inserir E2 com mesmo nickname: %v", err)
+		}
+
+		if _, err := repo.ConfirmGameDate(ctx, teamID, uOwner, starts2); err != nil {
+			t.Fatalf("ConfirmGameDate apos troca E1->E2: %v", err)
+		}
+		var total int
+		var extRSVP, status string
+		if err := pool.QueryRow(ctx,
+			`SELECT count(*), max(external_participant_id::text), max(status) FROM game_rsvps WHERE game_id=$1 AND lower(guest_name)=lower('Bia P2')`, g.ID,
+		).Scan(&total, &extRSVP, &status); err != nil {
+			t.Fatal(err)
+		}
+		if total != 1 || extRSVP != e2 || status != StatusConfirmed {
+			t.Fatalf("linha nao reconciliada para E2: total=%d ext=%s (quer %s) status=%s", total, extRSVP, e2, status)
+		}
+	})
 }
