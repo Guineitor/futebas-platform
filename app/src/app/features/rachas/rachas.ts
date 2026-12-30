@@ -5,7 +5,7 @@ import { LucideUserPlus } from '@lucide/angular';
 import { Observable, catchError, firstValueFrom, of } from 'rxjs';
 import { TeamApiService } from '../../core/team/team-api.service';
 import { TeamContext } from '../../core/team/team-context';
-import { Team } from '../../core/team/team.model';
+import { Role, Team } from '../../core/team/team.model';
 import { ChargeButton } from './charge-button/charge-button';
 import { CreateRachaForm } from './create-racha-form/create-racha-form';
 import { RachaDetail } from './racha-detail/racha-detail';
@@ -110,12 +110,20 @@ export class Rachas implements OnInit {
   private readonly settleErrorState = signal('');
   readonly settlingUserId = this.settlingUserIdState.asReadonly();
   readonly settleError = this.settleErrorState.asReadonly();
+  private readonly updatingRoleUserIdState = signal<string | null>(null);
+  protected readonly updatingRoleUserId = this.updatingRoleUserIdState.asReadonly();
+  private readonly roleErrorState = signal('');
+  protected readonly roleError = this.roleErrorState.asReadonly();
+  protected readonly roleOptions: readonly Role[] = ['presidente', 'tesoureira', 'membro'];
 
   protected readonly canCharge = computed(() => {
     const role = this.teamContext.activeRole();
     return role === 'presidente' || role === 'tesoureira';
   });
-  protected readonly canSettleMonthly = computed(() => this.teamContext.activeRole() === 'tesoureira');
+  protected readonly canSettleMonthly = computed(() => {
+    const role = this.teamContext.activeRole();
+    return role === 'presidente' || role === 'tesoureira';
+  });
   protected readonly canEditBall = computed(() => {
     const role = this.teamContext.activeRole();
     return role === 'presidente' || role === 'tesoureira';
@@ -273,6 +281,54 @@ export class Rachas implements OnInit {
     } finally {
       this.settlingUserIdState.set(null);
     }
+  }
+
+  protected async onRoleChange(member: RachaMemberSummary, event: Event): Promise<void> {
+    const select = event.target as HTMLSelectElement;
+    const nextRole = select.value as Role;
+    const teamId = this.teamContext.activeTeamId();
+    if (!teamId || member.isExternal || nextRole === member.role) {
+      select.value = member.role;
+      return;
+    }
+    if (!this.roleOptions.includes(nextRole) || this.updatingRoleUserId() !== null) {
+      select.value = member.role;
+      return;
+    }
+    this.updatingRoleUserIdState.set(member.userId);
+    this.roleErrorState.set('');
+    try {
+      const updated = await firstValueFrom(this.api.updateMemberRole(teamId, member.userId, nextRole));
+      const current = this.summary();
+      if (current) {
+        this.summaryResource.set({
+          ...current,
+          members: current.members.map((item) =>
+            !item.isExternal && item.userId === member.userId
+              ? { ...item, role: updated.role ?? nextRole }
+              : item
+          )
+        });
+      }
+      this.successMessage.set(`Papel de ${member.name} atualizado para ${roleLabel(nextRole)}.`);
+      void this.teamContext.loadTeams();
+    } catch (err) {
+      select.value = member.role;
+      this.roleErrorState.set(this.roleChangeErrorMessage(err));
+    } finally {
+      this.updatingRoleUserIdState.set(null);
+    }
+  }
+
+  private roleChangeErrorMessage(err: unknown): string {
+    if (err instanceof HttpErrorResponse) {
+      const body = err.error as { code?: unknown; error?: { code?: unknown } } | null;
+      const code = body?.error?.code ?? body?.code;
+      if (err.status === 409 || code === 'LAST_PRESIDENT_REQUIRED') {
+        return 'Não é possível rebaixar o último presidente do racha. Promova outro membro primeiro.';
+      }
+    }
+    return apiErrorMessage(err, 'Não foi possível alterar o papel do membro. Tente novamente.');
   }
 
   protected onRachaCreated(team: Team): void {
