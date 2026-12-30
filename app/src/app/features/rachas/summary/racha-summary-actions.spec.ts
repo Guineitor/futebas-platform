@@ -244,7 +244,7 @@ describe('Rachas — ações de cobrança e baixa mensal (FUT-18)', () => {
     expect(memberRow('Ana').textContent).toContain('Estornado');
   });
 
-  it('modo mensal: presidente cobra sem Dar baixa; tesoureira vê ambos; membro não vê nenhum; respeita dueDate e paginação', async () => {
+  it('modo mensal: presidente e tesoureira veem ambos; membro não vê nenhum; respeita dueDate e paginação', async () => {
     teams = [
       makeTeam({ id: 'team-p', name: 'Racha Pres', role: 'presidente', paymentFrequency: 'mensal' }),
       makeTeam({ id: 'team-t', name: 'Racha Tes', role: 'tesoureira', paymentFrequency: 'mensal' }),
@@ -272,7 +272,7 @@ describe('Rachas — ações de cobrança e baixa mensal (FUT-18)', () => {
     await mount('team-p');
     expect(TestBed.inject(TeamContext).activeRole()).toBe('presidente');
     expect(chargeButtons()).toHaveLength(3);
-    expect(settleButtons()).toHaveLength(0);
+    expect(settleButtons()).toHaveLength(3);
     expect(chargeButtons(memberRow('Paulo'))).toHaveLength(0);
 
     chargeButtons(memberRow('Sara'))[0].click();

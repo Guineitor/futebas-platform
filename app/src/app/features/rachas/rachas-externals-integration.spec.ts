@@ -346,7 +346,8 @@ describe('Rachas — integração com RachaDetail e externos fixos (FUT-34)', ()
     expect(chargeComponent('Externo Caro')?.amountCents()).toBe(12345);
     expect(chargeComponent('Externo Caro')?.referenceDate()).toBe('10/01/2027');
     expect(chargeComponent('Externo Pago')).toBeUndefined();
-    expect(host().textContent).not.toContain('Dar baixa');
+    expect(rowByName('Externo Caro').querySelector('.settle-monthly-btn')).not.toBeNull();
+    expect(rowByName('Externo Pago').querySelector('.settle-monthly-btn')).toBeNull();
     httpMock.expectNone((r) => r.url.includes('/games') || r.url.includes('/charges'));
   });
 
@@ -375,11 +376,11 @@ describe('Rachas — integração com RachaDetail e externos fixos (FUT-34)', ()
     expect(fixture.componentInstance.settlingUserId()).toBeNull();
   });
 
-  it('presidente não vê Dar baixa em externa PENDING, mas vê ChargeButton', async () => {
+  it('presidente também vê Dar baixa em externa PENDING e vê ChargeButton', async () => {
     const fees = [externalFee('ext-10', 'Externo Caro', 12345, 'PENDING')];
     mocks['team-p'] = { monthly: monthlyResponse(fees) };
     await mount([makeTeam({ id: 'team-p', paymentFrequency: 'mensal', role: 'presidente' })]);
-    expect(host().querySelector('.settle-monthly-btn')).toBeNull();
+    expect(host().querySelector('.settle-monthly-btn')).not.toBeNull();
     expect(chargeComponent('Externo Caro')).toBeDefined();
   });
 

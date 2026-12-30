@@ -91,6 +91,9 @@
           @if (settleError()) {
             <p role="alert" class="alert-text">{{ settleError() }}</p>
           }
+          @if (roleError()) {
+            <p role="alert" class="alert-text role-error">{{ roleError() }}</p>
+          }
           @if (current.mode === 'diaria' && !taskGameId()) {
             <p class="task-hint">Confirme o próximo jogo para vincular uma tarefa.</p>
           }
@@ -134,6 +137,19 @@
                   </div>
                   <div class="member-badges">
                     <span class="role-badge">{{ member.isExternal ? 'Externo' : roleLabel(member.role) }}</span>
+                    @if (teamContext.activeRole() === 'presidente' && !member.isExternal) {
+                      <select
+                        class="member-role-select"
+                        [attr.aria-label]="'Papel de ' + member.name"
+                        [value]="member.role"
+                        [disabled]="updatingRoleUserId() === member.userId"
+                        (change)="onRoleChange(member, $event)"
+                      >
+                        @for (roleOption of roleOptions; track roleOption) {
+                          <option [value]="roleOption">{{ roleLabel(roleOption) }}</option>
+                        }
+                      </select>
+                    }
                     @if (overlayTask) {
                       <span class="status-badge task-paid-badge">Pago via tarefa</span>
                     } @else if (member.paymentStatus) {
