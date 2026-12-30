@@ -29,6 +29,7 @@ func protectedTestRoutes() [][2]string {
 		gameID   = "00000000-0000-0000-0000-000000000003"
 		chargeID = "00000000-0000-0000-0000-000000000004"
 		taskID   = "00000000-0000-0000-0000-000000000005"
+		avulsoID = "00000000-0000-0000-0000-000000000006"
 	)
 	base := "/api/teams/" + teamID
 	game := base + "/games/" + gameID
@@ -53,6 +54,9 @@ func protectedTestRoutes() [][2]string {
 		{http.MethodPatch, base + "/tasks/" + taskID},
 		{http.MethodGet, base + "/monthly-fees"},
 		{http.MethodPost, base + "/monthly-fees/" + userID + "/settle"},
+		{http.MethodGet, game + "/avulsos"},
+		{http.MethodPost, game + "/avulsos"},
+		{http.MethodPost, base + "/avulsos/" + avulsoID + "/settle"},
 	}
 }
 
