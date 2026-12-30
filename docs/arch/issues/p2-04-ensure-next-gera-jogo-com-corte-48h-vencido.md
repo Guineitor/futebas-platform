@@ -33,3 +33,11 @@ As 3 reservas engatilhadas (`ensure-next`) e os próximos jogos exibidos para co
 ## Prompt para o agente
 
 Corrigir a geração das próximas reservas para o engatilhamento de presença em `gateway/internal/booking/calendar.go` (`NextOccurrences`) e/ou `schedule_service.go`/`schedule_repo.go` para não selecionar como próximas 3 reservas alvo de confirmação ocorrências cujo `closes_at` (`starts_at - 48h`) já passou, mantendo idempotência e fuso `America/Bahia`. Validar impacto nos testes existentes de `booking` e `gateway/internal/booking/calendar_test.go` (atualizar apenas se o comportamento antigo estiver errado conforme esta issue, sem enfraquecer RBAC/idempotência). Atualizar OpenAPI se aplicável e rodar `go test -p 1 ./... -count=1` com Postgres real e `./scripts/qa-integration.sh --project futebas-qa-p2-04`.
+
+---
+
+## Execução aprovada (PO 2026-12-30)
+
+Esta issue é o registro de evidência/origem. **Não executar o prompt antigo acima**: a correção e as decisões de produto finais estão especificadas nos arquivos executáveis (com Escopo, Arquivos permitidos, Critérios de Aceite e Prompt do agente):
+
+- `docs/arch/issues/corr2-go-ensure-next-janela-e-corte-mensal.md`

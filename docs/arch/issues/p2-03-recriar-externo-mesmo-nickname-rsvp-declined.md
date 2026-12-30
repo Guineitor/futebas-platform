@@ -36,3 +36,11 @@ Ao criar externo ativo com nickname de linha `declined` pré-existente naquele j
 ## Prompt para o agente
 
 Corrigir `EnsureExternalRSVP` e helpers SQL em `gateway/internal/team/externals_repo.go` para tratar colisão de nickname com linha antiga `declined` de externo removido, garantindo re-vínculo idempotente ao novo `external_participant_id` dentro da transação de `CreateExternal`. Verificar também interação com `booking/schedule_repo.go` (`ensureExternalRSVPsTx`) para mensal e diaria e não sobrescrever convidada avulsa de pessoa real sem regra clara (documentar precedência no código/teste). Criar testes SQL reais e rodar `cd gateway && go vet ./... && TEST_DATABASE_URL=... go test -p 1 ./... -count=1`.
+
+---
+
+## Execução aprovada (PO 2026-12-30)
+
+Esta issue é o registro de evidência/origem. **Não executar o prompt antigo acima**: a correção e as decisões de produto finais estão especificadas nos arquivos executáveis (com Escopo, Arquivos permitidos, Critérios de Aceite e Prompt do agente):
+
+- `docs/arch/issues/corr2-go-externos-delete-e-recreate-rsvp.md`

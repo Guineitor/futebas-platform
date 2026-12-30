@@ -33,3 +33,11 @@ Só limpar sessão (`clearSession()` / `expireSession()`) quando o servidor reje
 ## Prompt para o agente
 
 Alterar tratamento de erro em `app/src/app/core/auth/auth.service.ts` (`refresh`) para distinguir `HttpErrorResponse.status === 401 || status === 400` (rejeição de credencial: limpar sessão) de erros transitórios `status === 0 || status >= 500` (preservar tokens). Conferir integração com `auth.interceptor.ts` para que retry em `/api` não ocorra sem token novo e o estado de sessão não fique inconsistente. Adicionar specs dedicados em `auth.service.spec.ts` e rodar `npm run test:run` e `npm run build`.
+
+---
+
+## Execução aprovada (PO 2026-12-30)
+
+Esta issue é o registro de evidência/origem. **Não executar o prompt antigo acima**: a correção e as decisões de produto finais estão especificadas nos arquivos executáveis (com Escopo, Arquivos permitidos, Critérios de Aceite e Prompt do agente):
+
+- `docs/arch/issues/corr3-fe-refresh-erro-rede-5xx.md`

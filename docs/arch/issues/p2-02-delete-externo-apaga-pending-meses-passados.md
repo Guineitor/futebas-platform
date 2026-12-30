@@ -33,3 +33,11 @@ Remoção/soft-delete de externo deve remover (ou anular) apenas mensalidades `P
 ## Prompt para o agente
 
 Corrigir `DeleteExternal` em `gateway/internal/team/externals_repo.go:152` (e checar se a transação recebe `now` — usar `time.Now().In(locBahia)` e truncar ao dia 1 do mês) para não deletar `PENDING` de meses anteriores ao mês corrente. Verificar impacto em `GET /monthly-fees` (`gateway/internal/fees/repository.go` e `generation.go`) garantindo consistência entre linhas pendentes e `remainingCents`. Adicionar teste de integração SQL específico em `gateway/internal/team/` (ou pacote correspondente) com mês passado, corrente e futuro e rodar `go test -p 1 ./... -count=1` com Postgres real.
+
+---
+
+## Execução aprovada (PO 2026-12-30)
+
+Esta issue é o registro de evidência/origem. **Não executar o prompt antigo acima**: a correção e as decisões de produto finais estão especificadas nos arquivos executáveis (com Escopo, Arquivos permitidos, Critérios de Aceite e Prompt do agente):
+
+- `docs/arch/issues/corr2-go-externos-delete-e-recreate-rsvp.md`

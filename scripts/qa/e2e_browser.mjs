@@ -274,7 +274,7 @@ async function main() {
   let plainMember = null;
     let plain2Name = null;
   let treasurerUser = null;
-  const workNotes = { rolePromotionWorkaround: 'PATCH /members/{userId}/role via API (sem tela para isso); confirmado em 2ª conta logada pela UI.' };
+  const workNotes = { rolePromotionSetupNote: 'Tesoureira principal promovida via API para setup; promoção por UI testada em caso dedicado A2.' };
 
   try {
     await uiRegister(page, 'Guilherme Teste', presEmail);
@@ -509,26 +509,44 @@ async function main() {
           evidence: { expectedReloadValue: extOptVal, expectedNameFromOpt: await sel.locator(`option[value="${extOptVal}"]`).innerText().catch(() => externalHolderText) } };
       });
 
-    // Presidente sem Dar baixa na mensalidade; lacuna de gestão de papéis na UI
+    // Presidente também pode dar baixa (decisão PO) e tem UI de gestão de papéis
     await clickSubtab(page, 'Racha');
-    await runCase('FUT-35', 'Presidente vê cobrança por WhatsApp mas não botão Dar baixa de mensalidade (só tesoureira)', page,
-      { settleMonthlyButtonsForPres: 0, chargeButtonsForPres: true }, async () => {
-        const pendingRows = page.locator('ul.members-list li').filter({ has: page.locator('app-charge-button') });
-        const firstText = await pendingRows.first().innerText();
+    await runCase('FUT-35', 'Presidente vê Dar baixa de mensalidade (pres/tes) e pagamento por tarefa', page,
+      { settleMonthlyButtonsForPresMin: 1, chargeButtonsForPres: true }, async () => {
         const settleCount = await page.locator('button.settle-monthly-btn').count();
         const payTaskCount = await page.locator('button.pay-task-btn').count();
-        return { ok: settleCount === 0 && payTaskCount > 0, actual: { settleMonthlyButtonsForPres: settleCount, payTaskButtons: payTaskCount, samplePendingRowText: firstText.replace(/\s+/g, ' ') },
-          evidence: { activeRoleShown: (await page.locator('.summary-header .kicker').innerText()).trim(), canSettleRule: 'canSettleMonthly = role === tesoureira' } };
+        return { ok: settleCount > 0 && payTaskCount > 0, actual: { settleMonthlyButtonsForPres: settleCount, payTaskButtons: payTaskCount },
+          evidence: { activeRoleShown: (await page.locator('.summary-header .kicker').innerText()).trim(), canSettleRule: 'canSettleMonthly = presidente || tesoureira' } };
       });
 
-    await runCase('A2', 'Ausência de UI para o presidente definir tesoureira (contorno via API necessário)', page,
-      'Controle de papel de membro acessível na UI', async () => {
-        const buttons = await page.locator('button:visible').allInnerTexts();
-        const roleButtons = buttons.filter((t) => /tesoureira|papel|permiss|promover/i.test(t));
-        const apiCheck = promote.status;
-        return { ok: roleButtons.length > 0, status: roleButtons.length ? 'passed' : 'bug_reproduced',
-          actual: { roleManagementButtonsVisible: roleButtons, visibleButtonSample: buttons.slice(0, 20), promoteViaApiHttp: apiCheck, treasurerPromotedRole: 'tesoureira' },
-          evidence: { staticEvidence: 'TeamApiService.updateMemberRole em team-api.service.ts:52 sem chamadas em componentes; rachas.html/racha-detail.html não têm seletor de papel', workaroundUsed: workNotes.rolePromotionWorkaround } };
+    await runCase('A2', 'UI permite presidente promover membro a tesoureira e reverter papel (P1-01, sem contorno API)', page,
+      'Seletor de papel funcional via PATCH real e reversão a membro', async () => {
+        const membersR = await pageApi(page, 'GET', `/api/teams/${T1}/members`);
+        const target = membersR.body.members.find((m) => m.role === 'membro');
+        if (!target) return { ok: false, status: 'failed', actual: { reason: 'nenhum membro disponível para testar promoção UI' } };
+        const rowBefore = await findMemberRow(page, target.name);
+        const sel = rowBefore.locator('select.member-role-select');
+        const selectsVisible = await page.locator('select.member-role-select:visible').count();
+        await sel.waitFor({ state: 'visible', timeout: 8000 });
+        const [r1] = await Promise.all([
+          page.waitForResponse((r) => r.request().method() === 'PATCH' && r.url().endsWith(`/members/${target.userId}/role`), { timeout: 15000 }),
+          sel.selectOption('tesoureira'),
+        ]);
+        await sleep(900);
+        const afterPromote = await pageApi(page, 'GET', `/api/teams/${T1}/members`);
+        const roleAfterPromote = afterPromote.body.members.find((m) => m.userId === target.userId)?.role;
+        const rowMid = await findMemberRow(page, target.name);
+        const [r2] = await Promise.all([
+          page.waitForResponse((r) => r.request().method() === 'PATCH' && r.url().endsWith(`/members/${target.userId}/role`), { timeout: 15000 }),
+          rowMid.locator('select.member-role-select').selectOption('membro'),
+        ]);
+        await sleep(900);
+        const afterRevert = await pageApi(page, 'GET', `/api/teams/${T1}/members`);
+        const roleAfterRevert = afterRevert.body.members.find((m) => m.userId === target.userId)?.role;
+        const ok = selectsVisible > 0 && r1.status() === 200 && roleAfterPromote === 'tesoureira' && r2.status() === 200 && roleAfterRevert === 'membro';
+        return { ok, status: ok ? 'passed' : 'bug_reproduced',
+          actual: { selectsVisibleForPres: selectsVisible, promoteHttp: r1.status(), roleAfterPromote, revertHttp: r2.status(), roleAfterRevert },
+          evidence: { targetUserId: target.userId } };
       });
 
     // Contexto real da tesoureira (login pela UI)
@@ -718,20 +736,21 @@ async function main() {
       });
 
     // Jogos mensal (FUT-36/B2/B3/B4/B5) logado como tesoureira (tem permissões e presença)
-    await runCase('B2/B3', 'Guia Jogos mensal exibe 2 próximos cards, garante 3 via API e RSVP só no próximo card', tPage,
-      { cardsDisplayed: 2, ensuredCount: 3, attendButtonsTotal: 1, attendOnlyInFirstCard: true }, async () => {
+    await runCase('B2/B3', 'Guia Jogos mensal exibe até 2 cards da janela de vencimento (mínimo 1) e RSVP só no 1º card', tPage,
+      { displayedEqualsMin2OfEnsured: true, ensuredCountMin: 1, attendButtonsTotal: 1, attendOnlyInFirstCard: true }, async () => {
         await clickSubtab(tPage, 'Jogos');
         await tPage.locator('app-proximos-jogos .game-card').first().waitFor({ state: 'visible', timeout: 20000 });
         await sleep(600);
         const cards = tPage.locator('app-proximos-jogos .game-card');
         const displayed = await cards.count();
         const en = await pageApi(tPage, 'POST', `/api/teams/${T1}/games/ensure-next`, {});
+        const ensured = en.body.games || [];
         const buttonsPerCard = [];
         for (let i = 0; i < displayed; i++) buttonsPerCard.push(await cards.nth(i).locator('.attend-button').count());
-        const firstSvgHtml = await cards.first().locator('.attend-button svg').first().evaluate((e) => e.outerHTML).catch(() => '');
-        return { ok: displayed === 2 && en.body.games.length === 3 && buttonsPerCard.reduce((a, b) => a + b, 0) === 1 && buttonsPerCard[0] === 1,
-          actual: { cardsDisplayed: displayed, ensuredCount: en.body.games.length, attendButtonsPerCard: buttonsPerCard },
-          evidence: { firstAttendSvg: firstSvgHtml, cardDates: await cards.locator('.game-date').allInnerTexts() } };
+        const ok = en.status === 200 && ensured.length >= 1 && displayed === Math.min(2, ensured.length) && buttonsPerCard.reduce((a, b) => a + b, 0) === 1 && buttonsPerCard[0] === 1;
+        return { ok, status: ok ? 'passed' : 'bug_reproduced',
+          actual: { cardsDisplayed: displayed, ensuredCount: ensured.length, attendButtonsPerCard: buttonsPerCard },
+          evidence: { cardDates: await cards.locator('.game-date').allInnerTexts() } };
       });
 
     await runCase('B2/B3', 'Clicar "Vou comparecer" no 1º card aumenta confirmedCount', tPage,
@@ -796,8 +815,8 @@ async function main() {
       });
 
     // B5 avulso UI e saldo do Caixa
-    await runCase('B5', 'Adicionar avulso pelo botão/modal com "primeira vez" mostra valor do racha; baixa não muda saldo do Caixa', tPage,
-      { avulsoAmountText: 'R$ 25,50', firstTimeBadge: true, statusAfterSettle: 'Pago', ledgerBalanceUnchanged: true }, async () => {
+    await runCase('B5', 'Adicionar avulso pelo botão/modal com "primeira vez" mostra valor do racha; baixa credita saldo do Caixa', tPage,
+      { avulsoAmountText: 'R$ 25,50', firstTimeBadge: true, statusAfterSettle: 'Pago', ledgerBalanceDelta: 2550 }, async () => {
         await clickSubtab(tPage, 'Jogos');
         await tPage.locator('.avulsos-panel').waitFor({ state: 'visible', timeout: 15000 });
         const ledgerBefore = (await pageApi(tPage, 'GET', `/api/teams/${T1}/ledger`)).body;
@@ -823,7 +842,7 @@ async function main() {
         const afterItem = tPage.locator('li.avulso-item').filter({ hasText: avName }).first();
         const afterText = (await afterItem.innerText()).replace(/\s+/g, ' ');
         const ledgerAfter = (await pageApi(tPage, 'GET', `/api/teams/${T1}/ledger`)).body;
-        const ok = beforeText.includes('R$ 25,50') && beforeText.includes('1ª vez') && welcomeHintVisible && settleResp.status() === 200 && afterText.includes('Pago') && ledgerBefore.balanceCents === ledgerAfter.balanceCents;
+        const ok = beforeText.includes('R$ 25,50') && beforeText.includes('1ª vez') && welcomeHintVisible && settleResp.status() === 200 && afterText.includes('Pago') && (ledgerAfter.balanceCents - ledgerBefore.balanceCents) === 2550;
         return { ok, actual: { beforeText, welcomeHintVisible, settleHttp: settleResp.status(), afterText, ledgerBalanceBefore: ledgerBefore.balanceCents, ledgerBalanceAfter: ledgerAfter.balanceCents },
           evidence: { ledgerEntriesDelta: ledgerAfter.entries.length - ledgerBefore.entries.length, welcomeHintText } };
       });

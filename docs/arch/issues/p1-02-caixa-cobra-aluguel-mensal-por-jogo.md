@@ -37,3 +37,12 @@ Retorna `200` com `chargeRentAmountCents: 80000` e cobranças individuais `[2666
 ## Prompt para o agente
 
 Corrigir a sobreposição do aluguel mensal com o rateio por jogo do Caixa sem quebrar rachas `diaria`: revisar `gateway/internal/booking/schedule_repo.go` (`EnsureGames`/`ensureGameDateTx` usando `sched.RentAmountCents`), `gateway/internal/ledger/service.go`/`repo.go` (`GenerateCharges`) e `app/src/app/features/caixa/{caixa-api.service.ts,caixa.ts}`. Antes de codar, confirmar com o humano/Tech Lead a regra escolhida: (A) `GenerateCharges` recusa racha `mensal` com erro de domínio claro + Caixa esconde orienta usar mensalidade, ou (B) separação de campo de aluguel por jogo vs valor mensal. Garantir testes Go SQL + spec Angular e rodar `./scripts/qa-integration.sh --project futebas-qa-p1-02`. Nunca apagar ledger existente; migrations não destrutivas.
+
+---
+
+## Execução aprovada (PO 2026-12-30)
+
+Esta issue é o registro de evidência/origem. **Não executar o prompt antigo acima**: a correção e as decisões de produto finais estão especificadas nos arquivos executáveis (com Escopo, Arquivos permitidos, Critérios de Aceite e Prompt do agente):
+
+- `docs/arch/issues/corr1-go-caixa-rbac-e-saldo-ledger.md`
+- `docs/arch/issues/corr1-fe-caixa-filtro-e-aviso-mensal.md`

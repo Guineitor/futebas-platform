@@ -34,3 +34,12 @@ Ausência de controle de papel na UI; único contorno é chamar `PATCH .../membe
 ## Prompt para o agente
 
 Implementar UI de gestão de papel em `app/` para `presidente` promover/rebaixar membros usando `TeamApiService.updateMemberRole` (`team-api.service.ts:52`) na lista de membros de `rachas` ou em `racha-detail` (escolher ponto onde a lista já renderiza `role`, evitando duplicar buscas). Seguir `app/AGENTS.md` (Angular 22 zoneless, Signals, `FormField` se select com form — atenção NG8022 sem `name` manual). Adicionar testes `.spec.ts` com `HttpTestingController` para PATCH `{role}` 200 e 403 e visibilidade por papel. Rodar `cd app && npm run test:run && npm run build` e `./scripts/qa-integration.sh --project futebas-qa-p1-01` para validar contra gateway real.
+
+---
+
+## Execução aprovada (PO 2026-12-30)
+
+Esta issue é o registro de evidência/origem. **Não executar o prompt antigo acima**: a correção e as decisões de produto finais estão especificadas nos arquivos executáveis (com Escopo, Arquivos permitidos, Critérios de Aceite e Prompt do agente):
+
+- `docs/arch/issues/corr1-fe-ui-promover-tesoureira.md`
+- `docs/arch/issues/corr1-go-caixa-rbac-e-saldo-ledger.md`

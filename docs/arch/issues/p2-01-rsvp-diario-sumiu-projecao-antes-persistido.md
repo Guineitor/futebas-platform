@@ -33,3 +33,11 @@ O mesmo jogo persistido que recebe sorteio/avulsos/convidadas (`nextGameChange`)
 ## Prompt para o agente
 
 Corrigir a divergência entre card de RSVP e `nextGameChange` em `app/src/app/features/jogo/proximos-jogos/proximos-jogos.ts` e `proximos-jogos.html`. Definir computed `nextPersistedCardId`/`nextPersistedIndex` único (mesmo objeto emitido por `nextGameChange`) e condicionar o bloco de presença àquele `card` (não a `i === 0`), alinhando também `listClosed` do badge com `currentListClosed(card)`. Adicionar spec cobrindo o cenário em que card 0 não é persistido e card 1 é persistido. Seguir `app/AGENTS.md`, rodar `npm run test:run` e `npm run build`.
+
+---
+
+## Execução aprovada (PO 2026-12-30)
+
+Esta issue é o registro de evidência/origem. **Não executar o prompt antigo acima**: a correção e as decisões de produto finais estão especificadas nos arquivos executáveis (com Escopo, Arquivos permitidos, Critérios de Aceite e Prompt do agente):
+
+- `docs/arch/issues/corr2-fe-proximos-jogos-rsvp-e-listclosed.md`

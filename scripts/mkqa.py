@@ -66,7 +66,7 @@ steps.append(f'''Portao de integracao em containers Docker ({gate_title}):
    - E PROIBIDO usar `docker compose up -d` sem `--build` ou `docker compose restart` como evidencia (o gateway e compilado dentro da imagem e `restart` reutiliza binario velho).
    - Motivo quando desligado: parametro `--no-integration` informado por quem gerou este prompt (conferir se diff realmente nao toca contrato HTTP/SQL).
    - Nunca rode `docker compose down -v`, `stop` ou `restart` no projeto padrao `futebas-new-app` nem em portas 4200/8080/5432 do usuario.
-   - Execute da raiz da worktree: `./scripts/qa-integration.sh --project futebas-qa-{slug}` (o script constroi a imagem nova do gateway, sobe Postgres+Gateway+Angular em projeto isolado `futebas-qa-*` com portas efemeras, valida migrations 001-004, roda smoke HTTP no gateway container e pelo proxy Angular, preflight CORS e E2E browser).
+   - Execute da raiz da worktree: `./scripts/qa-integration.sh --project futebas-qa-{slug}` (o script constroi a imagem nova do gateway, sobe Postgres+Gateway+Angular em projeto isolado `futebas-qa-*` com portas efemeras, valida migrations do projeto, roda smoke HTTP no gateway container e pelo proxy Angular, preflight CORS e E2E browser).
    - Se o diff for de backend/API estreito, tambem vale rodar smoke HTTP pontual contra o gateway do projeto `futebas-qa-{slug}` cobrindo os endpoints da issue (incluindo `OPTIONS` preflight quando houver POST/PATCH/DELETE).
    - Leia o resumo/JSON gerado (informado no stdout do script). Se o harness reproduzir bug que viola AC/contrato da issue, ou se o portao obrigatorio nao puder ser executado, NAO emita `PARECER: APROVADO` sem declarar a falha como P1 (para bug que viola AC/contrato) e veredito `PARECER: BLOQUEADO (P0/P1)`.''')
 

@@ -32,3 +32,11 @@ HTTP 200 com `user.name = "qa.teste"` (prefixo do e-mail). Na Home Racha, linha 
 ## Prompt para o agente
 
 Ajustar decode de `name` em `gateway/internal/auth/handler.go` (registro por e-mail), repassar e validar no `service.go` (trim, exigir não-vazio se fornecido ou aplicar fallback, limite de tamanho consistente com coluna `users.name` — verificar `migrations/001_init.sql`) e atualizar `CreateRegister` em `docs/arch/openapi-slice1.yaml`. Manter compatibilidade com chamadas sem `name` e não alterar auth Google/Apple. Rodar `go vet ./...`, `go test -p 1 ./... -count=1` com Postgres e smoke HTTP real validando `user.name`.
+
+---
+
+## Execução aprovada (PO 2026-12-30)
+
+Esta issue é o registro de evidência/origem. **Não executar o prompt antigo acima**: a correção e as decisões de produto finais estão especificadas nos arquivos executáveis (com Escopo, Arquivos permitidos, Critérios de Aceite e Prompt do agente):
+
+- `docs/arch/issues/corr3-go-registro-campo-name.md`

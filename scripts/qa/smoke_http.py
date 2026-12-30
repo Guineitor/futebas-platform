@@ -296,6 +296,8 @@ class Suite:
         }, token=P)
         TD = td["id"]
         sdi, bdi, _ = self.req("POST", "/api/teams/join", {"inviteCode": td["inviteCode"]}, token=M)
+        self.req("POST", "/api/teams/join", {"inviteCode": td["inviteCode"]}, token=T)
+        self.req("PATCH", f"/api/teams/{TD}/members/{t_uid}/role", {"role": "tesoureira"}, token=P)
         self.add("TEAM_CREATE_DAILY", "C1", "Criar racha diário preserva valorAvulsoCents e paymentDueDay null",
                  "regressao", {"http": 201, "frequency": "diaria", "dueDay": None, "valorAvulsoCents": 1800},
                  {"http": st_d, "frequency": td.get("paymentFrequency"), "dueDay": td.get("paymentDueDay"),
@@ -371,41 +373,56 @@ class Suite:
                  {"fees": [{k: f.get(k) for k in ("name", "isExternal", "amountCents", "status", "role")} for f in fees0],
                   "month": self.current_month}, status="passed" if initial_ok else "bug_reproduced")
 
+        led_before_a1 = self.ledger(T1, T)[1]
         pres_settle, bps, _ = self.req("POST", f"/api/teams/{T1}/monthly-fees/{m_uid}/settle", {"month": self.current_month}, token=P)
-        mem_settle, _, _ = self.req("POST", f"/api/teams/{T1}/monthly-fees/{m2_uid}/settle", {"month": self.current_month}, token=M)
+        mem_settle, bms, _ = self.req("POST", f"/api/teams/{T1}/monthly-fees/{m_uid}/settle", {"month": self.current_month}, token=M)
         t_settle, bt, _ = self.req("POST", f"/api/teams/{T1}/monthly-fees/{m_uid}/settle", {"month": self.current_month}, token=T)
         t_settle_again, bta, _ = self.req("POST", f"/api/teams/{T1}/monthly-fees/{m_uid}/settle", {"month": self.current_month}, token=T)
-        paid_idem = bt.get("paidAt") == bta.get("paidAt") and t_settle == 200 and t_settle_again == 200
-        self.add("A1_SETTLE_MEMBER_RBAC_IDEMPOTENT", "A1", "Baixa de mensalidade só por tesoureira (presidente/membro 403), idempotente",
-                 "regressao", {"president": 403, "presidentCode": "FORBIDDEN_ROLE", "member": 403, "treasurer": 200, "status": "PAID", "paidAtPreserved": True},
-                 {"president": pres_settle, "presidentCode": self.code(bps), "member": mem_settle, "treasurer": t_settle,
+        paid_idem = pres_settle == 200 and bt.get("paidAt") == bta.get("paidAt") and t_settle == 200 and t_settle_again == 200
+        self.add("A1_SETTLE_MEMBER_RBAC_IDEMPOTENT", "A1", "Baixa de mensalidade por presidente ou tesoureira (membro 403), idempotente",
+                 "regressao", {"president": 200, "member": 403, "treasurer": 200, "status": "PAID", "paidAtPreserved": True},
+                 {"president": pres_settle, "member": mem_settle, "memberCode": self.code(bms), "treasurer": t_settle,
                   "status": bt.get("status"), "paidAtPreserved": paid_idem},
-                 {"paidAt": bt.get("paidAt")}, status="passed" if (pres_settle == 403 and self.code(bps) == "FORBIDDEN_ROLE" and mem_settle == 403 and t_settle == 200 and bt.get("status") == "PAID" and paid_idem) else "bug_reproduced")
+                 {"paidAt": bt.get("paidAt")}, status="passed" if (pres_settle == 200 and mem_settle == 403 and self.code(bms) == "FORBIDDEN_ROLE" and t_settle == 200 and bt.get("status") == "PAID" and paid_idem) else "bug_reproduced")
 
-        pres_ext_settle, _b, _ = self.req("POST", f"/api/teams/{T1}/monthly-fees/externals/{EXT1}/settle", {"month": self.current_month}, token=P)
+        pres_ext_settle, _bpse, _ = self.req("POST", f"/api/teams/{T1}/monthly-fees/externals/{EXT1}/settle", {"month": self.current_month}, token=P)
         t_ext_settle, bt_ext, _ = self.req("POST", f"/api/teams/{T1}/monthly-fees/externals/{EXT1}/settle", {"month": self.current_month}, token=T)
         _, mf_paid, _ = self.req("GET", mpath, token=T)
         paid_expected = (bt.get("amountCents") or 0) + (bt_ext.get("amountCents") or 0)
-        ok_ps = (pres_ext_settle == 403 and t_ext_settle == 200 and bt_ext.get("externalId") == EXT1
+        ok_ps = (pres_ext_settle == 200 and t_ext_settle == 200 and bt_ext.get("externalId") == EXT1
                  and bt_ext.get("status") == "PAID" and mf_paid.get("paidCents") == paid_expected
                  and mf_paid.get("remainingCents") == 80000 - paid_expected)
-        self.add("A1_SETTLE_EXTERNAL_AND_PAID_REMAINING", "A1", "Baixa de externo só tesoureira e paidCents/remainingCents recalculados",
-                 "regressao", {"presExternalSettle": 403, "treasurerExternalSettle": 200, "paidCents": paid_expected, "remainingCents": 80000 - paid_expected},
+        self.add("A1_SETTLE_EXTERNAL_AND_PAID_REMAINING", "A1", "Baixa de externo por pres/tes e paidCents/remainingCents recalculados",
+                 "regressao", {"presExternalSettle": 200, "treasurerExternalSettle": 200, "paidCents": paid_expected, "remainingCents": 80000 - paid_expected},
                  {"presExternalSettle": pres_ext_settle, "treasurerExternalSettle": t_ext_settle,
                   "responseExternalId": bt_ext.get("externalId"), "paidCents": mf_paid.get("paidCents"),
                   "remainingCents": mf_paid.get("remainingCents")},
                  {"feesPaidCount": sum(1 for f in mf_paid.get("fees", []) if f["status"] == "PAID")},
                  status="passed" if ok_ps else "bug_reproduced")
 
-        _, led_before_fee = self.ledger(T1, T)
-        self.req("POST", f"/api/teams/{T1}/monthly-fees/{m2_uid}/settle", {"month": self.current_month}, token=T)
-        _, led_after_fee = self.ledger(T1, T)
-        self.add("A1_SETTLE_NO_LEDGER_ENTRY", "A1", "Baixa de mensalidade não altera balanceCents do Caixa",
-                 "regressao", {"balanceUnchanged": True},
-                 {"before": led_before_fee.get("balanceCents"), "after": led_after_fee.get("balanceCents"),
-                  "balanceUnchanged": led_before_fee.get("balanceCents") == led_after_fee.get("balanceCents")},
-                 {"entriesBefore": len(led_before_fee.get("entries", [])), "entriesAfter": len(led_after_fee.get("entries", []))},
-                 status="passed" if led_before_fee.get("balanceCents") == led_after_fee.get("balanceCents") and led_before_fee.get("entries") == led_after_fee.get("entries") else "bug_reproduced")
+        led_mid_before_extra = self.ledger(T1, T)[1]
+        pending_target = next((f for f in mf_paid.get("fees", []) if f.get("status") == "PENDING" and f.get("userId")), None)
+        mf_extra_amt = (pending_target or {}).get("amountCents") or 0
+        st_mfee_extra = 0
+        if pending_target:
+            st_mfee_extra, _, _ = self.req("POST", f"/api/teams/{T1}/monthly-fees/{pending_target['userId']}/settle", {"month": self.current_month}, token=P)
+        led_mid_fee = self.ledger(T1, T)[1]
+        if pending_target:
+            self.req("POST", f"/api/teams/{T1}/monthly-fees/{pending_target['userId']}/settle", {"month": self.current_month}, token=T)
+        led_after_fee = self.ledger(T1, T)[1]
+        delta_first_two = led_mid_before_extra.get("balanceCents", 0) - led_before_a1.get("balanceCents", 0)
+        delta_fee = led_mid_fee.get("balanceCents", 0) - led_mid_before_extra.get("balanceCents", 0)
+        ok_fee_ledger = (pending_target is not None and st_mfee_extra == 200 and mf_extra_amt > 0
+                         and delta_first_two == (bt.get("amountCents") or 0) + (bt_ext.get("amountCents") or 0)
+                         and delta_fee == mf_extra_amt
+                         and led_after_fee.get("balanceCents") == led_mid_fee.get("balanceCents"))
+        self.add("A1_SETTLE_NO_LEDGER_ENTRY", "A1", "Baixa de mensalidade (membro/externo) credita balanceCents do Caixa 1x (idempotente)",
+                 "regressao", {"creditsLedgerOnce": True},
+                 {"firstTwoDelta": delta_first_two, "extraDelta": delta_fee, "repeatDeltaZero": led_after_fee.get("balanceCents") == led_mid_fee.get("balanceCents")},
+                 {"expectedFirstTwo": (bt.get("amountCents") or 0) + (bt_ext.get("amountCents") or 0), "expectedExtra": mf_extra_amt,
+                  "entriesAfter": len(led_after_fee.get("entries", []))},
+                 notes="Decisão PO 2026-12-30: mensalidade credita ledger_entries. ID histórico mantido para compatibilidade do relatório.",
+                 status="passed" if ok_fee_ledger else "bug_reproduced")
 
         def a1_divergence():
             _, before, _ = self.req("GET", mpath, token=P)
@@ -446,14 +463,14 @@ class Suite:
         _, past_get_after, _ = self.req("GET", f"/api/teams/{T1}/monthly-fees?month={self.prev_month}", token=P)
         past_in_get_after = any(f.get("externalId") == ext_past_id for f in past_get_after.get("fees", []))
         past_deleted = sql_after.split("|")[0] == "0" and sql_before.startswith("1|")
-        self.add("EXTERNAL_DELETE_ERASES_PAST_PENDING_FEE", "A3/A1", "Remover externo apaga mensalidade PENDING de mês passado (histórico)",
-                 "bug_candidato", "Soft-delete remove PENDING futuro mas preserva PENDING de meses passados",
+        self.add("EXTERNAL_DELETE_ERASES_PAST_PENDING_FEE", "A3/A1", "Remover externo preserva mensalidade PENDING de mês passado (histórico) e remove só atual/futuras",
+                 "regressao", "Soft-delete remove PENDING futuro/atual mas preserva PENDING de meses passados",
                  {"httpDelete": st_del_past, "sqlPendingPastBefore": sql_before, "sqlRowsPastAfter": sql_after,
                   "inGetPastBefore": past_in_get_before, "inGetPastAfter": past_in_get_after},
                  {"sqlBefore": sql_before, "sqlAfter": sql_after, "month": self.prev_month_date,
                   "repoCode": "externals_repo.go:152 DELETE ... WHERE team_id=$1 AND external_id=$2 AND status='PENDING' (sem filtro de reference_month); GET mês passado chama ensureMonthFees mas externo inativo não é recriado"},
-                 notes="Comentário de DeleteExternal diz 'ajusta presença e mensalidades futuras'; DELETE SQL apaga PENDING de todos os meses.",
-                 status="bug_reproduced" if (st_del_past == 204 and past_deleted and not past_in_get_after) else "passed")
+                 notes="Correção P2-02: filtro reference_month >= mês corrente (America/Bahia).",
+                 status="passed" if (st_del_past == 204 and not past_deleted and past_in_get_after) else "bug_reproduced")
 
         # Deletar e recriar mesmo nickname -> RSVP declined
         _, games_en1, _ = self.req("POST", f"/api/teams/{T1}/games/ensure-next", {}, token=P)
@@ -479,8 +496,8 @@ class Suite:
                   "inConfirmedAfterRecreate": in_conf_after, "newExtHasConfirmedRsvp": new_ext_has_conf_rsvp},
                  {"gameId": G_EN0, "oldExternalId": ext_r1_id, "newExternalId": ext_r2_id,
                   "sqlAllRows": self.sql(f"SELECT id, status, external_participant_id FROM game_rsvps WHERE game_id='{G_EN0}' AND lower(guest_name)=lower('{nick}')")},
-                 notes="EnsureExternalRSVP do team não re-vincula linha com external_participant_id antigo; índice único por lower(guest_name) impede INSERT; só ensure-next posterior (booking) repara.",
-                 status="passed" if new_ext_has_conf_rsvp and in_conf_after else "bug_reproduced")
+                 notes="Correção P2-03: EnsureExternalRSVP re-vincula RSVP de externo inativo para o novo ID ativo.",
+                 status="passed" if (st_del_r == 204 and st_rec == 201 and new_ext_has_conf_rsvp and in_conf_after) else "bug_reproduced")
 
         # --- A4 payment tasks ---
         mt_before = self.req("GET", mpath, token=P)[1]
@@ -557,20 +574,44 @@ class Suite:
         asc = starts == sorted(starts)
         bahia_wd = all(d.astimezone(BAHIA).strftime("%A") == "Wednesday" and d.astimezone(BAHIA).strftime("%H:%M") == "20:00" for d in starts)
         future = all(d > datetime.now(timezone.utc) for d in starts)
-        close48 = all(abs((datetime.fromisoformat(g["closesAt"].replace("Z", "+00:00")) - datetime.fromisoformat(g["startsAt"].replace("Z", "+00:00"))).total_seconds() + 172800) < 2 for g in ga)
-        ok_en = len(ga) == 3 and ids_a == ids_b and asc and bahia_wd and future and close48
-        self.add("B2_B3_ENSURE_NEXT_IDEMPOTENT_3", "B2/B3", "ensure-next mensal garante 3 próximas quartas 20:00 America/Bahia idempotentes",
-                 "regressao", {"count": 3, "idempotentIds": True, "asc": True, "bahiaWeekdayTime": "quarta 20:00", "closes48hBefore": True},
-                 {"count": len(ga), "idempotentIds": ids_a == ids_b, "asc": asc, "bahiaWeekdayTimeOk": bahia_wd, "future": future, "closes48hBefore": close48},
-                 {"ids": ids_a, "startsAt": [g["startsAt"] for g in ga]}, status="passed" if ok_en else "bug_reproduced")
+        closes_at_start = all(abs((datetime.fromisoformat(g["closesAt"].replace("Z", "+00:00")) - datetime.fromisoformat(g["startsAt"].replace("Z", "+00:00"))).total_seconds()) < 2 for g in ga)
+        list_open_all = all(g.get("listClosed") is False for g in ga)
+        now_bahia = datetime.now(timezone.utc).astimezone(BAHIA)
+        cur_due = now_bahia.replace(day=10, hour=0, minute=0, second=0, microsecond=0)
+        next_due = cur_due if now_bahia < cur_due else (cur_due.replace(day=1) + timedelta(days=32)).replace(day=10)
+        first_wed = now_bahia.replace(hour=20, minute=0, second=0, microsecond=0)
+        first_wed = first_wed + timedelta(days=(2 - first_wed.weekday()) % 7)
+        if first_wed <= now_bahia:
+            first_wed = first_wed + timedelta(days=7)
+        exp_window = []
+        cur_it = first_wed
+        while cur_it < next_due and len(exp_window) < 20:
+            exp_window.append(cur_it)
+            cur_it = cur_it + timedelta(days=7)
+        exp_dates = exp_window if exp_window else [first_wed]
+        actual_dates = [datetime.fromisoformat(g["startsAt"].replace("Z", "+00:00")).astimezone(BAHIA) for g in ga]
+        window_match = len(actual_dates) == len(exp_dates) and all(abs((a - e).total_seconds()) < 2 for a, e in zip(actual_dates, exp_dates))
+        ok_en = len(ga) >= 1 and ids_a == ids_b and asc and bahia_wd and future and closes_at_start and list_open_all and window_match
+        self.add("B2_B3_ENSURE_NEXT_IDEMPOTENT_3", "B2/B3", "ensure-next mensal garante quartas 20:00 do ciclo de vencimento (variável, mínimo 1) idempotentes e lista aberta",
+                 "regressao", {"windowMatch": True, "minCount": 1, "idempotentIds": True, "asc": True, "bahiaWeekdayTime": "quarta 20:00", "closesAtStartsAt": True, "listClosed": False},
+                 {"count": len(ga), "expectedWindowCount": len(exp_dates), "windowMatch": window_match, "idempotentIds": ids_a == ids_b, "asc": asc,
+                  "bahiaWeekdayTimeOk": bahia_wd, "future": future, "closesAtStartsAt": closes_at_start, "listOpenAll": list_open_all},
+                 {"ids": ids_a, "startsAt": [g["startsAt"] for g in ga], "expectedStartsAtBahia": [d.isoformat() for d in exp_dates]},
+                 status="passed" if ok_en else "bug_reproduced")
+
+        # RSVP 200 no 1º card mensal mesmo quando cai a menos de 48h (P2-04)
+        st_rsvp_en, g_rsvp_en, _ = self.req("POST", f"/api/teams/{T1}/games/{ga[0]['id']}/rsvp", {"status": "confirmed"}, token=P) if ga else (0, {}, {})
+        self.add("P2_04_MONTHLY_ENSURE_NEXT_FIRST_RSVP_OPEN", "B2/B3", "RSVP confirm no 1º jogo de ensure-next mensal não toma 409 LIST_CLOSED",
+                 "regressao", {"rsvpHttp": 200, "listClosed": False},
+                 {"rsvpHttp": st_rsvp_en, "listClosed": g_rsvp_en.get("listClosed") if isinstance(g_rsvp_en, dict) else None, "code": self.code(g_rsvp_en) if st_rsvp_en != 200 else None},
+                 {"gameId": ga[0]["id"] if ga else None}, status="passed" if (st_rsvp_en == 200 and g_rsvp_en.get("listClosed") is False) else "bug_reproduced")
 
         rents = [g["rentAmountCents"] for g in ga]
-        self.add("B2_ENSURE_NEXT_RENT_IS_MONTHLY_AMOUNT", "B2/B3", "ensure-next copia rentAmountCents mensal (aluguel do MÊS inteiro) para game_sessions",
-                 "scope_question", "Conforme FUT-26: game.rentAmountCents = teams.rentAmountCents (80000), embora seja aluguel do mês inteiro",
+        self.add("B2_ENSURE_NEXT_RENT_IS_MONTHLY_AMOUNT", "B2/B3", "ensure-next mensal preserva snapshot do campo rentAmountCents (não usado em GenerateCharges)",
+                 "regressao", {"gameRentAmountsAll80000": True, "countMatchesGames": True},
                  {"gameRentAmounts": rents, "teamMonthlyRentCents": 80000},
-                 {"source": "schedule_repo.go:38 copia sched.RentAmountCents; spec FUT-26 linha 30 exige essa cópia"},
-                 notes="Risco semântico documentado: Caixa/GenerateCharges usa rentAmountCents do jogo, então charge de jogo ensure-next cobra 80000 de cada vez se usado no Caixa legado.",
-                 status="passed" if rents == [80000, 80000, 80000] else "bug_reproduced")
+                 {"note": "Campo rentAmountCents do jogo não gera cobrança no mensal pois GenerateCharges é bloqueado (P1-02)."},
+                 status="passed" if (len(rents) == len(ga) and len(rents) >= 1 and all(r == 80000 for r in rents)) else "bug_reproduced")
 
         st_ed, b_ed, _ = self.req("POST", f"/api/teams/{TD}/games/ensure-next", {}, token=P)
         s_all_td, all_td, _ = self.req("GET", f"/api/teams/{TD}/games", token=P)
@@ -648,17 +689,19 @@ class Suite:
         _, av2, _ = self.req("POST", f"/api/teams/{T1}/games/{G_AV}/avulsos", {"name": "Beto Avulso QA", "isFirstTime": False}, token=P)
         st_av_treas_settle, bats, _ = self.req("POST", f"/api/teams/{T1}/avulsos/{av2['id']}/settle", {}, token=T)
         led_l1 = self.ledger(T1, P)[1]
+        expected_av_credit = (av1.get("amountCents") or 0) + (av2.get("amountCents") or 0)
         ok_av_settle = (st_av_mem_settle == 403 and self.code(bams) == "FORBIDDEN_ROLE" and st_av_pres_settle == 200 and baps.get("status") == "PAID"
                         and bapr.get("paidAt") == baps.get("paidAt") and st_av_treas_settle == 200
-                        and led_l0.get("balanceCents") == led_l1.get("balanceCents") and led_l0.get("entries") == led_l1.get("entries"))
-        self.add("B5_AVULSO_SETTLE_RBAC_AND_LEDGER_ISOLATED", "B5", "Baixa de avulso por pres/tes (membro 403), idempotente e SEM mexer no saldo do Caixa",
-                 "regressao", {"memberSettle": 403, "presidentSettle": 200, "treasurerSettle": 200, "status": "PAID", "ledgerBalanceUnchanged": True},
+                        and led_l1.get("balanceCents") - led_l0.get("balanceCents") == expected_av_credit
+                        and len(led_l1.get("entries", [])) == len(led_l0.get("entries", [])) + 2)
+        self.add("B5_AVULSO_SETTLE_RBAC_AND_LEDGER_ISOLATED", "B5", "Baixa de avulso por pres/tes (membro 403), idempotente e creditando balanceCents do Caixa 1x",
+                 "regressao", {"memberSettle": 403, "presidentSettle": 200, "treasurerSettle": 200, "status": "PAID", "ledgerBalanceDelta": expected_av_credit},
                  {"memberSettle": st_av_mem_settle, "memberCode": self.code(bams), "presidentSettle": st_av_pres_settle,
                   "treasurerSettle": st_av_treas_settle, "status": baps.get("status"),
                   "ledgerBalanceBefore": led_l0.get("balanceCents"), "ledgerBalanceAfter": led_l1.get("balanceCents"),
-                  "ledgerBalanceUnchanged": led_l0.get("balanceCents") == led_l1.get("balanceCents")},
+                  "ledgerBalanceDelta": led_l1.get("balanceCents") - led_l0.get("balanceCents")},
                  {"ledgerEntriesBefore": len(led_l0.get("entries", [])), "ledgerEntriesAfter": len(led_l1.get("entries", []))},
-                 notes="Isolamento é regra explícita de FUT-27 (avulso tem controle próprio e não escreve em ledger_entries).",
+                 notes="Decisão PO 2026-12-30: avulso credita ledger_entries 1x. ID histórico mantido. A4 payment-tasks segue isolado (verificado em A4_PAYMENT_TASKS_BALANCE_ISOLATION).",
                  status="passed" if ok_av_settle else "bug_reproduced")
 
         _, g_d_av, _ = self.req("POST", f"/api/teams/{TD}/games", {"startsAt": self.future_iso(days=8), "rentAmountCents": 20000}, token=P)
@@ -671,52 +714,67 @@ class Suite:
                  status="passed" if st_daily_av == 422 and self.code(b_daily_av) == "AVULSO_ONLY_MONTHLY" and st_daily_av_list == 200 else "bug_reproduced")
 
         # --- Caixa / Ledger / Tasks ---
+        # P1-02: no mensal, GenerateCharges é bloqueado com 422 MONTHLY_USE_MONTHLY_FEES (pres/tes), GET legível
+        G_M = ga[0]["id"] if ga else None
+        st_mch_p, bmch_p, _ = self.req("POST", f"/api/teams/{T1}/games/{G_M}/charges", {}, token=P)
+        st_mch_t, bmch_t, _ = self.req("POST", f"/api/teams/{T1}/games/{G_M}/charges", {}, token=T)
+        st_mch_get, bmch_get, _ = self.req("GET", f"/api/teams/{T1}/games/{G_M}/charges", token=T)
+        mch_rows = bmch_get.get("charges", []) if isinstance(bmch_get, dict) else None
+        self.add("P1_02_MONTHLY_GENERATE_CHARGES_BLOCKED", "Caixa/P1-02", "GenerateCharges em racha mensal retorna 422 MONTHLY_USE_MONTHLY_FEES para pres/tes e não grava charges",
+                 "regressao", {"presHttp": 422, "treasHttp": 422, "code": "MONTHLY_USE_MONTHLY_FEES", "listHttp": 200, "chargesCreated": 0},
+                 {"presHttp": st_mch_p, "treasHttp": st_mch_t, "presCode": self.code(bmch_p), "treasCode": self.code(bmch_t),
+                  "listHttp": st_mch_get, "chargesCountAfter": len(mch_rows) if mch_rows is not None else None},
+                 {"gameId": G_M}, status="passed" if (st_mch_p == 422 and st_mch_t == 422 and self.code(bmch_t) == "MONTHLY_USE_MONTHLY_FEES" and st_mch_get == 200 and mch_rows == []) else "bug_reproduced")
+
+        # Rateio legado por jogo continua no racha DIÁRIO (TD), com RBAC pres/tes
         g_ch_starts = self.future_iso(days=15, hour_utc=22)
-        _, g_ch, _ = self.req("POST", f"/api/teams/{T1}/games", {"startsAt": g_ch_starts, "rentAmountCents": 10001}, token=P)
+        _, g_ch, _ = self.req("POST", f"/api/teams/{TD}/games", {"startsAt": g_ch_starts, "rentAmountCents": 10001}, token=P)
         G_CH = g_ch["id"]
-        _, ext_ch, _ = self.req("POST", f"/api/teams/{T1}/externals", {"nickname": "Externo Cota Cx"}, token=P)
+        _, ext_ch, _ = self.req("POST", f"/api/teams/{TD}/externals", {"nickname": "Externo Cota Cx"}, token=P)
         EXT_CH = ext_ch["id"]
-        self.req("POST", f"/api/teams/{T1}/games/{G_CH}/rsvp", {"status": "confirmed"}, token=P)
-        self.req("POST", f"/api/teams/{T1}/games/{G_CH}/rsvp", {"status": "confirmed"}, token=M)
-        self.req("POST", f"/api/teams/{T1}/games/{G_CH}/rsvp", {"status": "confirmed", "guestName": "Convidada Cx"}, token=P)
-        _, g_ch_detail, _ = self.req("GET", f"/api/teams/{T1}/games/{G_CH}", token=T)
-        st_ch_p, bch_p, _ = self.req("POST", f"/api/teams/{T1}/games/{G_CH}/charges", {}, token=P)
-        st_ch_t, bch_t, _ = self.req("POST", f"/api/teams/{T1}/games/{G_CH}/charges", {}, token=T)
+        self.req("POST", f"/api/teams/{TD}/games/{G_CH}/rsvp", {"status": "confirmed"}, token=P)
+        self.req("POST", f"/api/teams/{TD}/games/{G_CH}/rsvp", {"status": "confirmed"}, token=M)
+        self.req("POST", f"/api/teams/{TD}/games/{G_CH}/rsvp", {"status": "confirmed", "guestName": "Convidada Cx"}, token=P)
+        _, g_ch_detail, _ = self.req("GET", f"/api/teams/{TD}/games/{G_CH}", token=T)
+        st_ch_p, bch_p, _ = self.req("POST", f"/api/teams/{TD}/games/{G_CH}/charges", {}, token=P)
+        st_ch_t, bch_t, _ = self.req("POST", f"/api/teams/{TD}/games/{G_CH}/charges", {}, token=T)
         charges = bch_t.get("charges", []) if isinstance(bch_t, dict) else []
         sum_ch = sum(c["amountCents"] for c in charges)
         has_null_uid = any(c.get("userId") is None for c in charges)
-        self.add("LEGACY_CHARGES_RBAC_AND_SPLIT_WITH_EXTERNALS", "Caixa/FUT-05", "Charges: só tesoureira gera (pres 403), divide por RSVP confirmado incluindo userId null",
-                 "regressao", {"presGenerate": 403, "treasurerGenerate": 200, "chargeCount": g_ch_detail.get("confirmedCount"), "sumAmount": 10001, "hasNullUserId": True},
+        self.add("LEGACY_CHARGES_RBAC_AND_SPLIT_WITH_EXTERNALS", "Caixa/FUT-05", "Charges no diário: pres ou tes geram (200 idempotente, membro 403), divide por RSVP confirmado incluindo userId null",
+                 "regressao", {"presGenerate": 200, "treasurerGenerate": 200, "chargeCount": g_ch_detail.get("confirmedCount"), "sumAmount": 10001, "hasNullUserId": True},
                  {"presGenerate": st_ch_p, "treasurerGenerate": st_ch_t, "chargeCount": len(charges),
                   "expectedConfirmedCount": g_ch_detail.get("confirmedCount"), "sumAmount": sum_ch, "hasNullUserId": has_null_uid},
                  {"charges": [{k: c.get(k) for k in ("id", "userId", "displayName", "amountCents", "status")} for c in charges]},
-                 notes=f"Externo {EXT_CH} recebeu RSVP confirmado automático por estar ativo e jogo ser futuro; divisão inclui convidada e externo.",
-                 status="passed" if (st_ch_p == 403 and st_ch_t == 200 and len(charges) == g_ch_detail.get("confirmedCount") and sum_ch == 10001 and has_null_uid) else "bug_reproduced")
+                 notes=f"Externo {EXT_CH} no racha diário recebeu RSVP confirmado automático; divisão inclui convidada e externo.",
+                 status="passed" if (st_ch_p == 200 and st_ch_t == 200 and len(charges) == g_ch_detail.get("confirmedCount") and sum_ch == 10001 and has_null_uid) else "bug_reproduced")
 
-        led_c0 = self.ledger(T1, T)[1]
+        led_c0 = self.ledger(TD, T)[1]
         target_charge = next((c for c in charges if c["userId"] is not None), charges[0] if charges else None)
         if target_charge:
-            st_cs_p, _, _ = self.req("POST", f"/api/teams/{T1}/charges/{target_charge['id']}/settle", {}, token=P)
-            st_cs_t, bcs_t, _ = self.req("POST", f"/api/teams/{T1}/charges/{target_charge['id']}/settle", {}, token=T)
-            led_c1 = self.ledger(T1, T)[1]
-            st_cr_t, bcr_t, _ = self.req("POST", f"/api/teams/{T1}/charges/{target_charge['id']}/reverse", {"note": "Estorno QA"}, token=T)
-            led_c2 = self.ledger(T1, T)[1]
+            st_cs_p, _bcs_p, _ = self.req("POST", f"/api/teams/{TD}/charges/{target_charge['id']}/settle", {}, token=P)
+            st_cs_t, bcs_t, _ = self.req("POST", f"/api/teams/{TD}/charges/{target_charge['id']}/settle", {}, token=T)
+            led_c1 = self.ledger(TD, T)[1]
+            st_cr_t, bcr_t, _ = self.req("POST", f"/api/teams/{TD}/charges/{target_charge['id']}/reverse", {"note": "Estorno QA"}, token=T)
+            led_c2 = self.ledger(TD, T)[1]
         else:
             st_cs_p = st_cs_t = st_cr_t = 0
             bcs_t = bcr_t = {}
             led_c1 = led_c2 = {}
+        # também verifica que membro NÃO baixa nem gera charge no diário (403)
+        st_ch_mem, _bcm, _ = self.req("POST", f"/api/teams/{TD}/games/{G_CH}/charges", {}, token=M)
         delta1 = led_c1.get("balanceCents", 0) - led_c0.get("balanceCents", 0)
-        ok_cr = (st_cs_p == 403 and st_cs_t == 200 and bcs_t.get("status") == "PAID" and delta1 == (target_charge or {}).get("amountCents")
-                 and st_cr_t == 200 and led_c2.get("balanceCents") == led_c0.get("balanceCents"))
-        self.add("LEGACY_CHARGE_SETTLE_REVERSE_LEDGER", "Caixa/FUT-06", "Settle/reverse por tesoureira alteram e restauram balanceCents no ledger",
-                 "regressao", {"presSettle": 403, "treasSettle": 200, "balanceDeltaOnSettle": (target_charge or {}).get("amountCents"), "balanceRestoredOnReverse": True},
-                 {"presSettle": st_cs_p, "treasSettle": st_cs_t, "balanceDeltaOnSettle": delta1,
+        ok_cr = (st_cs_p == 200 and st_cs_t == 200 and bcs_t.get("status") == "PAID" and delta1 == (target_charge or {}).get("amountCents")
+                 and st_cr_t == 200 and led_c2.get("balanceCents") == led_c0.get("balanceCents") and st_ch_mem == 403)
+        self.add("LEGACY_CHARGE_SETTLE_REVERSE_LEDGER", "Caixa/FUT-06", "Settle/reverse por pres/tes alteram e restauram balanceCents no ledger (membro 403)",
+                 "regressao", {"presSettle": 200, "treasSettle": 200, "memberGenerate": 403, "balanceDeltaOnSettle": (target_charge or {}).get("amountCents"), "balanceRestoredOnReverse": True},
+                 {"presSettle": st_cs_p, "treasSettle": st_cs_t, "memberGenerate": st_ch_mem, "balanceDeltaOnSettle": delta1,
                   "reverseHttp": st_cr_t, "reverseStatus": bcr_t.get("status") if isinstance(bcr_t, dict) else None,
                   "balanceRestoredOnReverse": led_c2.get("balanceCents") == led_c0.get("balanceCents")},
                  {"reverseBodyKeys": list(bcr_t.keys()) if isinstance(bcr_t, dict) else [], "entriesAfterReverse": len(led_c2.get("entries", []))},
                  status="passed" if ok_cr else "bug_reproduced")
 
-        st_tasks_gen, btg, _ = self.req("POST", f"/api/teams/{T1}/games/{G_CH}/tasks", {}, token=M)
+        st_tasks_gen, btg, _ = self.req("POST", f"/api/teams/{TD}/games/{G_CH}/tasks", {}, token=M)
         tks = btg.get("tasks", []) if isinstance(btg, dict) else []
         kinds = {x.get("kind") for x in tks}
         t0 = tks[0] if tks else {}
