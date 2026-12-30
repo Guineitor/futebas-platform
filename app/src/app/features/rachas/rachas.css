@@ -28,6 +28,14 @@
 .role-badge, .status-badge { font-size: .8rem; font-weight: 700; padding: 5px 10px; border-radius: 999px; background: var(--surface-tint, #eef6f2); }
 .status-badge { background: #fff4d6; color: #6b4d00; }
 .status-badge.paid { background: #e4f5ec; color: #164b31; }
+.task-paid-badge { background: #e8f4f8; color: #1f4e5f; border: 1px solid #b7d8e2; }
+.task-label { font-weight: 700; color: #1f4e5f; font-size: .85rem; }
+.task-note, .task-hint { font-size: .82rem; color: var(--text-muted, #486663); }
+.task-hint { margin: 4px 0 10px; }
+.task-payment-error { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; margin-bottom: 10px; }
+.task-payment-error p { margin: 0; }
+.task-action-error { flex-basis: 100%; margin: 4px 0 0; font-size: .85rem; }
+.undo-task-btn, .pay-task-btn { min-height: 44px; }
 .member-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
 .pagination-bar { display: flex; flex-wrap: wrap; align-items: center; justify-content: center; gap: 12px; margin-top: 16px; }
 .page-btn { min-height: 44px; min-width: 96px; padding: 8px 16px; border-radius: 999px; border: 1px solid #2a6662; background: #fff; color: #2a6662; font-weight: 700; cursor: pointer; }

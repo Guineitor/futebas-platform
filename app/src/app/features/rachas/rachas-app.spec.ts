@@ -78,6 +78,8 @@ describe('App integração com Rachas', () => {
         req.flush({ gameId: 'game-1', rentAmountCents: 0, charges: [] });
       } else if (req.request.url.includes('/games')) {
         req.flush({ games: [] });
+      } else if (req.request.url.includes('/payment-tasks')) {
+        req.flush({ items: [] });
       } else if (req.request.method === 'GET' && req.request.url.endsWith('/api/teams')) {
         req.flush({ teams });
       } else {

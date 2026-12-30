@@ -91,11 +91,21 @@
           @if (settleError()) {
             <p role="alert" class="alert-text">{{ settleError() }}</p>
           }
+          @if (current.mode === 'diaria' && !taskGameId()) {
+            <p class="task-hint">Confirme o próximo jogo para vincular uma tarefa.</p>
+          }
+          @if (paymentTasksError()) {
+            <div class="task-payment-error">
+              <p role="alert" class="alert-text">{{ paymentTasksError() }}</p>
+              <button type="button" class="page-btn" (click)="retryPaymentTasks()">Tentar novamente</button>
+            </div>
+          }
           @if (current.members.length === 0) {
             <p class="empty-state">Nenhum membro encontrado neste racha.</p>
           } @else {
             <ul class="members-list">
               @for (member of pagedMembers(); track (member.rowKey ?? member.userId)) {
+                @let overlayTask = overlayTaskForRow(member);
                 <li>
                   <div class="member-info">
                     <div class="member-name-row">
@@ -115,36 +125,67 @@
                     @if (member.amountCents !== undefined && member.amountCents !== null) {
                       <small class="member-amount">{{ formatBrl(member.amountCents) }}</small>
                     }
+                    @if (overlayTask) {
+                      <small class="task-label">{{ overlayTask.taskLabel }}</small>
+                      @if (overlayTask.note.trim()) {
+                        <small class="task-note">Obs.: {{ overlayTask.note.trim() }}</small>
+                      }
+                    }
                   </div>
                   <div class="member-badges">
                     <span class="role-badge">{{ member.isExternal ? 'Externo' : roleLabel(member.role) }}</span>
-                    @if (member.paymentStatus) {
+                    @if (overlayTask) {
+                      <span class="status-badge task-paid-badge">Pago via tarefa</span>
+                    } @else if (member.paymentStatus) {
                       <span class="status-badge" [class.paid]="member.paymentStatus === 'PAID'">
                         {{ paymentStatusLabel(member.paymentStatus) }}
                       </span>
                     }
                   </div>
                   <div class="member-actions">
-                    @if (canCharge() && member.paymentStatus === 'PENDING') {
-                      <app-charge-button
-                        [memberName]="member.name"
-                        [amountCents]="member.paymentAmountCents ?? member.amountCents ?? 0"
-                        [referenceDate]="current.chargeReferenceDate ?? ''"
-                      />
-                    }
-                    @if (current.mode === 'mensal' && canSettleMonthly() && member.paymentStatus === 'PENDING') {
-                      <button
-                        type="button"
-                        class="page-btn settle-monthly-btn"
-                        [disabled]="settlingUserId() !== null"
-                        [attr.aria-label]="'Dar baixa na mensalidade de ' + member.name"
-                        (click)="settleMonthly(member)"
-                      >Dar baixa</button>
+                    @if (overlayTask) {
+                      @if (canCharge()) {
+                        <button
+                          type="button"
+                          class="page-btn undo-task-btn"
+                          [disabled]="removingTaskId() !== null"
+                          [attr.aria-label]="'Desfazer pagamento por tarefa de ' + member.name"
+                          (click)="removeTask(overlayTask)"
+                        >Desfazer</button>
+                      }
+                    } @else {
+                      @if (canCharge() && member.paymentStatus === 'PENDING') {
+                        <app-charge-button
+                          [memberName]="member.name"
+                          [amountCents]="member.paymentAmountCents ?? member.amountCents ?? 0"
+                          [referenceDate]="current.chargeReferenceDate ?? ''"
+                        />
+                      }
+                      @if (current.mode === 'mensal' && canSettleMonthly() && member.paymentStatus === 'PENDING') {
+                        <button
+                          type="button"
+                          class="page-btn settle-monthly-btn"
+                          [disabled]="settlingUserId() !== null"
+                          [attr.aria-label]="'Dar baixa na mensalidade de ' + member.name"
+                          (click)="settleMonthly(member)"
+                        >Dar baixa</button>
+                      }
+                      @if (canCharge() && !rowHasMoneyPaid(member) && (current.mode === 'mensal' || taskGameId())) {
+                        <button
+                          type="button"
+                          class="page-btn pay-task-btn"
+                          [attr.aria-label]="'Pagar com tarefa: ' + member.name"
+                          (click)="openTaskModal(member)"
+                        >Pagar com tarefa</button>
+                      }
                     }
                   </div>
                 </li>
               }
             </ul>
+            @if (taskActionError()) {
+              <p role="alert" class="alert-text task-action-error">{{ taskActionError() }}</p>
+            }
 
             <div class="pagination-bar">
               <button
@@ -166,6 +207,18 @@
           }
         </div>
       </section>
+
+      <app-task-payment-modal
+        [open]="activeTaskTarget() !== null"
+        [teamId]="teamContext.activeTeamId() ?? ''"
+        [memberName]="activeTaskTarget()?.rowName ?? ''"
+        [targetType]="activeTaskTarget()?.targetType ?? 'member'"
+        [targetId]="activeTaskTarget()?.targetId ?? ''"
+        [month]="taskMonth()"
+        [gameId]="taskGameId()"
+        (closed)="activeTaskTarget.set(null)"
+        (saved)="onTaskSaved($event)"
+      />
     }
   } @else {
     <header class="rachas-header">
