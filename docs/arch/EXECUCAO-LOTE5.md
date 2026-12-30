@@ -23,7 +23,10 @@ Atualizado pelo orquestrador a cada parada de lote (STOP). Prompts em `docs/arch
 - P3-01 → FUT-23; P3-02 → FUT-24; P3-03 → FUT-19; P3-04 → FUT-33. P3-05 roda no Lote 5.
 
 ## Mergeadas
-(nenhuma ainda)
+- FUT-22 (`7f136b5`, merge `c68f564`): QA APROVADO, P3 nenhum.
+- FUT-19 (`863ef11`, merge `fac8bf8`): QA APROVADO, P3-03 confirmado corrigido; 2 P3 de estilo já ajustados na `main` (`d4a575a`). **FUT-19 na `main` destrava Lote 2.**
 
 ## Achados P2/P3 abertos de QA e notas de integração
+- Regra aprendida: banco Postgres exclusivo por sessão Go paralela (ex. `futebas_test_futXX`) + `go test -p 1 ./...` evita colisão de migrations (`pg_type_typname_nsp_index`). Agentes nem sempre commitam na branch — orquestrador commita arquivos explícitos antes do QA.
+- FUT-20: reconciliar na `main` pós-merge `rachas-app.spec.ts:113` (`'Jogo'` → `'Jogos'`).
 - FUT-21: vigiar specs legados fora de `charge-button/` que buscam texto `'Cobrar pagamento'`.
