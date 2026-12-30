@@ -1,4 +1,4 @@
-import { HttpClient } from '@angular/common/http';
+import { HttpClient, HttpParams } from '@angular/common/http';
 import { Service, inject } from '@angular/core';
 import { Observable, map } from 'rxjs';
 import { AuthService } from '../../core/auth/auth.service';
@@ -11,8 +11,9 @@ export class CaixaApiService {
   private readonly baseUrl = '/api/teams';
 
   listGames(teamId: string): Observable<CaixaGame[]> {
+    const params = new HttpParams().set('upcoming', 'true');
     return this.http
-      .get<GamesResponse>(`${this.baseUrl}/${teamId}/games`, { headers: this.headers() })
+      .get<GamesResponse>(`${this.baseUrl}/${teamId}/games`, { headers: this.headers(), params })
       .pipe(map((response) => response.games ?? []));
   }
 

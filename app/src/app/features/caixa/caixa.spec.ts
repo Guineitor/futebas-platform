@@ -1,8 +1,9 @@
-import { provideZonelessChangeDetection, signal } from '@angular/core';
+import { computed, provideZonelessChangeDetection, signal } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
 import { provideHttpClient } from '@angular/common/http';
 import { HttpTestingController, provideHttpClientTesting } from '@angular/common/http/testing';
 import { TeamContext } from '../../core/team/team-context';
+import { PaymentFrequency, Team } from '../../core/team/team.model';
 import { AuthService } from '../../core/auth/auth.service';
 import { Caixa, formatBRL } from './caixa';
 import {
@@ -21,17 +22,38 @@ describe('Caixa — exibição, permissões e offline', () => {
   let httpMock: HttpTestingController;
   let activeTeamId: ReturnType<typeof signal<string | null>>;
   let activeRole: ReturnType<typeof signal<string | null>>;
+  let paymentFrequency: ReturnType<typeof signal<PaymentFrequency>>;
 
   beforeEach(() => {
     activeTeamId = signal<string | null>('team-1');
     activeRole = signal<string | null>('tesoureira');
+    paymentFrequency = signal<PaymentFrequency>('diaria');
+    const activeTeam = computed<Team | null>(() =>
+      activeTeamId()
+        ? {
+            id: 'team-1',
+            name: 'Racha Teste',
+            kind: 'racha_ancora',
+            weekday: 'sabado',
+            startTime: '20:00',
+            venueName: 'Arena Central',
+            rentAmountCents: 20000,
+            welcomeText: '',
+            inviteCode: 'ABC123',
+            role: (activeRole() as Team['role']) ?? 'membro',
+            createdBy: 'user-1',
+            createdAt: '2026-01-01T00:00:00Z',
+            paymentFrequency: paymentFrequency()
+          }
+        : null
+    );
     TestBed.configureTestingModule({
       imports: [Caixa],
       providers: [
         provideZonelessChangeDetection(),
         provideHttpClient(),
         provideHttpClientTesting(),
-        { provide: TeamContext, useValue: { activeTeamId, activeRole } },
+        { provide: TeamContext, useValue: { activeTeamId, activeRole, activeTeam } },
         { provide: AuthService, useValue: { getAccessToken: () => 'jwt-token' } }
       ]
     });
@@ -89,18 +111,88 @@ describe('Caixa — exibição, permissões e offline', () => {
     expect(text).not.toContain('Stripe');
   });
 
-  for (const role of ['membro', 'presidente']) {
-    it(`papel ${role} não vê botões de caixa e recebe aviso de permissão`, async () => {
-      activeRole.set(role);
-      const fixture = await mountCaixa(httpMock, {
-        charges: [makeCharge({ status: 'PENDING' }), makeCharge({ id: 'c2', status: 'PAID' })]
-      });
-      expect(allButtons(fixture, 'Gerar rateio')).toHaveLength(0);
-      expect(allButtons(fixture, 'Dar baixa Pix')).toHaveLength(0);
-      expect(allButtons(fixture, 'Estornar')).toHaveLength(0);
-      expect(pageText(fixture)).toContain('Somente a tesoureira registra baixas do aluguel');
+  it('membro não vê botões de escrita, recebe aviso de permissão mas vê saldo e extrato', async () => {
+    activeRole.set('membro');
+    const fixture = await mountCaixa(httpMock, {
+      charges: [makeCharge({ status: 'PENDING' }), makeCharge({ id: 'c2', status: 'PAID' })]
     });
-  }
+    expect(allButtons(fixture, 'Gerar rateio')).toHaveLength(0);
+    expect(allButtons(fixture, 'Dar baixa Pix')).toHaveLength(0);
+    expect(allButtons(fixture, 'Estornar')).toHaveLength(0);
+    expect(pageText(fixture)).toContain('Somente a presidente ou a tesoureira registra baixas do aluguel');
+    expect(pageText(fixture)).toContain('Ana Beatriz');
+  });
+
+  it('presidente vê botões de escrita e gera rateio no racha diário', async () => {
+    activeRole.set('presidente');
+    const fixture = await mountCaixa(httpMock, {
+      charges: [makeCharge({ status: 'PENDING' }), makeCharge({ id: 'c2', status: 'PAID' })]
+    });
+    expect(pageText(fixture)).not.toContain('Somente a presidente ou a tesoureira registra baixas');
+    expect(findButton(fixture, 'Gerar rateio').disabled).toBe(false);
+    expect(findButton(fixture, 'Dar baixa Pix').disabled).toBe(false);
+    expect(findButton(fixture, 'Estornar').disabled).toBe(false);
+
+    findButton(fixture, 'Gerar rateio').click();
+    const post = httpMock.expectOne((r) => r.method === 'POST' && r.url.endsWith('/games/game-1/charges'));
+    post.flush({ gameId: 'game-1', rentAmountCents: 20000, charges: [makeCharge()] });
+    await flushReloads(httpMock, fixture, 'game-1', { balanceCents: 0, entries: [] }, [makeCharge()]);
+  });
+
+  it('listGames chama GET /games com upcoming=true e urlWithParams contém o filtro', async () => {
+    const fixture = TestBed.createComponent(Caixa);
+    fixture.detectChanges();
+    httpMock.expectOne((r) => r.method === 'GET' && r.url === '/api/teams/team-1/ledger')
+      .flush({ balanceCents: 0, entries: [] });
+    const gamesReq = httpMock.expectOne((r) => r.method === 'GET' && r.url === '/api/teams/team-1/games');
+    expect(gamesReq.request.urlWithParams).toContain('upcoming=true');
+    gamesReq.flush({ games: [makeGame()] });
+    await fixture.whenStable();
+    httpMock.expectOne((r) => r.method === 'GET' && r.url.endsWith('/games/game-1/charges'))
+      .flush({ gameId: 'game-1', rentAmountCents: 20000, charges: [] });
+    await fixture.whenStable();
+  });
+
+  it('ordena jogos futuros por startsAt crescente e seleciona o mais próximo', async () => {
+    const later = makeGame({ id: 'game-later', startsAt: '2027-01-09T23:00:00Z' });
+    const sooner = makeGame({ id: 'game-2', startsAt: '2027-01-02T23:00:00Z' });
+    const fixture = await mountCaixa(httpMock, { games: [later, sooner] });
+    expect(fixture.componentInstance.selectedGameId()).toBe('game-2');
+    expect(el<HTMLSelectElement>(fixture, '#game-select').value).toBe('game-2');
+  });
+
+  it('racha mensal oculta Gerar rateio para pres/tes, mostra aviso e mantém baixa/estorno de histórico', async () => {
+    activeRole.set('presidente');
+    paymentFrequency.set('mensal');
+    const fixture = await mountCaixa(httpMock, {
+      charges: [makeCharge({ status: 'PENDING' }), makeCharge({ id: 'c2', status: 'PAID' })]
+    });
+    expect(allButtons(fixture, 'Gerar rateio')).toHaveLength(0);
+    const info = el<HTMLElement>(fixture, '.monthly-rateio-info');
+    expect(info.getAttribute('role')).toBe('status');
+    expect(info.textContent).toContain('mensalidade');
+    expect(info.textContent).toContain('Home Racha');
+    expect(findButton(fixture, 'Dar baixa Pix').disabled).toBe(false);
+    expect(findButton(fixture, 'Estornar').disabled).toBe(false);
+
+    await fixture.componentInstance.generateRateio();
+    httpMock.expectNone((r) => r.method === 'POST');
+    fixture.detectChanges();
+    expect(pageText(fixture)).toContain('mensalidade');
+  });
+
+  it('422 MONTHLY_USE_MONTHLY_FEES ao gerar rateio mostra mensagem amigável orientando mensalidade', async () => {
+    const fixture = await mountCaixa(httpMock, { charges: [] });
+    findButton(fixture, 'Gerar rateio').click();
+    const post = httpMock.expectOne((r) => r.method === 'POST' && r.url.endsWith('/games/game-1/charges'));
+    paymentFrequency.set('mensal');
+    post.flush({ error: { code: 'MONTHLY_USE_MONTHLY_FEES' } }, { status: 422, statusText: 'Unprocessable Entity' });
+    await flushReloads(httpMock, fixture, 'game-1', { balanceCents: 0, entries: [] }, []);
+    const alert = (fixture.nativeElement as HTMLElement).querySelector('[role="alert"]');
+    expect(alert?.textContent).toContain('mensalidade');
+    expect(alert?.textContent).toContain('Home Racha');
+    expect(allButtons(fixture, 'Gerar rateio')).toHaveLength(0);
+  });
 
   it('tesoureira vê botões habilitados conforme status da cobrança', async () => {
     const fixture = await mountCaixa(httpMock, {

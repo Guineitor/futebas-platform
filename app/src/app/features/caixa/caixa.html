@@ -18,15 +18,22 @@
       <p class="balance-hint">Pix pago direto à tesoureira e lançado no livro-caixa do racha.</p>
     </div>
 
-    @if (!isTreasurer()) {
-      <p class="permission-notice">Somente a tesoureira registra baixas do aluguel</p>
+    @if (!canWrite()) {
+      <p class="permission-notice">Somente a presidente ou a tesoureira registra baixas do aluguel</p>
     }
 
     <section class="charges-section" aria-labelledby="charges-title">
       <h2 id="charges-title">Rateio do aluguel</h2>
 
+      @if (isMonthly()) {
+        <p class="monthly-rateio-info" role="status">
+          Este racha é mensal: a cobrança do aluguel do ciclo é feita pela mensalidade na Home Racha, não por rateio por jogo.
+          Cobranças históricas por jogo continuam listadas abaixo.
+        </p>
+      }
+
       @if (games().length === 0) {
-        <p class="empty-state">Nenhum jogo agendado. Crie o jogo da semana antes de gerar o rateio do aluguel.</p>
+        <p class="empty-state">Nenhum jogo futuro agendado. Crie o jogo da semana antes de gerar o rateio do aluguel.</p>
       } @else {
         <div class="field-group">
           <label for="game-select">Jogo do rateio</label>
@@ -39,7 +46,7 @@
           </select>
         </div>
 
-        @if (isTreasurer()) {
+        @if (canWrite() && !isMonthly()) {
           <div class="rateio-actions">
             <button
               type="button"
@@ -53,7 +60,11 @@
         }
 
         @if (charges().length === 0) {
-          <p class="empty-state">Nenhuma cobrança gerada para este jogo. A tesoureira pode gerar o rateio com as confirmadas.</p>
+          @if (isMonthly()) {
+            <p class="empty-state">Nenhuma cobrança por jogo registrada para este jogo.</p>
+          } @else {
+            <p class="empty-state">Nenhuma cobrança gerada para este jogo. A presidente ou a tesoureira pode gerar o rateio com as confirmadas.</p>
+          }
         } @else {
           <ul class="charges-list">
             @for (charge of charges(); track charge.id) {
@@ -70,7 +81,7 @@
                     {{ statusLabel(charge.status) }}
                   </span>
                 </div>
-                @if (isTreasurer() && charge.status !== 'VOID') {
+                @if (canWrite() && charge.status !== 'VOID') {
                   <div class="charge-actions">
                     @if (charge.status === 'PENDING') {
                       <button
