@@ -119,65 +119,54 @@
       </section>
     } @else {
       <div class="empty-state">
-        <p>Nenhum jogo agendado para as próximas semanas.</p>
-        <p>Crie o jogo da semana para começar a lista de presença.</p>
+        @if (isMonthly()) {
+          <p>Nenhum jogo futuro agendado para este racha mensal no momento.</p>
+        } @else {
+          <p>Nenhum jogo agendado para as próximas semanas.</p>
+          <p>Crie o jogo da semana para começar a lista de presença.</p>
+        }
       </div>
     }
 
-    @if (!game() || showCreateForm()) {
-      <section class="panel" aria-labelledby="create-game-title">
-        <h2 id="create-game-title">Criar jogo da semana</h2>
-        <form (submit)="onCreateSubmit($event)">
-          <label for="game-starts-at">Data e horário do jogo</label>
-          <input id="game-starts-at" type="datetime-local" [formField]="createForm.startsAt" />
-          @if (createForm.startsAt().invalid() && createForm.startsAt().touched()) {
-            <p class="field-error">{{ createForm.startsAt().errors()[0]?.message }}</p>
-          }
-
-          <label for="game-venue">Local / quadra</label>
-          <input id="game-venue" type="text" [formField]="createForm.venueName" />
-          @if (createForm.venueName().invalid() && createForm.venueName().touched()) {
-            <p class="field-error">{{ createForm.venueName().errors()[0]?.message }}</p>
-          }
-
-          <label for="game-rent">Aluguel em reais (R$)</label>
-          <input id="game-rent" type="text" inputmode="decimal" [formField]="createForm.rentAmount" />
-          @if (createForm.rentAmount().invalid() && createForm.rentAmount().touched()) {
-            <p class="field-error">{{ createForm.rentAmount().errors()[0]?.message }}</p>
-          }
-
-          @if (createError()) {
-            <p role="alert" class="alert-text">{{ createError() }}</p>
-          }
-          <div class="actions-row">
-            <button type="submit" class="btn-primary" [disabled]="creating()">Criar jogo</button>
-            @if (game()) {
-              <button type="button" class="btn-outline" (click)="closeCreateForm()">Cancelar</button>
+    @if (!isMonthly()) {
+      @if (!game() || showCreateForm()) {
+        <section class="panel" aria-labelledby="create-game-title">
+          <h2 id="create-game-title">Criar jogo da semana</h2>
+          <form (submit)="onCreateSubmit($event)">
+            <label for="game-starts-at">Data e horário do jogo</label>
+            <input id="game-starts-at" type="datetime-local" [formField]="createForm.startsAt" />
+            @if (createForm.startsAt().invalid() && createForm.startsAt().touched()) {
+              <p class="field-error">{{ createForm.startsAt().errors()[0]?.message }}</p>
             }
-          </div>
-        </form>
-      </section>
-    } @else {
-      <button type="button" class="btn-outline new-date-btn" (click)="openCreateForm()">
-        Nova data
-      </button>
-    }
 
-    <section class="panel welcome-block" aria-labelledby="welcome-title">
-      <h2 id="welcome-title">
-        <svg lucideHeart [size]="20" aria-hidden="true"></svg>
-        Primeira vez jogando com a gente?
-      </h2>
-      <ul>
-        <li>Chegue de 15 a 20 minutos antes do horário para alongar, conhecer o time e organizar os coletes.</li>
-        <li>Chuteira society (solado de borracha, sem travas longas) ou tênis firme são ideais para quadra society.</li>
-        <li>Convivência acolhedora: todas entram na rodada, independente da experiência. Bora jogar junto!</li>
-      </ul>
-      @if (teamContext.activeTeam()?.welcomeText; as welcome) {
-        @if (welcome.trim()) {
-          <p class="welcome-text">{{ welcome }}</p>
-        }
+            <label for="game-venue">Local / quadra</label>
+            <input id="game-venue" type="text" [formField]="createForm.venueName" />
+            @if (createForm.venueName().invalid() && createForm.venueName().touched()) {
+              <p class="field-error">{{ createForm.venueName().errors()[0]?.message }}</p>
+            }
+
+            <label for="game-rent">Aluguel em reais (R$)</label>
+            <input id="game-rent" type="text" inputmode="decimal" [formField]="createForm.rentAmount" />
+            @if (createForm.rentAmount().invalid() && createForm.rentAmount().touched()) {
+              <p class="field-error">{{ createForm.rentAmount().errors()[0]?.message }}</p>
+            }
+
+            @if (createError()) {
+              <p role="alert" class="alert-text">{{ createError() }}</p>
+            }
+            <div class="actions-row">
+              <button type="submit" class="btn-primary" [disabled]="creating()">Criar jogo</button>
+              @if (game()) {
+                <button type="button" class="btn-outline" (click)="closeCreateForm()">Cancelar</button>
+              }
+            </div>
+          </form>
+        </section>
+      } @else {
+        <button type="button" class="btn-outline new-date-btn" (click)="openCreateForm()">
+          Nova data
+        </button>
       }
-    </section>
+    }
   }
 </section>

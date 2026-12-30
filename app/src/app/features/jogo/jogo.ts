@@ -1,7 +1,7 @@
 import { HttpErrorResponse } from '@angular/common/http';
 import { Component, computed, inject, resource, signal } from '@angular/core';
 import { FormField, form, maxLength, minLength, required, submit, validate } from '@angular/forms/signals';
-import { LucideCalendar, LucideHeart, LucideMapPin, LucideUsers } from '@lucide/angular';
+import { LucideCalendar, LucideMapPin, LucideUsers } from '@lucide/angular';
 import { firstValueFrom } from 'rxjs';
 import { TeamContext } from '../../core/team/team-context';
 import { JogoApiService } from './jogo-api.service';
@@ -62,7 +62,7 @@ function isFutureDate(value: string): boolean {
 
 @Component({
   selector: 'app-jogo',
-  imports: [FormField, LucideCalendar, LucideHeart, LucideMapPin, LucideUsers],
+  imports: [FormField, LucideCalendar, LucideMapPin, LucideUsers],
   templateUrl: './jogo.html',
   styleUrl: './jogo.css'
 })
@@ -81,6 +81,9 @@ export class Jogo {
     return status === 'resolved' || status === 'local' ? (this.gamesResource.value() ?? []) : [];
   });
   protected readonly game = computed<Game | null>(() => this.games()[0] ?? null);
+  protected readonly isMonthly = computed(
+    () => this.teamContext.activeTeam()?.paymentFrequency === 'mensal'
+  );
   protected readonly goalMessage = computed(() => {
     const count = this.game()?.confirmedCount ?? 0;
     return count < 8 ? `Faltam ${8 - count} para 8 confirmadas` : 'Meta mínima batida';

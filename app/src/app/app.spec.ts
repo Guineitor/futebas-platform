@@ -224,14 +224,14 @@ describe('App shell MVP', () => {
 
     const nav = el(fixture).querySelector('nav[aria-label="Seções do racha"]');
     expect(nav).toBeTruthy();
-    expect(subTabButtons(fixture).map((btn) => btn.textContent?.trim())).toEqual(['Racha', 'Jogo', 'Caixa', 'Tarefas']);
+    expect(subTabButtons(fixture).map((btn) => btn.textContent?.trim())).toEqual(['Racha', 'Jogos', 'Caixa', 'Tarefas']);
 
     const clickTab = async (label: string) => {
       subTabButtons(fixture).find((btn) => btn.textContent?.trim() === label)?.click();
       await settle(fixture, [fakeTeam]);
     };
 
-    await clickTab('Jogo');
+    await clickTab('Jogos');
     expect(el(fixture).querySelector('app-jogo')?.textContent).toContain('Stub Jogo');
     expect(el(fixture).querySelector('app-rachas')).toBeNull();
     expect(subTabButtons(fixture)[1].getAttribute('aria-pressed')).toBe('true');
