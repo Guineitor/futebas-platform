@@ -298,7 +298,11 @@ export class Rachas implements OnInit {
     });
   }
 
+  private paymentTasksReqSeq = 0;
+
   private async loadSummary(request: { teamId: string; mode: PaymentFrequency }): Promise<RachaSummaryViewModel> {
+    this.paymentTasksReqSeq++;
+    this.activeTaskTarget.set(null);
     this.paymentTasksState.set([]);
     this.paymentTasksError.set('');
     this.taskActionError.set('');
@@ -361,13 +365,13 @@ export class Rachas implements OnInit {
     period: { month: string } | { gameId: string }
   ): Promise<void> {
     this.paymentTasksError.set('');
+    const seq = ++this.paymentTasksReqSeq;
     try {
       const items = await firstValueFrom(this.paymentTasksApi.list(teamId, period));
-      if (this.teamContext.activeTeamId() !== teamId) return;
+      if (seq !== this.paymentTasksReqSeq || this.teamContext.activeTeamId() !== teamId) return;
       this.paymentTasksState.set(items);
     } catch {
-      if (this.teamContext.activeTeamId() !== teamId) return;
-      this.paymentTasksState.set([]);
+      if (seq !== this.paymentTasksReqSeq || this.teamContext.activeTeamId() !== teamId) return;
       this.paymentTasksError.set('Não foi possível carregar as quitações por tarefa.');
     }
   }
