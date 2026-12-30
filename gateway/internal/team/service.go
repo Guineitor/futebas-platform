@@ -48,6 +48,8 @@ func (s *Service) Create(ctx context.Context, userID string, in CreateTeamInput)
 		return nil, validationError("kind deve ser racha_ancora ou coletivo.")
 	case in.RentAmountCents < 0:
 		return nil, validationError("rentAmountCents deve ser maior ou igual a zero.")
+	case in.ValorAvulsoCents < 0:
+		return nil, validationError("valorAvulsoCents deve ser maior ou igual a zero.")
 	case utf8.RuneCountInString(in.Weekday) > 20:
 		return nil, validationError("weekday deve ter no máximo 20 caracteres.")
 	case utf8.RuneCountInString(in.StartTime) > 10:
@@ -74,6 +76,7 @@ func (s *Service) Create(ctx context.Context, userID string, in CreateTeamInput)
 			VenueName: in.VenueName, RentAmountCents: in.RentAmountCents, WelcomeText: in.WelcomeText,
 			InviteCode: code, CreatedBy: userID,
 			PaymentFrequency: in.PaymentFrequency, PaymentDueDay: in.PaymentDueDay,
+			ValorAvulsoCents: in.ValorAvulsoCents,
 		})
 		if errors.Is(err, ErrInviteCodeTaken) {
 			continue
@@ -175,4 +178,30 @@ func (s *Service) UpdateRole(ctx context.Context, actorID, teamID, targetID, rol
 		return nil, &Error{Status: http.StatusNotFound, Code: "NOT_FOUND", Message: "Membra não encontrada neste time."}
 	}
 	return m, nil
+}
+
+// SetBallHolder define ou limpa o responsável atual pela bola do racha.
+func (s *Service) SetBallHolder(ctx context.Context, teamID, actorID string, userID, externalID *string) (*Team, error) {
+	actorTeam, err := s.GetForMember(ctx, teamID, actorID)
+	if err != nil {
+		return nil, err
+	}
+	if actorTeam.Role != RolePresidente && actorTeam.Role != RoleTesoureira {
+		return nil, &Error{Status: http.StatusForbidden, Code: "FORBIDDEN_ROLE", Message: "Somente presidente ou tesoureira podem definir quem está com a bola."}
+	}
+	if userID != nil && externalID != nil {
+		return nil, validationError("Informe apenas userId ou externalId, nunca ambos.")
+	}
+	if (userID != nil && strings.TrimSpace(*userID) == "") || (externalID != nil && strings.TrimSpace(*externalID) == "") {
+		return nil, validationError("userId ou externalId inválido.")
+	}
+	t, err := s.repo.SetBallHolder(ctx, teamID, userID, externalID)
+	if errors.Is(err, ErrBallHolderTargetNotInTeam) {
+		return nil, &Error{Status: http.StatusUnprocessableEntity, Code: "BALL_HOLDER_NOT_IN_TEAM", Message: "O responsável pela bola deve ser membro do time ou externo ativo deste time."}
+	}
+	if err != nil {
+		return nil, err
+	}
+	t.Role = actorTeam.Role
+	return t, nil
 }

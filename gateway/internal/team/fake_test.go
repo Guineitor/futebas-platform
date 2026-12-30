@@ -27,12 +27,19 @@ type fakeMembership struct {
 	joinedAt time.Time
 }
 
+type fakeExternal struct {
+	teamID   string
+	nickname string
+	active   bool
+}
+
 type fakeRepo struct {
 	mu          sync.Mutex
 	seq         int
 	teams       map[string]*Team
 	users       map[string]fakeUser
 	memberships map[string]map[string]fakeMembership
+	externals   map[string]fakeExternal
 }
 
 func newFakeRepo() *fakeRepo {
@@ -40,6 +47,7 @@ func newFakeRepo() *fakeRepo {
 		teams:       make(map[string]*Team),
 		users:       make(map[string]fakeUser),
 		memberships: make(map[string]map[string]fakeMembership),
+		externals:   make(map[string]fakeExternal),
 	}
 }
 
@@ -158,6 +166,33 @@ func (r *fakeRepo) UpdateMemberRole(_ context.Context, teamID, userID, role stri
 	r.memberships[teamID][userID] = mem
 	m := r.member(teamID, userID, mem)
 	return &m, nil
+}
+
+func (r *fakeRepo) SetBallHolder(_ context.Context, teamID string, userID, externalID *string) (*Team, error) {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	t, ok := r.teams[teamID]
+	if !ok {
+		return nil, ErrBallHolderTargetNotInTeam
+	}
+	updated := *t
+	updated.BallHolder = nil
+	switch {
+	case userID != nil:
+		if _, ok := r.memberships[teamID][*userID]; !ok {
+			return nil, ErrBallHolderTargetNotInTeam
+		}
+		updated.BallHolder = &BallHolderInfo{Kind: "member", ID: *userID, Name: r.users[*userID].name}
+	case externalID != nil:
+		ext, ok := r.externals[*externalID]
+		if !ok || ext.teamID != teamID || !ext.active {
+			return nil, ErrBallHolderTargetNotInTeam
+		}
+		updated.BallHolder = &BallHolderInfo{Kind: "external", ID: *externalID, Name: ext.nickname}
+	}
+	r.teams[teamID] = &updated
+	out := updated
+	return &out, nil
 }
 
 func (r *fakeRepo) memberCount(teamID string) int {

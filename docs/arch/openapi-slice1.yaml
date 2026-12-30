@@ -357,7 +357,6 @@ paths:
           content:
             application/json:
               schema: { $ref: "#/components/schemas/Error" }
-        "422": { $ref: "#/components/responses/Unprocessable" }
 
   /api/teams/{teamId}/members/{userId}/role:
     patch:
@@ -658,6 +657,358 @@ paths:
             application/json:
               schema: { $ref: "#/components/schemas/Error" }
 
+  /api/teams/{teamId}/ball-holder:
+    patch:
+      tags: [Teams]
+      summary: Definir ou limpar quem está com a bola (exclusivo de presidente ou tesoureira)
+      security: [{ bearerAuth: [] }]
+      parameters: [{ $ref: "#/components/parameters/TeamId" }]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/SetBallHolderRequest" }
+      responses:
+        "200":
+          description: Racha atualizado com o responsável pela bola
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Team" }
+        "400": { $ref: "#/components/responses/BadRequest" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { $ref: "#/components/responses/NotFound" }
+        "422":
+          description: Alvo não é membro do time nem externo ativo do time (BALL_HOLDER_NOT_IN_TEAM)
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Error" }
+
+  /api/teams/{teamId}/externals:
+    get:
+      tags: [Teams]
+      summary: Listar externos fixos ativos do racha (todos os papéis com membership)
+      security: [{ bearerAuth: [] }]
+      parameters: [{ $ref: "#/components/parameters/TeamId" }]
+      responses:
+        "200":
+          description: Lista somente com externos active = true
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/ExternalsResponse" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+    post:
+      tags: [Teams]
+      summary: Adicionar externo fixo ao racha (todos os papéis com membership)
+      security: [{ bearerAuth: [] }]
+      parameters: [{ $ref: "#/components/parameters/TeamId" }]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/CreateExternalRequest" }
+      responses:
+        "201":
+          description: Externo fixo criado
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/ExternalParticipant" }
+        "400": { $ref: "#/components/responses/BadRequest" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "409":
+          description: Já existe externo ativo com o mesmo apelido case-insensitive neste racha (EXTERNAL_EXISTS)
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Error" }
+
+  /api/teams/{teamId}/externals/{externalId}:
+    delete:
+      tags: [Teams]
+      summary: Remover externo fixo do racha (soft-delete, todos os papéis com membership)
+      security: [{ bearerAuth: [] }]
+      parameters:
+        - { $ref: "#/components/parameters/TeamId" }
+        - { $ref: "#/components/parameters/ExternalId" }
+      responses:
+        "204":
+          description: Externo removido (active = false)
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404":
+          description: Externo inexistente, já inativo ou pertencente a outro racha (NOT_FOUND)
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Error" }
+
+  /api/teams/{teamId}/monthly-fees/externals/{externalId}/settle:
+    post:
+      tags: [Teams]
+      summary: Dar baixa manual da mensalidade de um externo fixo (somente tesoureira)
+      security: [{ bearerAuth: [] }]
+      description: Baixa idempotente preserva o paidAt original. A mensalidade de externo exige external_id ativo no time; se o externo ficou inativo após gerado e a linha ainda está PENDING, pode ter sido removida e retorna 404.
+      parameters:
+        - { $ref: "#/components/parameters/TeamId" }
+        - { $ref: "#/components/parameters/ExternalId" }
+      requestBody:
+        required: false
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/MonthlyFeeSettleRequest" }
+      responses:
+        "200":
+          description: Mensalidade do externo baixada (ou já paga, preservando paidAt original)
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [externalId, month, amountCents, status, paidAt]
+                properties:
+                  externalId: { type: string, format: uuid }
+                  month: { type: string, example: "2027-01" }
+                  amountCents: { type: integer, format: int64 }
+                  status: { type: string, enum: [PAID] }
+                  paidAt: { type: string, format: date-time }
+        "400": { $ref: "#/components/responses/BadRequest" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { $ref: "#/components/responses/NotFound" }
+
+  /api/teams/{teamId}/games/ensure-next:
+    post:
+      tags: [Booking]
+      summary: Garantir as 3 próximas ocorrências mensais do racha (qualquer papel com membership)
+      security: [{ bearerAuth: [] }]
+      description: |
+        Para `paymentFrequency = 'mensal'`, garante idempotentemente as 3 próximas ocorrências futuras de `weekday` + `startTime` e devolve a lista dos 3 próximos `Game` completos (criados ou reutilizados), com até 3 itens ordenados por `startsAt ASC`. Para `mensal` com `weekday` ou `startTime` inválidos, devolve `200 { "games": [] }` sem criar nada. Para `diaria`, NÃO persiste nada e devolve `200 { "games": [] }` (o cliente usa `GET /games?upcoming=true` e projeções locais).
+        Leitura fixada de `proximos-jogos` no mensal: usa diretamente `games` desta resposta (`slice(0, 2)` para exibir 2 cards), sem GET extra; após RSVP chama `ensure-next` novamente para recarregar do servidor.
+      parameters: [{ $ref: "#/components/parameters/TeamId" }]
+      requestBody:
+        required: false
+        content:
+          application/json:
+            schema: { type: object }
+      responses:
+        "200":
+          description: Lista dos 3 próximos jogos completos ordenados por startsAt ASC (ou lista vazia)
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [games]
+                properties:
+                  games:
+                    type: array
+                    maxItems: 3
+                    items: { $ref: "#/components/schemas/Game" }
+        "400": { $ref: "#/components/responses/BadRequest" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+
+  /api/teams/{teamId}/games/confirm-date:
+    post:
+      tags: [Booking]
+      summary: Confirmar data de jogo diário (somente presidente ou tesoureira)
+      security: [{ bearerAuth: [] }]
+      description: Devolve o jogo recém-criado ou o já existente no mesmo `team_id` e `starts_at` — sempre HTTP 200, sem duplicar e sem sobrescrever jogo existente.
+      parameters: [{ $ref: "#/components/parameters/TeamId" }]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [startsAt]
+              properties:
+                startsAt: { type: string, format: date-time }
+      responses:
+        "200":
+          description: Jogo criado ou já existente na mesma data para o time
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Game" }
+        "400":
+          description: Data inválida ou passada (startsAt <= now retorna VALIDATION_ERROR)
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Error" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403":
+          description: Papel membro sem permissão (FORBIDDEN_ROLE) ou não membro do time (FORBIDDEN)
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Error" }
+        "404": { $ref: "#/components/responses/NotFound" }
+
+  /api/teams/{teamId}/games/{gameId}/avulsos:
+    get:
+      tags: [Booking]
+      summary: Listar avulsos do jogo (qualquer membro do time)
+      security: [{ bearerAuth: [] }]
+      parameters:
+        - { $ref: "#/components/parameters/TeamId" }
+        - { $ref: "#/components/parameters/GameId" }
+      responses:
+        "200":
+          description: Lista de avulsos do jogo (avulsos = [] quando nenhum, para qualquer jogo pertencente ao time)
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/GameAvulsosResponse" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404":
+          description: Jogo inexistente ou pertencente a outro time (NOT_FOUND)
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Error" }
+    post:
+      tags: [Booking]
+      summary: Adicionar avulso ao jogo (qualquer membro do time, somente racha mensal)
+      security: [{ bearerAuth: [] }]
+      description: O amountCents gravado é snapshot de teams.valor_avulso_cents no momento do insert.
+      parameters:
+        - { $ref: "#/components/parameters/TeamId" }
+        - { $ref: "#/components/parameters/GameId" }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/CreateGameAvulsoRequest" }
+      responses:
+        "201":
+          description: Avulso criado com snapshot de valorAvulsoCents
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/GameAvulso" }
+        "400":
+          description: Nome inválido (VALIDATION_ERROR)
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Error" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { $ref: "#/components/responses/NotFound" }
+        "409":
+          description: Duplicidade case-insensitive de nome no mesmo jogo (AVULSO_EXISTS) ou lista fechada 48 horas antes do início (LIST_CLOSED)
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Error" }
+        "422":
+          description: Racha não é mensal e não permite avulsos de jogo (AVULSO_ONLY_MONTHLY)
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Error" }
+
+  /api/teams/{teamId}/avulsos/{avulsoId}/settle:
+    post:
+      tags: [Booking]
+      summary: Dar baixa em avulso do jogo (presidente ou tesoureira, idempotente)
+      security: [{ bearerAuth: [] }]
+      description: Baixa idempotente que preserva o paidAt original. Membro comum recebe 403 FORBIDDEN_ROLE.
+      parameters:
+        - { $ref: "#/components/parameters/TeamId" }
+        - { $ref: "#/components/parameters/AvulsoId" }
+      requestBody:
+        required: false
+        content:
+          application/json:
+            schema: { type: object }
+      responses:
+        "200":
+          description: Avulso pago (ou já pago, preservando paidAt original)
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/SettleGameAvulsoResponse" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { $ref: "#/components/responses/NotFound" }
+
+  /api/teams/{teamId}/payment-tasks:
+    get:
+      tags: [Tasks]
+      summary: Listar quitações por tarefa de um período (qualquer membro do time)
+      security: [{ bearerAuth: [] }]
+      description: Informar exatamente um entre `month` e `gameId` na query; enviar ambos ou nenhum retorna 400.
+      parameters:
+        - { $ref: "#/components/parameters/TeamId" }
+        - name: month
+          in: query
+          required: false
+          description: Mês YYYY-MM (exatamente um de month ou gameId é obrigatório na prática)
+          schema: { type: string, pattern: '^[0-9]{4}-(0[1-9]|1[0-2])$' }
+        - name: gameId
+          in: query
+          required: false
+          description: ID do jogo (exatamente um de month ou gameId é obrigatório na prática)
+          schema: { type: string, format: uuid }
+      responses:
+        "200":
+          description: Itens de quitação por tarefa do período
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/PaymentTasksResponse" }
+        "400":
+          description: Período ausente, ambíguo (month e gameId juntos) ou mal formatado (VALIDATION_ERROR)
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Error" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+    post:
+      tags: [Tasks]
+      summary: Confirmar ou substituir quitação por tarefa (presidente ou tesoureira, upsert idempotente)
+      security: [{ bearerAuth: [] }]
+      description: Upsert idempotente por alvo + período que substitui tarefa/nota do mesmo alvo + período sem duplicar linha, retornando sempre HTTP 200.
+      parameters: [{ $ref: "#/components/parameters/TeamId" }]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/CreatePaymentTaskRequest" }
+      responses:
+        "200":
+          description: Quitação por tarefa criada ou substituída (sempre HTTP 200)
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/PaymentTaskItem" }
+        "400":
+          description: Período ambíguo ou mal formatado, ou taskKey outros sem nota válida (VALIDATION_ERROR)
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Error" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403":
+          description: Papel membro sem permissão (FORBIDDEN_ROLE) ou não membro do time (FORBIDDEN)
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Error" }
+        "404":
+          description: gameId inexistente ou pertencente a outro time (NOT_FOUND)
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Error" }
+        "422":
+          description: Alvo não é membro ativo do time nem externo ativo do time (TARGET_NOT_IN_TEAM)
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Error" }
+
+  /api/teams/{teamId}/payment-tasks/{paymentTaskId}:
+    delete:
+      tags: [Tasks]
+      summary: Desfazer quitação por tarefa (presidente ou tesoureira, idempotente)
+      security: [{ bearerAuth: [] }]
+      description: Após checar membership e papel no teamId do path, apaga filtrando por team_id e retorna 204 sempre, mesmo quando paymentTaskId não existe, sem vazar cross-team.
+      parameters:
+        - { $ref: "#/components/parameters/TeamId" }
+        - { $ref: "#/components/parameters/PaymentTaskId" }
+      responses:
+        "204":
+          description: Quitação removida ou já inexistente neste time (idempotente)
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+
 components:
   securitySchemes:
     bearerAuth:
@@ -688,6 +1039,21 @@ components:
       schema: { type: string, format: uuid }
     TaskId:
       name: taskId
+      in: path
+      required: true
+      schema: { type: string, format: uuid }
+    ExternalId:
+      name: externalId
+      in: path
+      required: true
+      schema: { type: string, format: uuid }
+    PaymentTaskId:
+      name: paymentTaskId
+      in: path
+      required: true
+      schema: { type: string, format: uuid }
+    AvulsoId:
+      name: avulsoId
       in: path
       required: true
       schema: { type: string, format: uuid }
@@ -752,7 +1118,7 @@ components:
       properties:
         accessToken: { type: string }
         refreshToken: { type: string }
-        expiresIn: { type: integer, format: int64, description: Segundos de validade do access token }
+        expiresIn: { type: integer, format: int64, description: Segundos de validade do access token (3600 = 1 hora), example: 3600 }
         user: { $ref: "#/components/schemas/AuthUser" }
 
     Role:
@@ -770,7 +1136,7 @@ components:
     Team:
       type: object
       description: Racha. `paymentDueDay` é sempre `null` quando `paymentFrequency == 'diaria'`.
-      required: [id, name, kind, weekday, startTime, venueName, rentAmountCents, welcomeText, inviteCode, role, createdBy, createdAt, paymentFrequency]
+      required: [id, name, kind, weekday, startTime, venueName, rentAmountCents, welcomeText, inviteCode, role, createdBy, createdAt, paymentFrequency, valorAvulsoCents, ballHolder]
       properties:
         id: { type: string, format: uuid }
         name: { type: string }
@@ -788,6 +1154,8 @@ components:
         createdAt: { type: string, format: date-time }
         paymentFrequency: { $ref: "#/components/schemas/PaymentFrequency" }
         paymentDueDay: { type: integer, minimum: 1, maximum: 28, nullable: true }
+        valorAvulsoCents: { type: integer, format: int64, minimum: 0 }
+        ballHolder: { $ref: "#/components/schemas/BallHolder", nullable: true }
 
     CreateTeamRequest:
       type: object
@@ -805,6 +1173,7 @@ components:
           default: diaria
           description: Periodicidade do pagamento da quadra; default `diaria` quando omitido.
         paymentDueDay: { type: integer, minimum: 1, maximum: 28, nullable: true, description: Obrigatório (1..28) quando mensal; normalizado para null quando diaria. }
+        valorAvulsoCents: { type: integer, format: int64, minimum: 0, default: 0 }
 
     MonthlyFeesResponse:
       type: object
@@ -824,11 +1193,13 @@ components:
 
     MonthlyFeeItem:
       type: object
-      required: [userId, name, role, amountCents, status, paidAt]
+      required: [userId, externalId, isExternal, name, role, amountCents, status, paidAt]
       properties:
-        userId: { type: string, format: uuid }
+        userId: { type: string, format: uuid, nullable: true }
+        externalId: { type: string, format: uuid, nullable: true }
+        isExternal: { type: boolean, description: "userId preenchido/isExternal=false para membros; externalId preenchido/isExternal=true/role=null/userId=null para externos fixos." }
         name: { type: string }
-        role: { type: string, enum: [presidente, tesoureira, membro] }
+        role: { type: string, enum: [presidente, tesoureira, membro], nullable: true }
         amountCents: { type: integer, format: int64, minimum: 0 }
         status: { type: string, enum: [PENDING, PAID] }
         paidAt: { type: string, format: date-time, nullable: true }
@@ -992,6 +1363,129 @@ components:
         tasks:
           type: array
           items: { $ref: "#/components/schemas/Task" }
+
+    BallHolder:
+      type: object
+      required: [kind, id, name]
+      properties:
+        kind: { type: string, enum: [member, external] }
+        id: { type: string, format: uuid, description: userId quando kind=member, externalId quando kind=external }
+        name: { type: string }
+
+    SetBallHolderRequest:
+      type: object
+      description: Ambos omitidos ou null limpa o responsável pela bola; os dois preenchidos simultaneamente retorna 400 VALIDATION_ERROR.
+      properties:
+        userId: { type: string, format: uuid, nullable: true }
+        externalId: { type: string, format: uuid, nullable: true }
+
+    ExternalParticipant:
+      type: object
+      required: [id, teamId, nickname, active, createdAt]
+      properties:
+        id: { type: string, format: uuid }
+        teamId: { type: string, format: uuid }
+        nickname: { type: string }
+        active: { type: boolean }
+        createdAt: { type: string, format: date-time }
+
+    ExternalsResponse:
+      type: object
+      required: [externals]
+      properties:
+        externals:
+          type: array
+          items: { $ref: "#/components/schemas/ExternalParticipant" }
+
+    CreateExternalRequest:
+      type: object
+      required: [nickname]
+      properties:
+        nickname: { type: string, minLength: 2, maxLength: 80 }
+
+    GameAvulsoStatus:
+      type: string
+      enum: [PENDING, PAID]
+
+    GameAvulso:
+      type: object
+      required: [id, gameId, name, isFirstTime, amountCents, status, paidAt, createdAt]
+      properties:
+        id: { type: string, format: uuid }
+        gameId: { type: string, format: uuid }
+        name: { type: string }
+        isFirstTime: { type: boolean }
+        amountCents: { type: integer, format: int64, minimum: 0 }
+        status: { $ref: "#/components/schemas/GameAvulsoStatus" }
+        paidAt: { type: string, format: date-time, nullable: true }
+        createdAt: { type: string, format: date-time }
+
+    GameAvulsosResponse:
+      type: object
+      required: [avulsos]
+      properties:
+        avulsos:
+          type: array
+          items: { $ref: "#/components/schemas/GameAvulso" }
+
+    CreateGameAvulsoRequest:
+      type: object
+      required: [name]
+      properties:
+        name: { type: string, minLength: 2, maxLength: 80 }
+        isFirstTime: { type: boolean, default: false }
+
+    SettleGameAvulsoResponse:
+      type: object
+      required: [id, gameId, amountCents, status, paidAt]
+      properties:
+        id: { type: string, format: uuid }
+        gameId: { type: string, format: uuid }
+        amountCents: { type: integer, format: int64 }
+        status: { type: string, enum: [PAID] }
+        paidAt: { type: string, format: date-time }
+
+    PaymentTaskKey:
+      type: string
+      enum: [lavar_coletes, costurar_coletes, levar_bola, sumula_caixa, outros]
+
+    PaymentTaskTargetType:
+      type: string
+      enum: [member, external]
+
+    PaymentTaskItem:
+      type: object
+      required: [id, targetType, targetId, targetName, taskKey, taskLabel, note, confirmedBy, createdAt]
+      properties:
+        id: { type: string, format: uuid }
+        targetType: { $ref: "#/components/schemas/PaymentTaskTargetType" }
+        targetId: { type: string, format: uuid }
+        targetName: { type: string }
+        taskKey: { $ref: "#/components/schemas/PaymentTaskKey" }
+        taskLabel: { type: string }
+        note: { type: string }
+        confirmedBy: { type: string, format: uuid }
+        createdAt: { type: string, format: date-time }
+
+    PaymentTasksResponse:
+      type: object
+      required: [items]
+      properties:
+        items:
+          type: array
+          items: { $ref: "#/components/schemas/PaymentTaskItem" }
+
+    CreatePaymentTaskRequest:
+      type: object
+      description: "Exatamente um de month ou gameId deve ser informado (senão 400). taskKey='outros' exige note com 3..200 caracteres após trim (senão 400); demais keys permitem note vazio."
+      required: [targetType, targetId, taskKey]
+      properties:
+        month: { type: string, pattern: '^[0-9]{4}-(0[1-9]|1[0-2])$', example: "2027-01" }
+        gameId: { type: string, format: uuid }
+        targetType: { $ref: "#/components/schemas/PaymentTaskTargetType" }
+        targetId: { type: string, format: uuid }
+        taskKey: { $ref: "#/components/schemas/PaymentTaskKey" }
+        note: { type: string, maxLength: 200 }
 
     PatchTaskRequest:
       type: object

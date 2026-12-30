@@ -11,3 +11,8 @@ var MigrationSQL string
 //
 //go:embed migrations/003_payment_periodicity.sql
 var PaymentMigrationSQL string
+
+// Lote5MigrationSQL contém o DDL idempotente do Lote 5 (home, racha e jogos).
+//
+//go:embed migrations/004_lote5_home_racha_jogos.sql
+var Lote5MigrationSQL string

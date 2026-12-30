@@ -31,20 +31,29 @@ func (e *Error) Error() string { return e.Code + ": " + e.Message }
 
 // Team corresponde ao schema Team do OpenAPI; Role é o papel da usuária autenticada.
 type Team struct {
-	ID               string    `json:"id"`
-	Name             string    `json:"name"`
-	Kind             string    `json:"kind"`
-	Weekday          string    `json:"weekday"`
-	StartTime        string    `json:"startTime"`
-	VenueName        string    `json:"venueName"`
-	RentAmountCents  int64     `json:"rentAmountCents"`
-	WelcomeText      string    `json:"welcomeText"`
-	InviteCode       string    `json:"inviteCode"`
-	PaymentFrequency string    `json:"paymentFrequency"`
-	PaymentDueDay    *int      `json:"paymentDueDay"`
-	Role             string    `json:"role"`
-	CreatedBy        string    `json:"createdBy"`
-	CreatedAt        time.Time `json:"createdAt"`
+	ID               string          `json:"id"`
+	Name             string          `json:"name"`
+	Kind             string          `json:"kind"`
+	Weekday          string          `json:"weekday"`
+	StartTime        string          `json:"startTime"`
+	VenueName        string          `json:"venueName"`
+	RentAmountCents  int64           `json:"rentAmountCents"`
+	WelcomeText      string          `json:"welcomeText"`
+	InviteCode       string          `json:"inviteCode"`
+	PaymentFrequency string          `json:"paymentFrequency"`
+	PaymentDueDay    *int            `json:"paymentDueDay"`
+	ValorAvulsoCents int64           `json:"valorAvulsoCents"`
+	BallHolder       *BallHolderInfo `json:"ballHolder"`
+	Role             string          `json:"role"`
+	CreatedBy        string          `json:"createdBy"`
+	CreatedAt        time.Time       `json:"createdAt"`
+}
+
+// BallHolderInfo identifica o membro ou externo responsável atual pela bola.
+type BallHolderInfo struct {
+	Kind string `json:"kind"`
+	ID   string `json:"id"`
+	Name string `json:"name"`
 }
 
 // Member corresponde ao schema Member do OpenAPI.
@@ -67,7 +76,10 @@ type CreateTeamInput struct {
 	WelcomeText      string
 	PaymentFrequency string
 	PaymentDueDay    *int
+	ValorAvulsoCents int64 `json:"valorAvulsoCents"`
 }
+
+var ErrBallHolderTargetNotInTeam = errors.New("responsável pela bola não pertence ao time")
 
 // Repository define o acesso a dados necessário aos casos de uso de team.
 type Repository interface {
@@ -78,4 +90,5 @@ type Repository interface {
 	Join(ctx context.Context, teamID, userID string) (string, error)
 	ListMembers(ctx context.Context, teamID string) ([]Member, error)
 	UpdateMemberRole(ctx context.Context, teamID, userID, role string) (*Member, error)
+	SetBallHolder(ctx context.Context, teamID string, userID, externalID *string) (*Team, error)
 }

@@ -24,6 +24,7 @@ func RegisterRoutes(mux *http.ServeMux, h *Handler) {
 	mux.HandleFunc("GET /api/teams/{teamId}", h.getTeam)
 	mux.HandleFunc("GET /api/teams/{teamId}/members", h.listMembers)
 	mux.HandleFunc("PATCH /api/teams/{teamId}/members/{userId}/role", h.updateRole)
+	mux.HandleFunc("PATCH /api/teams/{teamId}/ball-holder", h.setBallHolder)
 }
 
 type createTeamRequest struct {
@@ -36,6 +37,12 @@ type createTeamRequest struct {
 	WelcomeText      string `json:"welcomeText"`
 	PaymentFrequency string `json:"paymentFrequency"`
 	PaymentDueDay    *int   `json:"paymentDueDay"`
+	ValorAvulsoCents int64  `json:"valorAvulsoCents"`
+}
+
+type setBallHolderRequest struct {
+	UserID     *string `json:"userId"`
+	ExternalID *string `json:"externalId"`
 }
 
 type joinTeamRequest struct {
@@ -106,6 +113,7 @@ func (h *Handler) createTeam(w http.ResponseWriter, r *http.Request) {
 		Name: body.Name, Kind: body.Kind, Weekday: body.Weekday, StartTime: body.StartTime,
 		VenueName: body.VenueName, RentAmountCents: *body.RentAmountCents, WelcomeText: body.WelcomeText,
 		PaymentFrequency: body.PaymentFrequency, PaymentDueDay: body.PaymentDueDay,
+		ValorAvulsoCents: body.ValorAvulsoCents,
 	})
 	if err != nil {
 		writeServiceError(w, err)
@@ -185,4 +193,21 @@ func (h *Handler) updateRole(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	writeJSON(w, http.StatusOK, m)
+}
+
+func (h *Handler) setBallHolder(w http.ResponseWriter, r *http.Request) {
+	userID, ok := requestUserID(w, r)
+	if !ok {
+		return
+	}
+	var body setBallHolderRequest
+	if !decodeBody(w, r, &body) {
+		return
+	}
+	t, err := h.svc.SetBallHolder(r.Context(), r.PathValue("teamId"), userID, body.UserID, body.ExternalID)
+	if err != nil {
+		writeServiceError(w, err)
+		return
+	}
+	writeJSON(w, http.StatusOK, t)
 }

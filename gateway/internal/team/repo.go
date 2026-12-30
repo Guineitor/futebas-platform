@@ -9,7 +9,10 @@ import (
 	"github.com/jackc/pgx/v5/pgxpool"
 )
 
-const teamColumns = `t.id, t.name, t.kind, t.weekday, t.start_time, t.venue_name, t.rent_amount_cents, t.welcome_text, t.invite_code, t.created_by, t.created_at, t.payment_frequency, t.payment_due_day`
+const teamColumns = `t.id, t.name, t.kind, t.weekday, t.start_time, t.venue_name, t.rent_amount_cents, t.welcome_text, t.invite_code, t.created_by, t.created_at, t.payment_frequency, t.payment_due_day, t.valor_avulso_cents,
+	CASE WHEN t.ball_holder_user_id IS NOT NULL THEN 'member' WHEN t.ball_holder_external_id IS NOT NULL THEN 'external' END,
+	COALESCE(t.ball_holder_user_id::text, t.ball_holder_external_id::text),
+	COALESCE((SELECT u.name FROM users u WHERE u.id = t.ball_holder_user_id), (SELECT e.nickname FROM team_externals e WHERE e.id = t.ball_holder_external_id))`
 const memberColumns = `m.user_id, u.name, u.email, m.role, m.created_at`
 
 type scanner interface {
@@ -25,10 +28,21 @@ func NewPgRepository(pool *pgxpool.Pool) *PgRepository { return &PgRepository{po
 
 func scanTeam(row scanner, extra ...any) (*Team, error) {
 	var t Team
-	dest := []any{&t.ID, &t.Name, &t.Kind, &t.Weekday, &t.StartTime, &t.VenueName, &t.RentAmountCents, &t.WelcomeText, &t.InviteCode, &t.CreatedBy, &t.CreatedAt, &t.PaymentFrequency, &t.PaymentDueDay}
+	var holderKind, holderID, holderName *string
+	dest := []any{&t.ID, &t.Name, &t.Kind, &t.Weekday, &t.StartTime, &t.VenueName, &t.RentAmountCents, &t.WelcomeText, &t.InviteCode, &t.CreatedBy, &t.CreatedAt, &t.PaymentFrequency, &t.PaymentDueDay, &t.ValorAvulsoCents, &holderKind, &holderID, &holderName}
 	dest = append(dest, extra...)
 	if err := row.Scan(dest...); err != nil {
 		return nil, err
+	}
+	if holderID != nil {
+		h := BallHolderInfo{ID: *holderID}
+		if holderKind != nil {
+			h.Kind = *holderKind
+		}
+		if holderName != nil {
+			h.Name = *holderName
+		}
+		t.BallHolder = &h
 	}
 	return &t, nil
 }
@@ -46,10 +60,10 @@ func (r *PgRepository) CreateTeam(ctx context.Context, t *Team) (*Team, error) {
 	}
 	defer func() { _ = tx.Rollback(ctx) }()
 
-	const insert = `INSERT INTO teams (name, kind, weekday, start_time, venue_name, rent_amount_cents, welcome_text, invite_code, created_by, payment_frequency, payment_due_day)
-		VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11)
-		RETURNING id, name, kind, weekday, start_time, venue_name, rent_amount_cents, welcome_text, invite_code, created_by, created_at, payment_frequency, payment_due_day`
-	created, err := scanTeam(tx.QueryRow(ctx, insert, t.Name, t.Kind, t.Weekday, t.StartTime, t.VenueName, t.RentAmountCents, t.WelcomeText, t.InviteCode, t.CreatedBy, t.PaymentFrequency, t.PaymentDueDay))
+	const insert = `INSERT INTO teams (name, kind, weekday, start_time, venue_name, rent_amount_cents, welcome_text, invite_code, created_by, payment_frequency, payment_due_day, valor_avulso_cents)
+		VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12)
+		RETURNING id, name, kind, weekday, start_time, venue_name, rent_amount_cents, welcome_text, invite_code, created_by, created_at, payment_frequency, payment_due_day, valor_avulso_cents, NULL::text, NULL::text, NULL::text`
+	created, err := scanTeam(tx.QueryRow(ctx, insert, t.Name, t.Kind, t.Weekday, t.StartTime, t.VenueName, t.RentAmountCents, t.WelcomeText, t.InviteCode, t.CreatedBy, t.PaymentFrequency, t.PaymentDueDay, t.ValorAvulsoCents))
 	if err != nil {
 		var pgErr *pgconn.PgError
 		if errors.As(err, &pgErr) && pgErr.Code == "23505" {
@@ -154,4 +168,24 @@ func (r *PgRepository) UpdateMemberRole(ctx context.Context, teamID, userID, rol
 		return nil, err
 	}
 	return m, nil
+}
+
+func (r *PgRepository) SetBallHolder(ctx context.Context, teamID string, userID, externalID *string) (*Team, error) {
+	query := `UPDATE teams AS t SET ball_holder_user_id = $2, ball_holder_external_id = $3
+		WHERE t.id = $1
+			AND ($2::uuid IS NULL OR EXISTS (SELECT 1 FROM memberships m WHERE m.team_id = t.id AND m.user_id = $2::uuid))
+			AND ($3::uuid IS NULL OR EXISTS (SELECT 1 FROM team_externals e WHERE e.team_id = t.id AND e.id = $3::uuid AND e.active = true))
+		RETURNING ` + teamColumns
+	t, err := scanTeam(r.pool.QueryRow(ctx, query, teamID, userID, externalID))
+	if errors.Is(err, pgx.ErrNoRows) {
+		return nil, ErrBallHolderTargetNotInTeam
+	}
+	var pgErr *pgconn.PgError
+	if errors.As(err, &pgErr) && pgErr.Code == "22P02" {
+		return nil, ErrBallHolderTargetNotInTeam
+	}
+	if err != nil {
+		return nil, err
+	}
+	return t, nil
 }
