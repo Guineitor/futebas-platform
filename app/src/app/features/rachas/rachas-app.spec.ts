@@ -110,7 +110,7 @@ describe('App integração com Rachas', () => {
     expect(el(fixture).querySelector('nav[aria-label="Navegação principal"]')).toBeTruthy();
     expect(el(fixture).querySelector('.mvp-logout-btn')).toBeNull();
     const tabs = Array.from(el(fixture).querySelectorAll<HTMLButtonElement>('nav.home-subtabs button'));
-    expect(tabs.map((btn) => btn.textContent?.trim())).toEqual(['Racha', 'Jogo', 'Caixa', 'Tarefas']);
+    expect(tabs.map((btn) => btn.textContent?.trim())).toEqual(['Racha', 'Jogos', 'Caixa', 'Tarefas']);
     expect(tabs[0].getAttribute('aria-pressed')).toBe('true');
 
     authMock.isAuthenticated.set(false);
