@@ -19,6 +19,7 @@ import (
 	"futebas/gateway/internal/booking"
 	"futebas/gateway/internal/fees"
 	"futebas/gateway/internal/ledger"
+	"futebas/gateway/internal/paymenttasks"
 	"futebas/gateway/internal/tasks"
 	"futebas/gateway/internal/team"
 	"futebas/gateway/internal/token"
@@ -30,12 +31,14 @@ func domainRegistrars(pool *pgxpool.Pool) []func(*http.ServeMux) {
 	tasksH := tasks.NewHandler(tasks.NewPgRepository(pool))
 	feesH := fees.NewHandler(fees.NewPgRepository(pool))
 	avulsosH := avulsos.NewHandler(avulsos.NewPgRepository(pool))
+	paymentTasksH := paymenttasks.NewHandler(paymenttasks.NewPgRepository(pool))
 	return []func(*http.ServeMux){
 		func(m *http.ServeMux) { booking.RegisterRoutes(m, bookingH) },
 		func(m *http.ServeMux) { ledger.RegisterRoutes(m, ledgerH) },
 		func(m *http.ServeMux) { tasks.RegisterRoutes(m, tasksH) },
 		func(m *http.ServeMux) { fees.RegisterRoutes(m, feesH) },
 		func(m *http.ServeMux) { avulsos.RegisterRoutes(m, avulsosH) },
+		func(m *http.ServeMux) { paymenttasks.RegisterRoutes(m, paymentTasksH) },
 	}
 }
 
