@@ -33,7 +33,13 @@
       }
 
       @if (games().length === 0) {
-        <p class="empty-state">Nenhum jogo futuro agendado. Crie o jogo da semana antes de gerar o rateio do aluguel.</p>
+        <p class="empty-state">
+          @if (isMonthly()) {
+            Nenhum jogo futuro agendado. A cobrança mensal é feita pela mensalidade na Home Racha, sem rateio por jogo.
+          } @else {
+            Nenhum jogo futuro agendado. Crie o jogo da semana antes de gerar o rateio do aluguel.
+          }
+        </p>
       } @else {
         <div class="field-group">
           <label for="game-select">Jogo do rateio</label>
