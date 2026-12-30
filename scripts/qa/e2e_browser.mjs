@@ -527,7 +527,10 @@ async function main() {
         const rowBefore = await findMemberRow(page, target.name);
         const sel = rowBefore.locator('select.member-role-select');
         const selectsVisible = await page.locator('select.member-role-select:visible').count();
-        await sel.waitFor({ state: 'visible', timeout: 8000 });
+        const found = await sel.waitFor({ state: 'visible', timeout: 8000 }).then(() => true).catch(() => false);
+        if (!found) {
+          return { ok: false, status: 'bug_reproduced', actual: { selectsVisibleForPres: selectsVisible, reason: 'select.member-role-select ausente' } };
+        }
         const [r1] = await Promise.all([
           page.waitForResponse((r) => r.request().method() === 'PATCH' && r.url().endsWith(`/members/${target.userId}/role`), { timeout: 15000 }),
           sel.selectOption('tesoureira'),
