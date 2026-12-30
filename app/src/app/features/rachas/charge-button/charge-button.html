@@ -1,13 +1,26 @@
 <div class="charge-actions">
-  <button
-    type="button"
-    class="charge-btn"
-    (click)="openWhatsapp()"
-    [attr.aria-label]="'Cobrar pagamento da quadra de ' + memberName()"
-  >
-    Cobrar pagamento da quadra
-  </button>
-  <button type="button" class="copy-charge-btn" (click)="copyMessage()">Copiar mensagem</button>
+  <div class="charge-buttons-row">
+    <div class="charge-buttons">
+      <button
+        type="button"
+        class="charge-btn icon-btn"
+        title="Cobrar pagamento da quadra"
+        [attr.aria-label]="'Cobrar pagamento de ' + memberName()"
+        (click)="openWhatsapp()"
+      >
+        <svg lucideHandCoins [size]="20" aria-hidden="true"></svg>
+      </button>
+      <button
+        type="button"
+        class="copy-charge-btn icon-btn"
+        title="Copiar mensagem"
+        [attr.aria-label]="'Copiar mensagem de cobrança de ' + memberName()"
+        (click)="copyMessage()"
+      >
+        <svg lucideCopy [size]="20" aria-hidden="true"></svg>
+      </button>
+    </div>
+  </div>
 
   @if (copyFeedback()) {
     <p role="status" class="copy-status">{{ copyFeedback() }}</p>

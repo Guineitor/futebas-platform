@@ -10,6 +10,7 @@ import {
 
 const EXACT_MESSAGE =
   'Olá, Ana! Sua cota da quadra (09/01/2027) é de R$ 22,22. Pode me passar quando conseguir acertar via Pix? Obrigado(a)!';
+const EXACT_URL = 'https://wa.me/?text=' + encodeURIComponent(EXACT_MESSAGE);
 
 const originalClipboardDescriptor = Object.getOwnPropertyDescriptor(navigator, 'clipboard');
 
@@ -25,12 +26,6 @@ async function renderButton() {
   fixture.detectChanges();
   await fixture.whenStable();
   return fixture;
-}
-
-function findButton(fixture: { nativeElement: HTMLElement }, selector: string): HTMLButtonElement {
-  const button = fixture.nativeElement.querySelector<HTMLButtonElement>(selector);
-  if (!button) throw new Error(`Botão não encontrado: ${selector}`);
-  return button;
 }
 
 afterEach(() => {
@@ -59,6 +54,7 @@ describe('funções puras de cobrança', () => {
 
   it('monta URL wa.me sem número no caminho e com round-trip exato', () => {
     const url = buildWhatsappUrl(EXACT_MESSAGE);
+    expect(url).toBe(EXACT_URL);
     expect(url.startsWith('https://wa.me/?text=')).toBe(true);
     expect(url.split('?text=')[0]).toBe('https://wa.me/');
     expect(url).not.toContain(' ');
@@ -76,33 +72,62 @@ describe('funções puras de cobrança', () => {
 });
 
 describe('ChargeButton', () => {
-  it('renderiza os dois botões com textos esperados e sem telefone no DOM', async () => {
+  it('renderiza cobrar (HandCoins) antes de copiar (Copy), só com ícones, titles, aria-labels e alvo >=44px', async () => {
     const fixture = await renderButton();
     const host: HTMLElement = fixture.nativeElement;
-    expect(host.querySelector('.charge-btn')?.textContent?.trim()).toBe('Cobrar pagamento da quadra');
-    expect(host.querySelector('.copy-charge-btn')?.textContent?.trim()).toBe('Copiar mensagem');
+    const buttons = Array.from(host.querySelectorAll<HTMLButtonElement>('.charge-buttons button'));
+
+    expect(buttons).toHaveLength(2);
+    const [chargeBtn, copyBtn] = buttons;
+    expect(chargeBtn?.getAttribute('aria-label')).toBe('Cobrar pagamento de Ana');
+    expect(chargeBtn?.getAttribute('title')).toBe('Cobrar pagamento da quadra');
+    expect(chargeBtn?.getAttribute('type')).toBe('button');
+    expect(chargeBtn?.querySelector('svg[lucideHandCoins]')).not.toBeNull();
+    expect(chargeBtn?.querySelector('svg[lucideCopy]')).toBeNull();
+    expect(chargeBtn?.textContent?.trim()).toBe('');
+
+    expect(copyBtn?.getAttribute('aria-label')).toBe('Copiar mensagem de cobrança de Ana');
+    expect(copyBtn?.getAttribute('title')).toBe('Copiar mensagem');
+    expect(copyBtn?.getAttribute('type')).toBe('button');
+    expect(copyBtn?.querySelector('svg[lucideCopy]')).not.toBeNull();
+    expect(copyBtn?.querySelector('svg[lucideHandCoins]')).toBeNull();
+    expect(copyBtn?.textContent?.trim()).toBe('');
+
+    for (const btn of buttons) {
+      expect(btn.classList.contains('icon-btn')).toBe(true);
+      const style = getComputedStyle(btn);
+      expect(style.minWidth).toBe('44px');
+      expect(style.minHeight).toBe('44px');
+    }
+
+    const group = host.querySelector<HTMLElement>('.charge-buttons');
+    expect(group).not.toBeNull();
+    if (group) {
+      const groupStyle = getComputedStyle(group);
+      expect(['inline-flex', 'flex']).toContain(groupStyle.display);
+      expect(groupStyle.flexDirection).toBe('row');
+      expect(groupStyle.justifyContent).toBe('flex-end');
+      expect(groupStyle.alignItems).toBe('center');
+    }
+
     expect(host.querySelectorAll('input, textarea')).toHaveLength(0);
     expect(host.textContent).not.toMatch(/telefone|phone/i);
   });
 
-  it('abre WhatsApp uma única vez em nova aba com noopener e sem telefone na URL', async () => {
+  it('abre WhatsApp uma única vez em nova aba com noopener e URL exata sem telefone', async () => {
     const openSpy = vi.spyOn(window, 'open').mockImplementation(() => null);
     const fixture = await renderButton();
 
-    findButton(fixture, '.charge-btn').click();
+    const chargeBtn = (fixture.nativeElement as HTMLElement).querySelector<HTMLButtonElement>('button[title="Cobrar pagamento da quadra"]');
+    expect(chargeBtn).not.toBeNull();
+    chargeBtn?.click();
     await fixture.whenStable();
 
     expect(openSpy).toHaveBeenCalledTimes(1);
-    const firstCall = openSpy.mock.calls[0];
-    if (!firstCall) throw new Error('window.open não foi chamado');
-    const [rawUrl, target, features] = firstCall;
-    const url = String(rawUrl);
-    expect(target).toBe('_blank');
-    expect(features).toBe('noopener');
+    expect(openSpy).toHaveBeenCalledWith(EXACT_URL, '_blank', 'noopener');
+    const url = String(openSpy.mock.calls[0]?.[0]);
     expect(url.split('?text=')[0]).toBe('https://wa.me/');
     expect(url).not.toContain('tel:');
-    expect(url).not.toContain('71999990000');
-    expect(decodeURIComponent(url.split('?text=')[1])).toBe(EXACT_MESSAGE);
   });
 
   it('copia a mensagem exata e exibe feedback em role=status', async () => {
@@ -110,7 +135,7 @@ describe('ChargeButton', () => {
     mockClipboard({ writeText });
     const fixture = await renderButton();
 
-    findButton(fixture, '.copy-charge-btn').click();
+    (fixture.nativeElement as HTMLElement).querySelector<HTMLButtonElement>('button[title="Copiar mensagem"]')?.click();
     await fixture.whenStable();
 
     expect(writeText).toHaveBeenCalledTimes(1);
@@ -120,25 +145,32 @@ describe('ChargeButton', () => {
     expect(fixture.nativeElement.querySelector('[data-testid="charge-message-fallback"]')).toBeNull();
   });
 
-  it('exibe fallback com a mensagem completa quando writeText rejeita, sem lançar erro', async () => {
-    const writeText = vi.fn().mockRejectedValue(new Error('denied'));
-    mockClipboard({ writeText });
-    const fixture = await renderButton();
+  it('exibe fallback com a mensagem completa quando writeText rejeita, sem rejeição não tratada', async () => {
+    const unhandled = vi.fn();
+    window.addEventListener('unhandledrejection', unhandled);
+    try {
+      const writeText = vi.fn().mockRejectedValue(new Error('denied'));
+      mockClipboard({ writeText });
+      const fixture = await renderButton();
 
-    findButton(fixture, '.copy-charge-btn').click();
-    await fixture.whenStable();
+      (fixture.nativeElement as HTMLElement).querySelector<HTMLButtonElement>('button[title="Copiar mensagem"]')?.click();
+      await fixture.whenStable();
 
-    const fallback = fixture.nativeElement.querySelector('[data-testid="charge-message-fallback"]');
-    expect(fallback?.textContent).toBe(EXACT_MESSAGE);
-    expect(fixture.nativeElement.textContent).toContain('Não foi possível copiar automaticamente.');
-    expect(fixture.nativeElement.querySelector('[role="status"]')).toBeNull();
+      const fallback = fixture.nativeElement.querySelector('[data-testid="charge-message-fallback"]');
+      expect(fallback?.textContent).toBe(EXACT_MESSAGE);
+      expect(fixture.nativeElement.textContent).toContain('Não foi possível copiar automaticamente.');
+      expect(fixture.nativeElement.querySelector('[role="status"]')).toBeNull();
+      expect(unhandled).not.toHaveBeenCalled();
+    } finally {
+      window.removeEventListener('unhandledrejection', unhandled);
+    }
   });
 
   it('exibe fallback sem erro quando navigator.clipboard está ausente', async () => {
     mockClipboard(undefined);
     const fixture = await renderButton();
 
-    findButton(fixture, '.copy-charge-btn').click();
+    (fixture.nativeElement as HTMLElement).querySelector<HTMLButtonElement>('button[title="Copiar mensagem"]')?.click();
     await fixture.whenStable();
 
     const fallback = fixture.nativeElement.querySelector('[data-testid="charge-message-fallback"]');
