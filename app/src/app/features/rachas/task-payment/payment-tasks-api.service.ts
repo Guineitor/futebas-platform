@@ -40,8 +40,11 @@ export class PaymentTasksApiService {
       taskKey: input.taskKey,
       note: (input.note ?? '').trim()
     };
-    if (input.month !== undefined) body.month = input.month;
-    if (input.gameId !== undefined) body.gameId = input.gameId;
+    if (input.month !== undefined) {
+      body.month = input.month;
+    } else if (input.gameId !== undefined) {
+      body.gameId = input.gameId;
+    }
     return this.http.post<PaymentTaskItem>(this.baseUrl(teamId), body, { headers: this.headers() });
   }
 

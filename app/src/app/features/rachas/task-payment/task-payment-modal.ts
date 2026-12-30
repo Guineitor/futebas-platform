@@ -82,6 +82,8 @@ export class TaskPaymentModal {
 
   protected close(): void {
     if (this.submitting()) return;
+    this.model.set({ taskKey: '', note: '' });
+    this.errorMessage.set('');
     this.closed.emit();
   }
 
