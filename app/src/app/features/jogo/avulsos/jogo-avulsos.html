@@ -23,7 +23,7 @@
       <p role="alert" class="alert-text">{{ actionError() }}</p>
     }
 
-    @if (!avulsos().length && !loadError()) {
+    @if (!avulsos().length && !loadError() && !loading()) {
       <p class="muted-text">Nenhum avulso adicionado ainda.</p>
     }
 

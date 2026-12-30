@@ -105,6 +105,9 @@ export class Jogo {
     required(path.guestName, { message: 'Informe o nome da convidada.' });
     minLength(path.guestName, 2, { message: 'O nome precisa ter pelo menos 2 caracteres.' });
     maxLength(path.guestName, 80, { message: 'Use no máximo 80 caracteres no nome.' });
+    validate(path.guestName, (ctx) =>
+      ctx.value().trim().length < 2 ? { kind: 'trimMinLength', message: 'Informe o nome da convidada (mínimo 2 letras).' } : null
+    );
   });
 
   protected onNextGameChange(game: { id: string; startsAt: string } | null): void {

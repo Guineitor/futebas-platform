@@ -95,21 +95,23 @@ export class JogoAvulsos {
     });
   }
 
-  async reload(): Promise<void> {
+  async reload(): Promise<boolean> {
     const seq = ++this.requestSeq;
     const teamId = this.teamContext.activeTeamId();
     const gameId = this.gameId();
-    if (!teamId || !gameId || this.isDaily()) return;
+    if (!teamId || !gameId || this.isDaily()) return false;
 
     this.loadingState.set(true);
     this.loadErrorState.set('');
     try {
       const list = await firstValueFrom(this.api.list(teamId, gameId));
       if (seq === this.requestSeq) this.avulsosState.set(list);
+      return true;
     } catch {
       if (seq === this.requestSeq) {
         this.loadErrorState.set('Não foi possível carregar os avulsos. Tente novamente.');
       }
+      return false;
     } finally {
       if (seq === this.requestSeq) this.loadingState.set(false);
     }
@@ -149,9 +151,11 @@ export class JogoAvulsos {
           await firstValueFrom(
             this.api.create(teamId, gameId, { name: value.name, isFirstTime: value.isFirstTime })
           );
-          this.avulsoModel.set({ ...EMPTY_AVULSO });
-          await this.reload();
-          this.modalOpen.set(false);
+          const reloaded = await this.reload();
+          if (reloaded) {
+            this.avulsoModel.set({ ...EMPTY_AVULSO });
+            this.modalOpen.set(false);
+          }
         } catch (err) {
           this.createError.set(apiErrorMessage(err, 'Não foi possível adicionar o avulso.'));
         } finally {
