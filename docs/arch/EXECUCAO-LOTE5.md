@@ -20,13 +20,13 @@ Atualizado pelo orquestrador a cada parada de lote (STOP). Prompts em `docs/arch
   - FUT-24, 25, 26, 27, 28, 29, 30 e 31 TODAS mergeadas na `main` com QA `APROVADO` (FUT-26 recebeu fix de 2 P2 em RSVP de externos; FUT-28 ajuste de select inicial da bola; FUT-29 reset de form e XOR de periodo; FUT-30 fix de 2 P2 de reatividade/`nextGameChange`).
   - Gates finais na `main` pós-Lote 2: Go gofmt vazio, vet OK, build OK, `go test -p 1 ./... -count=1` com Postgres real OK nos 9 pacotes (incluindo `avulsos`); Angular `npm run test:run` 33 arquivos / **206 testes passaram**; `npm run build` OK (`499,21 kB` sem warning).
   - P3 absorvido: **P3-02 confirmado corrigido** na FUT-24.
-- **Lote 3 (PRÓXIMO — iniciar SOMENTE após o usuário compactar e pedir para continuar Lote 3):**
-  - 3 histórias em 1 onda (teto 3 sessões). Criar worktrees de `main` (branch == nome da worktree); symlink `node_modules` nas duas de FE; para FUT-32 usar `db-fut32.sh` exportado e `run-fut32` com nota de DB exclusivo (DBs `fut32` e `qa32` já existem):
-    1. FUT-32: branch `fut-32-paymenttasks-backend` | `go-developer` | `docs/arch/issues/fut-32-a4-paymenttasks-backend-go.md` (toca `paymenttasks/**` + `main.go`/`main_test.go`; DB `futebas_test_fut32`). QA Go com `QA_DB_SUF=qa32` e testar absorção de P3 conforme prompt.
-    2. FUT-33: branch `fut-33-valor-avulso-form` | `frontend-angular` | `docs/arch/issues/fut-33-c1-valor-avulso-form-criacao-racha.md` (absorve **P3-04**: passar `docs/arch/issues/p3-04-paymentdueday-erro-sem-touched.md` como 4º arg do `mkqa.py`).
-    3. FUT-34: branch `fut-34-home-racha-externos-bola` | `frontend-angular` | `docs/arch/issues/fut-34-integracao-a2-a3-home-racha.md` (consome FUT-21, 24, 25, 28 já na `main`; atenção: P3 conhecido de FUT-28 — `membersResource.error()`/`externalsResource.error()` sem mensagem visual — opcional endurecer se tocar integração, sem sair do escopo).
-  - Ordem de merge sugerida: 32 → 33 → 34, rodar gates completos Go + Angular na `main` (Go usar URL de DB `futebas_test_main_l5` derivada de `db-env.sh`), atualizar este arquivo → **STOP 3** (parar para compactação).
-- **Lote 4 (PENDENTE, após STOP 3 + compactação):**
+- **Lote 3 (CONCLUÍDO — parado no STOP 3 aguardando compactação do usuário):**
+  - FUT-32, FUT-33 e FUT-34 TODAS mergeadas na `main` (`--no-ff`) com QA `APROVADO` (0 P2). Commit extra na `main`: `44e6ff2` inclui `DELETE` em `Access-Control-Allow-Methods` de `withAPICORS` + teste unitário (corrige preflight cross-origin de `DELETE` de payment-tasks e externos).
+  - **P3-04 confirmado corrigido** na FUT-33 (verificado por QA). P3-02 já estava na FUT-24.
+  - Nota operacional: scripts `db-fut32.sh`/`db-qa32.sh` foram corrigidos (tinham sofrido expansão `&` do `sed`); conteúdo correto é `export TEST_DATABASE_URL='postgres://futebas:futebas@localhost:5432/<db>?sslmode=disable'`. Nunca usar `sed` com `&` em URL sem escapar.
+  - Gates finais na `main` pós-Lote 3 (executados de fato): Go `gofmt -l` vazio, `go vet ./...` OK, `go build ./...` OK, `TEST_DATABASE_URL` (`futebas_test_main_l5`) `go test -p 1 ./... -count=1` OK nos 10 pacotes; Angular `npm run test:run` 34 arquivos / **230 testes passaram**; `npm run build` OK (`520,71 kB`). Warnings não bloqueantes de budget: initial `520,71 kB > 500 kB` e `rachas.css 4,25 kB > 4 kB` (`maximumError` são `1MB` e `8kB`, sem risco imediato).
+- **Lote 4 (PRÓXIMO — iniciar SOMENTE após o usuário compactar e pedir para continuar Lote 4):**
+  - 2 histórias em 1 onda (teto 3 sessões; criar worktrees de `main` atual, symlink `node_modules`, prompt em `run-fut35.md`/`run-fut36.md` com nota "não commitar / não adicionar app/node_modules", commit explícito pelo orquestrador antes de QA via `mkqa.py ... fe`):
   - FUT-35: branch `fut-35-home-racha-pagto-tarefa` | `frontend-angular` | `fut-35-integracao-a4-tarefa-na-home-racha.md` (proibido `app.spec.ts`).
   - FUT-36: branch `fut-36-jogos-integracao` | `frontend-angular` | `fut-36-integracao-final-guia-jogos.md` (cria `features/jogo/avulsos/**`, integra `Jogo`, única dona de `app.spec.ts`; consumir `<app-proximos-jogos>` output `nextGameChange` `NextGameInfo | null`, `<app-sortear-times>`, FUT-27 `/avulsos` e FUT-29 modal).
   - Merge 35 → 36, gates completos na `main`, atualizar arquivo → **STOP 4**.
@@ -36,8 +36,8 @@ Atualizado pelo orquestrador a cada parada de lote (STOP). Prompts em `docs/arch
   - Marcar este arquivo `CONCLUÍDO` e entregar **STOP 5 final** com resumo de tudo entregue, P3s fechados/pendentes e testes.
 
 ## P3 absorvidos e status
-- P3-01 → FUT-23 (corrigido); P3-03 → FUT-19 (corrigido); **P3-02 → FUT-24 (corrigido)**.
-- P3-04 → checar na FUT-33 (Lote 3); P3-05 → sessão própria no Lote 5; P3-06 → verificado não reproduzir (499,21 kB).
+- P3-01 → FUT-23 (corrigido); P3-03 → FUT-19 (corrigido); P3-02 → FUT-24 (corrigido); **P3-04 → FUT-33 (corrigido)**.
+- P3-05 → sessão própria no Lote 5; P3-06 → verificado não reproduzir (warning de budget, não erro).
 
 ## P3 novos abertos registrados (issues em `docs/arch/issues/`)
 - `P3-07` (`p3-07-creategame-sem-advisory-lock.md`): `CreateGame` legado sem advisory lock compartilhado com `ensure-next`.
