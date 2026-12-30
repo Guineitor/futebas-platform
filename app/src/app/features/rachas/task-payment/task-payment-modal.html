@@ -1,0 +1,65 @@
+@if (open()) {
+  <div class="modal-overlay">
+    <div
+      class="modal-panel"
+      role="dialog"
+      aria-modal="true"
+      aria-labelledby="task-payment-title"
+      (keydown.escape)="close()"
+    >
+      <header class="modal-header">
+        <h2 id="task-payment-title">Pagamento por tarefa</h2>
+        <button
+          type="button"
+          class="close-button"
+          aria-label="Fechar modal"
+          [disabled]="submitting()"
+          (click)="close()"
+        >
+          Fechar
+        </button>
+      </header>
+
+      <p class="member-line">Membro: {{ memberName() }}</p>
+
+      <form (submit)="onSubmit($event)" novalidate>
+        <div class="field-group">
+          <label for="task-payment-key">Tarefa</label>
+          <select id="task-payment-key" [formField]="form.taskKey">
+            <option value="">Selecione a tarefa</option>
+            @for (opt of taskOptions; track opt.key) {
+              <option [value]="opt.key">{{ opt.label }}</option>
+            }
+          </select>
+          @if (form.taskKey().invalid() && form.taskKey().touched()) {
+            <p class="field-error">{{ form.taskKey().errors()[0]?.message }}</p>
+          }
+        </div>
+
+        <div class="field-group">
+          <label for="task-payment-note">
+            Observação {{ taskKey() === 'outros' ? '(obrigatória)' : '(opcional)' }}
+          </label>
+          <textarea id="task-payment-note" [formField]="form.note" rows="3"></textarea>
+          @if (form.note().invalid() && form.note().touched()) {
+            <p class="field-error">{{ form.note().errors()[0]?.message }}</p>
+          }
+        </div>
+
+        @if (errorMessage()) {
+          <p role="alert" class="form-error">{{ errorMessage() }}</p>
+        }
+
+        <p class="info-note">
+          Confirmação feita por presidente ou tesoureira. Não altera o saldo da quadra nem recalcula cotas.
+        </p>
+
+        <div class="modal-actions">
+          <button type="submit" class="submit-button" [disabled]="submitting()">
+            Confirmar tarefa
+          </button>
+        </div>
+      </form>
+    </div>
+  </div>
+}
