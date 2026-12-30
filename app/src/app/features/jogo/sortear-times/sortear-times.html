@@ -1,0 +1,112 @@
+<button type="button" class="draw-trigger" (click)="openModal()">
+  <svg lucideShuffle [size]="20" aria-hidden="true"></svg>
+  <span>Sortear times</span>
+</button>
+
+@if (modalOpen()) {
+  <div class="draw-backdrop">
+    <section
+      class="draw-modal"
+      role="dialog"
+      aria-modal="true"
+      aria-labelledby="sortear-times-title"
+    >
+      <header class="draw-modal-header">
+        <h2 id="sortear-times-title">Sortear times</h2>
+        <button type="button" class="draw-secondary-btn" (click)="closeModal()">Fechar</button>
+      </header>
+
+      @if (loading()) {
+        <p role="status" class="draw-status">Carregando participantes...</p>
+      } @else if (loadError()) {
+        <p role="alert" class="draw-error">{{ loadError() }}</p>
+        <button type="button" class="draw-primary-btn" (click)="loadParticipants()">
+          Tentar novamente
+        </button>
+      } @else {
+        <p class="draw-count">Participantes: {{ participants().length }}</p>
+
+        @if (participants().length === 0) {
+          <p class="draw-empty">Nenhum participante confirmado ou avulso até o momento para sortear.</p>
+        }
+
+        <div class="draw-size-field">
+          <label for="draw-team-size">Tamanho do time</label>
+          <select id="draw-team-size" [formField]="form.size">
+            <option value="4">4</option>
+            <option value="5">5</option>
+            <option value="6">6</option>
+            <option value="7">7</option>
+          </select>
+        </div>
+
+        <div class="draw-actions">
+          <button
+            type="button"
+            class="draw-primary-btn"
+            [disabled]="participants().length === 0 || !form().valid()"
+            (click)="runDraw()"
+          >
+            {{ result() ? 'Re-sortear' : 'Sortear' }}
+          </button>
+          <button
+            type="button"
+            class="draw-secondary-btn"
+            [disabled]="!result() || participants().length === 0"
+            (click)="sendWhatsapp()"
+          >
+            Enviar no WhatsApp
+          </button>
+          <button
+            type="button"
+            class="draw-secondary-btn"
+            [disabled]="!result() || participants().length === 0"
+            (click)="copyText()"
+          >
+            Copiar texto
+          </button>
+        </div>
+
+        @if (result(); as draw) {
+          <div class="draw-results">
+            @for (team of draw.teams; track $index; let i = $index) {
+              <section class="draw-team-card">
+                <h3>Time {{ i + 1 }}</h3>
+                <ul>
+                  @for (name of team; track $index) {
+                    <li>{{ name }}</li>
+                  }
+                </ul>
+              </section>
+            }
+
+            @if (draw.nextGroup.length > 0) {
+              <section class="draw-next-group">
+                <h3>{{ nextGroupLabel }}</h3>
+                <p>{{ nextGroupReminder }}</p>
+                <ul>
+                  @for (name of draw.nextGroup; track $index) {
+                    <li>{{ name }}</li>
+                  }
+                </ul>
+              </section>
+            }
+          </div>
+        }
+
+        @if (copyFeedback()) {
+          <p role="status" class="copy-status">{{ copyFeedback() }}</p>
+        }
+
+        @if (copyFallback()) {
+          <div class="copy-fallback">
+            <p class="copy-fallback-hint">
+              Não foi possível copiar automaticamente. Selecione e copie o texto abaixo:
+            </p>
+            <textarea readonly [value]="whatsappText()" aria-label="Texto do sorteio para copiar"></textarea>
+          </div>
+        }
+      }
+    </section>
+  </div>
+}
