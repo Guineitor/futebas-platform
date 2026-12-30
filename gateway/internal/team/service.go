@@ -181,6 +181,9 @@ func (s *Service) UpdateRole(ctx context.Context, actorID, teamID, targetID, rol
 		return nil, &Error{Status: http.StatusForbidden, Code: "FORBIDDEN_ROLE", Message: "Somente a presidente pode alterar papéis."}
 	}
 	m, err := s.repo.UpdateMemberRole(ctx, teamID, targetID, role)
+	if errors.Is(err, ErrLastPresidentRequired) {
+		return nil, &Error{Status: http.StatusConflict, Code: "LAST_PRESIDENT_REQUIRED", Message: "O racha precisa manter pelo menos um presidente. Promova outro membro antes de rebaixar este."}
+	}
 	if err != nil {
 		return nil, err
 	}

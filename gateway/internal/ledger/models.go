@@ -14,8 +14,10 @@ const (
 	StatusPaid    = "PAID"
 	StatusVoid    = "VOID"
 
-	KindChargePayment = "charge_payment"
-	KindReversal      = "reversal"
+	KindChargePayment     = "charge_payment"
+	KindReversal          = "reversal"
+	KindMonthlyFeePayment = "monthly_fee_payment"
+	KindAvulsoPayment     = "avulso_payment"
 
 	DefaultReversalNote = "Estorno de baixa manual"
 )

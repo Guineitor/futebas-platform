@@ -70,7 +70,7 @@ func newPgEnv(t *testing.T) *pgEnv {
 	})
 
 	migs := []string{auth.MigrationSQL}
-	for _, f := range []string{"002_mvp_slice.sql", "003_payment_periodicity.sql", "004_lote5_home_racha_jogos.sql"} {
+	for _, f := range []string{"002_mvp_slice.sql", "003_payment_periodicity.sql", "004_lote5_home_racha_jogos.sql", "005_saldo_baixas_ledger.sql"} {
 		raw, err := os.ReadFile("../team/migrations/" + f)
 		if err != nil {
 			t.Fatalf("ler migration %s: %v", f, err)
@@ -288,8 +288,14 @@ func TestPgAvulsosFluxoCompletoIsolamentoESnapshot(t *testing.T) {
 		t.Fatalf("POST diário esperado 422 AVULSO_ONLY_MONTHLY: code=%d body=%s", code, body)
 	}
 
-	// Isolamento financeiro absoluto no banco real.
-	for _, tbl := range []string{"game_rsvps", "monthly_fees", "charges", "ledger_entries"} {
+	// Avulso creditado exatamente 1 vez no ledger apesar das 21 baixas (20 concorrentes + 1 repetida).
+	var avulsoSum int64
+	var avulsoLedgerCount int
+	if err := e.pool.QueryRow(context.Background(), `SELECT COUNT(*), COALESCE(SUM(signed_amount_cents), 0) FROM ledger_entries WHERE team_id = $1 AND kind = 'avulso_payment' AND game_avulso_id IS NOT NULL`, e.teamM).Scan(&avulsoLedgerCount, &avulsoSum); err != nil || avulsoLedgerCount != 1 || avulsoSum != 2500 {
+		t.Fatalf("ledger de avulso esperado 1 linha/2500, veio count=%d sum=%d err=%v", avulsoLedgerCount, avulsoSum, err)
+	}
+	// Isolamento das demais tabelas financeiras/RSVP no banco real.
+	for _, tbl := range []string{"game_rsvps", "monthly_fees", "charges"} {
 		if got := e.countRows(t, tbl); got != 0 {
 			t.Fatalf("tabela %s deveria continuar vazia, tem %d linhas", tbl, got)
 		}
@@ -299,5 +305,26 @@ func TestPgAvulsosFluxoCompletoIsolamentoESnapshot(t *testing.T) {
 	_ = e.pool.QueryRow(context.Background(), `SELECT rent_amount_cents FROM game_sessions WHERE id=$1`, e.gameM).Scan(&gameRent)
 	if teamRent != 50000 || gameRent != 50000 {
 		t.Fatalf("rent_amount_cents alterado: team=%d game=%d", teamRent, gameRent)
+	}
+}
+
+func TestPgAvulsoValorZeroNaoCreditaLedger(t *testing.T) {
+	e := newPgEnv(t)
+	if _, err := e.pool.Exec(context.Background(), `UPDATE teams SET valor_avulso_cents = 0 WHERE id = $1`, e.teamM); err != nil {
+		t.Fatal(err)
+	}
+	gameID := e.insertGame(t, e.teamM, e.closesM)
+	code, body := e.do(t, http.MethodPost, "/api/teams/"+e.teamM+"/games/"+gameID+"/avulsos", "mem", `{"name":"Avulso Zero"}`)
+	if code != http.StatusCreated {
+		t.Fatalf("create avulso zero: %d %s", code, body)
+	}
+	var a GameAvulso
+	_ = json.Unmarshal(body, &a)
+	code, body = e.do(t, http.MethodPost, "/api/teams/"+e.teamM+"/avulsos/"+a.ID+"/settle", "pres", `{}`)
+	if code != http.StatusOK {
+		t.Fatalf("settle avulso zero: %d %s", code, body)
+	}
+	if got := e.countRows(t, "ledger_entries"); got != 0 {
+		t.Fatalf("avulso com amount_cents=0 não deveria inserir ledger_entries, tem %d", got)
 	}
 }

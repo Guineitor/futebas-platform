@@ -164,6 +164,17 @@ func (r *fakeRepo) UpdateMemberRole(_ context.Context, teamID, userID, role stri
 	if !ok {
 		return nil, nil
 	}
+	if mem.role == RolePresidente && role != RolePresidente {
+		presidents := 0
+		for _, m := range r.memberships[teamID] {
+			if m.role == RolePresidente {
+				presidents++
+			}
+		}
+		if presidents <= 1 {
+			return nil, ErrLastPresidentRequired
+		}
+	}
 	mem.role = role
 	r.memberships[teamID][userID] = mem
 	m := r.member(teamID, userID, mem)

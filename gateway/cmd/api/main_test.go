@@ -374,7 +374,7 @@ func (e *journeyEnv) chargesAndLedger() {
 
 	chargesURL := "/api/teams/" + e.teamAID + "/games/" + e.gameID + "/charges"
 	expectStatus(e.t, e.request(http.MethodPost, chargesURL, e.tokenC, nil), http.StatusForbidden)
-	expectStatus(e.t, e.request(http.MethodPost, chargesURL, e.tokenA, nil), http.StatusForbidden)
+	expectStatus(e.t, e.request(http.MethodPost, chargesURL, e.tokenA, nil), http.StatusOK)
 
 	rec := e.request(http.MethodPost, chargesURL, e.tokenB, nil)
 	expectStatus(e.t, rec, http.StatusOK)

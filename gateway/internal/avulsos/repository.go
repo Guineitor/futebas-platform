@@ -93,17 +93,36 @@ RETURNING `+avulsoColumns, gameID, name, isFirstTime, amountCents, createdBy, no
 	return a, nil
 }
 
-// Settle atualiza apenas game_avulsos de forma atômica; COALESCE preserva paid_at/paid_by da primeira baixa.
+// Settle atualiza game_avulsos e credita ledger_entries na mesma transação; COALESCE preserva paid_at/paid_by da primeira baixa.
 func (r *PgRepository) Settle(ctx context.Context, teamID, avulsoID, userID string, now time.Time) (*GameAvulso, error) {
-	a, err := scanAvulso(r.pool.QueryRow(ctx, `UPDATE game_avulsos ga
-SET status = 'PAID', paid_at = COALESCE(ga.paid_at, $3), paid_by = COALESCE(ga.paid_by, $4)
-FROM game_sessions gs
-WHERE ga.id = $1 AND gs.id = ga.game_id AND gs.team_id = $2
-RETURNING ga.id, ga.game_id, ga.name, ga.is_first_time, ga.amount_cents, ga.status, ga.paid_at, ga.created_at`, avulsoID, teamID, now, userID))
+	tx, err := r.pool.Begin(ctx)
+	if err != nil {
+		return nil, err
+	}
+	defer func() { _ = tx.Rollback(ctx) }()
+
+	a, err := scanAvulso(tx.QueryRow(ctx, `WITH updated AS (
+    UPDATE game_avulsos ga
+    SET status = 'PAID', paid_at = COALESCE(ga.paid_at, $3), paid_by = COALESCE(ga.paid_by, $4)
+    FROM game_sessions gs
+    WHERE ga.id = $1 AND gs.id = ga.game_id AND gs.team_id = $2
+    RETURNING ga.id, ga.game_id, ga.name, ga.is_first_time, ga.amount_cents, ga.status, ga.paid_at, ga.created_at
+), ledger_insert AS (
+    INSERT INTO ledger_entries (id, team_id, kind, signed_amount_cents, note, created_by, game_avulso_id)
+    SELECT gen_random_uuid(), $2, 'avulso_payment', amount_cents, 'Baixa de avulso: ' || name, $4, id
+    FROM updated
+    WHERE amount_cents > 0
+    ON CONFLICT DO NOTHING
+)
+SELECT id, game_id, name, is_first_time, amount_cents, status, paid_at, created_at FROM updated`,
+		avulsoID, teamID, now, userID))
 	if errors.Is(err, pgx.ErrNoRows) {
 		return nil, ErrNotFound
 	}
 	if err != nil {
+		return nil, err
+	}
+	if err := tx.Commit(ctx); err != nil {
 		return nil, err
 	}
 	return a, nil

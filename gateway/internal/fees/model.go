@@ -6,6 +6,7 @@ import (
 )
 
 const (
+	RolePresidente = "presidente"
 	RoleTesoureira = "tesoureira"
 	StatusPending  = "PENDING"
 	StatusPaid     = "PAID"

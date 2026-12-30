@@ -23,42 +23,47 @@ func TestUnauthorizedSemBearer(t *testing.T) {
 	}
 }
 
-func TestRBACEstritoTesoureira(t *testing.T) {
+func TestRBACFinanceiroPresidenteETesoureira(t *testing.T) {
 	e := newTestEnv(t)
-	setupConfirmedRSVPs(e.repo, "game-a", 1)
+	setupConfirmedRSVPs(e.repo, "game-a", 2)
 	res, err := e.svc.GenerateCharges(t.Context(), teamA, "game-a", uTreasA)
 	if err != nil {
 		t.Fatalf("rateio tesoureira: %v", err)
 	}
-	cid := res.Charges[0].ID
+	cidPres := res.Charges[0].ID
+	cidTreas := res.Charges[1].ID
 
-	for _, roleUser := range []string{uPresA, uMemA} {
-		for _, action := range []string{"rateio", "settle", "reverse"} {
-			var path string
-			switch action {
-			case "rateio":
-				path = "/api/teams/" + teamA + "/games/game-a/charges"
-			case "settle":
-				path = "/api/teams/" + teamA + "/charges/" + cid + "/settle"
-			case "reverse":
-				path = "/api/teams/" + teamA + "/charges/" + cid + "/reverse"
-			}
-			code, raw := e.request(http.MethodPost, path, roleUser, nil)
-			e.mustCode(t, code, http.StatusForbidden, raw)
+	// membro recebe 403 FORBIDDEN_ROLE nas três ações, mas lê normalmente.
+	for _, actionPath := range []string{
+		"/api/teams/" + teamA + "/games/game-a/charges",
+		"/api/teams/" + teamA + "/charges/" + cidPres + "/settle",
+		"/api/teams/" + teamA + "/charges/" + cidPres + "/reverse",
+	} {
+		code, raw := e.request(http.MethodPost, actionPath, uMemA, nil)
+		e.mustCode(t, code, http.StatusForbidden, raw)
+		if errorCode(t, raw) != "FORBIDDEN_ROLE" {
+			t.Fatalf("membro deveria receber FORBIDDEN_ROLE, veio %s", string(raw))
 		}
-		// leitura permitida para qualquer membra
-		code, raw := e.request(http.MethodGet, "/api/teams/"+teamA+"/games/game-a/charges", roleUser, nil)
-		e.mustCode(t, code, http.StatusOK, raw)
-		code, raw = e.request(http.MethodGet, "/api/teams/"+teamA+"/ledger", roleUser, nil)
-		e.mustCode(t, code, http.StatusOK, raw)
 	}
+	code, raw := e.request(http.MethodGet, "/api/teams/"+teamA+"/games/game-a/charges", uMemA, nil)
+	e.mustCode(t, code, http.StatusOK, raw)
+	code, raw = e.request(http.MethodGet, "/api/teams/"+teamA+"/ledger", uMemA, nil)
+	e.mustCode(t, code, http.StatusOK, raw)
 
-	// tesoureira executa as três ações com sucesso
-	code, raw := e.request(http.MethodPost, "/api/teams/"+teamA+"/games/game-a/charges", uTreasA, nil)
+	// presidente executa rateio, baixa e estorno com sucesso.
+	code, raw = e.request(http.MethodPost, "/api/teams/"+teamA+"/games/game-a/charges", uPresA, nil)
 	e.mustCode(t, code, http.StatusOK, raw)
-	code, raw = e.request(http.MethodPost, "/api/teams/"+teamA+"/charges/"+cid+"/settle", uTreasA, nil)
+	code, raw = e.request(http.MethodPost, "/api/teams/"+teamA+"/charges/"+cidPres+"/settle", uPresA, nil)
 	e.mustCode(t, code, http.StatusOK, raw)
-	code, raw = e.request(http.MethodPost, "/api/teams/"+teamA+"/charges/"+cid+"/reverse", uTreasA, nil)
+	code, raw = e.request(http.MethodPost, "/api/teams/"+teamA+"/charges/"+cidPres+"/reverse", uPresA, nil)
+	e.mustCode(t, code, http.StatusOK, raw)
+
+	// tesoureira também executa as três ações com sucesso.
+	code, raw = e.request(http.MethodPost, "/api/teams/"+teamA+"/games/game-a/charges", uTreasA, nil)
+	e.mustCode(t, code, http.StatusOK, raw)
+	code, raw = e.request(http.MethodPost, "/api/teams/"+teamA+"/charges/"+cidTreas+"/settle", uTreasA, nil)
+	e.mustCode(t, code, http.StatusOK, raw)
+	code, raw = e.request(http.MethodPost, "/api/teams/"+teamA+"/charges/"+cidTreas+"/reverse", uTreasA, nil)
 	e.mustCode(t, code, http.StatusOK, raw)
 }
 

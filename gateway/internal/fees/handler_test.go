@@ -216,10 +216,12 @@ func TestSettleRBACIdempotenciaECrossTeam(t *testing.T) {
 		if rec := e.call(http.MethodGet, base, roleUser, nil); rec.Code != 200 {
 			t.Fatalf("%s deveria conseguir GET, veio %d", roleUser, rec.Code)
 		}
-		rec := e.call(http.MethodPost, base+"/"+uMem1+"/settle", roleUser, nil)
-		if rec.Code != 403 || errorCode(t, rec) != "FORBIDDEN_ROLE" {
-			t.Fatalf("%s settle esperado 403 FORBIDDEN_ROLE, veio %d %s", roleUser, rec.Code, rec.Body.String())
-		}
+	}
+	if rec := e.call(http.MethodPost, base+"/"+uMem1+"/settle", uMem1, nil); rec.Code != 403 || errorCode(t, rec) != "FORBIDDEN_ROLE" {
+		t.Fatalf("membro settle esperado 403 FORBIDDEN_ROLE, veio %d %s", rec.Code, rec.Body.String())
+	}
+	if rec := e.call(http.MethodPost, base+"/"+uMem1+"/settle", uPres, map[string]string{"month": "2027-02"}); rec.Code != 200 {
+		t.Fatalf("presidente settle esperado 200, veio %d %s", rec.Code, rec.Body.String())
 	}
 
 	rec := e.call(http.MethodPost, base+"/"+uMem1+"/settle", uTreas, map[string]string{"month": "2027-02"})

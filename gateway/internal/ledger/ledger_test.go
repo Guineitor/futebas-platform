@@ -115,3 +115,23 @@ func TestDisplayNameFallbackNomeEmailEGuest(t *testing.T) {
 		t.Fatalf("displayName incorreto: %v", got)
 	}
 }
+
+func TestGenerateChargesMensalBloqueadoMesmoComCobrancasAntigas(t *testing.T) {
+	e := newTestEnv(t)
+	e.repo.games["game-m"] = fakeGame{teamID: teamA, rentCents: 20000, frequency: "mensal"}
+	setupConfirmedRSVPs(e.repo, "game-m", 2)
+	e.repo.charges["old-1"] = Charge{ID: "old-1", TeamID: teamA, GameID: "game-m", RSVPID: "rsvp-001", AmountCents: 10000, Status: StatusPending}
+
+	code, raw := e.request(http.MethodPost, "/api/teams/"+teamA+"/games/game-m/charges", uPresA, nil)
+	e.mustCode(t, code, http.StatusUnprocessableEntity, raw)
+	if errorCode(t, raw) != "MONTHLY_USE_MONTHLY_FEES" {
+		t.Fatalf("esperado MONTHLY_USE_MONTHLY_FEES, veio %s", string(raw))
+	}
+	code, raw = e.request(http.MethodGet, "/api/teams/"+teamA+"/games/game-m/charges", uMemA, nil)
+	e.mustCode(t, code, http.StatusOK, raw)
+	var listed ChargesResponse
+	decodeInto(t, raw, &listed)
+	if len(listed.Charges) != 1 || listed.Charges[0].ID != "old-1" {
+		t.Fatalf("ListCharges deveria retornar cobranças antigas: %+v", listed)
+	}
+}

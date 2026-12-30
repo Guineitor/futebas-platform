@@ -14,8 +14,12 @@ CREATE TABLE IF NOT EXISTS teams (
     welcome_text text NOT NULL DEFAULT '',
     invite_code text UNIQUE NOT NULL,
     created_by uuid NOT NULL REFERENCES users(id),
-    created_at timestamptz NOT NULL DEFAULT now()
+    created_at timestamptz NOT NULL DEFAULT now(),
+    payment_frequency text NOT NULL DEFAULT 'diaria',
+    payment_due_day integer NULL
 );
+ALTER TABLE teams ADD COLUMN IF NOT EXISTS payment_frequency text NOT NULL DEFAULT 'diaria';
+ALTER TABLE teams ADD COLUMN IF NOT EXISTS payment_due_day integer NULL;
 CREATE TABLE IF NOT EXISTS memberships (
     team_id uuid NOT NULL REFERENCES teams(id) ON DELETE CASCADE,
     user_id uuid NOT NULL REFERENCES users(id) ON DELETE CASCADE,
@@ -59,12 +63,16 @@ CREATE TABLE IF NOT EXISTS ledger_entries (
     team_id uuid NOT NULL REFERENCES teams(id) ON DELETE CASCADE,
     charge_id uuid NULL REFERENCES charges(id),
     reverses_entry_id uuid NULL REFERENCES ledger_entries(id),
-    kind text NOT NULL CHECK (kind IN ('charge_payment', 'reversal')),
+    kind text CONSTRAINT ledger_entries_kind_check CHECK (kind IN ('charge_payment', 'reversal', 'monthly_fee_payment', 'avulso_payment')),
     signed_amount_cents BIGINT NOT NULL CHECK (signed_amount_cents <> 0),
     note text NOT NULL DEFAULT '',
     created_by uuid NOT NULL REFERENCES users(id),
-    created_at timestamptz NOT NULL DEFAULT now()
+    created_at timestamptz NOT NULL DEFAULT now(),
+    monthly_fee_id uuid NULL,
+    game_avulso_id uuid NULL
 );
+ALTER TABLE ledger_entries ADD COLUMN IF NOT EXISTS monthly_fee_id uuid NULL;
+ALTER TABLE ledger_entries ADD COLUMN IF NOT EXISTS game_avulso_id uuid NULL;
 CREATE UNIQUE INDEX IF NOT EXISTS ledger_entries_charge_payment_idx ON ledger_entries (charge_id) WHERE kind = 'charge_payment';
 CREATE UNIQUE INDEX IF NOT EXISTS ledger_entries_reversal_idx ON ledger_entries (reverses_entry_id) WHERE kind = 'reversal';
 `

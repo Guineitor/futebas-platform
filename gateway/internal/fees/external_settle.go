@@ -35,15 +35,20 @@ WHERE team_id = $1 AND id = $2 AND active = true)`, teamID, externalID).Scan(&is
 	}
 
 	out := &ExternalSettleResponse{ExternalID: externalID, Month: refMonth.Format("2006-01")}
-	err = tx.QueryRow(ctx, `UPDATE monthly_fees
-SET status = 'PAID', paid_at = COALESCE(paid_at, $4), paid_by = $5
-WHERE team_id = $1 AND external_id = $2 AND reference_month = $3 AND status = 'PENDING'
-RETURNING amount_cents, status, paid_at`, teamID, externalID, refMonth, paidAt, actorUserID).Scan(&out.AmountCents, &out.Status, &out.PaidAt)
-	if errors.Is(err, pgx.ErrNoRows) {
-		err = tx.QueryRow(ctx, `SELECT amount_cents, status, paid_at FROM monthly_fees
-WHERE team_id = $1 AND external_id = $2 AND reference_month = $3`,
-			teamID, externalID, refMonth).Scan(&out.AmountCents, &out.Status, &out.PaidAt)
-	}
+	err = tx.QueryRow(ctx, `WITH updated AS (
+    UPDATE monthly_fees
+    SET status = 'PAID', paid_at = COALESCE(paid_at, $4), paid_by = COALESCE(paid_by, $5)
+    WHERE team_id = $1 AND external_id = $2 AND reference_month = $3
+    RETURNING id, amount_cents, status, paid_at
+), ledger_insert AS (
+    INSERT INTO ledger_entries (id, team_id, kind, signed_amount_cents, note, created_by, monthly_fee_id)
+    SELECT gen_random_uuid(), $1, 'monthly_fee_payment', amount_cents, 'Baixa de mensalidade (externo)', $5, id
+    FROM updated
+    WHERE amount_cents > 0
+    ON CONFLICT DO NOTHING
+)
+SELECT amount_cents, status, paid_at FROM updated`,
+		teamID, externalID, refMonth, paidAt, actorUserID).Scan(&out.AmountCents, &out.Status, &out.PaidAt)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return nil, feeNotFoundError()
 	}

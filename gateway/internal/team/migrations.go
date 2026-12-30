@@ -16,3 +16,8 @@ var PaymentMigrationSQL string
 //
 //go:embed migrations/004_lote5_home_racha_jogos.sql
 var Lote5MigrationSQL string
+
+// LedgerBaixasMigrationSQL adiciona kinds e vínculos de baixa de mensalidade/avulso em ledger_entries.
+//
+//go:embed migrations/005_saldo_baixas_ledger.sql
+var LedgerBaixasMigrationSQL string
