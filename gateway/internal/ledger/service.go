@@ -38,19 +38,19 @@ func (s *Service) requireMember(ctx context.Context, teamID, userID string) erro
 	return err
 }
 
-func (s *Service) requireTreasurer(ctx context.Context, teamID, userID string) error {
+func (s *Service) requireFinanceRole(ctx context.Context, teamID, userID string) error {
 	role, err := s.memberRole(ctx, teamID, userID)
 	if err != nil {
 		return err
 	}
-	if role != RoleTesoureira {
-		return domainError(http.StatusForbidden, "FORBIDDEN_ROLE", "Somente a tesoureira pode executar esta ação.")
+	if role != RolePresidente && role != RoleTesoureira {
+		return domainError(http.StatusForbidden, "FORBIDDEN_ROLE", "Somente o presidente ou a tesoureira podem executar esta ação.")
 	}
 	return nil
 }
 
 func (s *Service) GenerateCharges(ctx context.Context, teamID, gameID, userID string) (*ChargesResponse, error) {
-	if err := s.requireTreasurer(ctx, teamID, userID); err != nil {
+	if err := s.requireFinanceRole(ctx, teamID, userID); err != nil {
 		return nil, err
 	}
 	return s.repo.GenerateCharges(ctx, teamID, gameID)
@@ -64,14 +64,14 @@ func (s *Service) ListCharges(ctx context.Context, teamID, gameID, userID string
 }
 
 func (s *Service) Settle(ctx context.Context, teamID, chargeID, userID string) (*Charge, error) {
-	if err := s.requireTreasurer(ctx, teamID, userID); err != nil {
+	if err := s.requireFinanceRole(ctx, teamID, userID); err != nil {
 		return nil, err
 	}
 	return s.repo.Settle(ctx, teamID, chargeID, userID)
 }
 
 func (s *Service) Reverse(ctx context.Context, teamID, chargeID, userID, note string) (*Charge, error) {
-	if err := s.requireTreasurer(ctx, teamID, userID); err != nil {
+	if err := s.requireFinanceRole(ctx, teamID, userID); err != nil {
 		return nil, err
 	}
 	note = strings.TrimSpace(note)

@@ -63,7 +63,7 @@ func newPgFeeEnv(t *testing.T) *pgFeeEnv {
 		bootstrap.Close()
 	})
 
-	for _, m := range []string{auth.MigrationSQL, team.MigrationSQL, team.PaymentMigrationSQL, team.Lote5MigrationSQL} {
+	for _, m := range []string{auth.MigrationSQL, team.MigrationSQL, team.PaymentMigrationSQL, team.Lote5MigrationSQL, team.LedgerBaixasMigrationSQL} {
 		if _, err := pool.Exec(ctx, m); err != nil {
 			t.Fatalf("aplicar migration: %v", err)
 		}
@@ -225,12 +225,13 @@ func TestPgExemploNumericoESemEscritaNoLedger(t *testing.T) {
 	if res.MonthlyTargetCents != 80000 || res.BaseAmountCents != 20000 || len(res.Fees) != 4 {
 		t.Fatalf("mês com 5 ocorrências incorreto: %+v", res)
 	}
-	// Isolamento contábil: nada em ledger_entries nem charges nos rachas testados.
+	// Baixa credita 20000 em ledger_entries (kind monthly_fee_payment) sem criar charges.
 	var ledgerCount, chargeCount int
-	_ = e.pool.QueryRow(context.Background(), `SELECT COUNT(*) FROM ledger_entries WHERE team_id = $1`, team4).Scan(&ledgerCount)
+	var ledgerSum int64
+	_ = e.pool.QueryRow(context.Background(), `SELECT COUNT(*), COALESCE(SUM(signed_amount_cents), 0) FROM ledger_entries WHERE team_id = $1 AND kind = 'monthly_fee_payment'`, team4).Scan(&ledgerCount, &ledgerSum)
 	_ = e.pool.QueryRow(context.Background(), `SELECT COUNT(*) FROM charges WHERE team_id = $1`, team4).Scan(&chargeCount)
-	if ledgerCount != 0 || chargeCount != 0 {
-		t.Fatalf("fees tocou ledger/charges: ledger=%d charges=%d", ledgerCount, chargeCount)
+	if ledgerCount != 1 || ledgerSum != 20000 || chargeCount != 0 {
+		t.Fatalf("ledger inesperado após baixa: ledger=%d sum=%d charges=%d", ledgerCount, ledgerSum, chargeCount)
 	}
 }
 

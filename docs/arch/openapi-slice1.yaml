@@ -320,9 +320,11 @@ paths:
       summary: Dar baixa manual da mensalidade de um membro
       security: [{ bearerAuth: [] }]
       description: |
-        Somente `tesoureira`: `presidente` e `membro` recebem `403 FORBIDDEN_ROLE`; quem não é membro do time recebe
+        `presidente` ou `tesoureira` podem dar baixa: `membro` recebe `403 FORBIDDEN_ROLE`; quem não é membro do time recebe
         `403 FORBIDDEN`. `userId` que não é membro do time recebe `404 NOT_FOUND`.
         Baixa repetida da mesma mensalidade é idempotente (`200` com `status: "PAID"` preservando o `paidAt` original).
+        Na mesma transação, quando `amountCents > 0`, credita `ledger_entries` com `kind = monthly_fee_payment` e
+        `signedAmountCents` positivo (vínculo `monthly_fee_id` com índice único parcial, sem crédito duplo). Não há endpoint de desfazer.
       parameters:
         - { $ref: "#/components/parameters/TeamId" }
         - { $ref: "#/components/parameters/UserId" }
@@ -348,7 +350,7 @@ paths:
         "400": { $ref: "#/components/responses/BadRequest" }
         "401": { $ref: "#/components/responses/Unauthorized" }
         "403":
-          description: Não é membra do time (FORBIDDEN) ou papel diferente de tesoureira (FORBIDDEN_ROLE)
+          description: Não é membra do time (FORBIDDEN) ou papel diferente de presidente/tesoureira (FORBIDDEN_ROLE)
           content:
             application/json:
               schema: { $ref: "#/components/schemas/Error" }
@@ -362,6 +364,9 @@ paths:
     patch:
       tags: [Teams]
       summary: Alterar papel de membro (somente presidente)
+      description: |
+        Somente `presidente` pode alterar papéis. Não permite rebaixar o último `presidente` ativo do racha
+        (retorna `409 LAST_PRESIDENT_REQUIRED` de forma atômica); promova outro membro a `presidente` antes.
       parameters:
         - { $ref: "#/components/parameters/TeamId" }
         - { $ref: "#/components/parameters/UserId" }
@@ -384,6 +389,11 @@ paths:
             application/json:
               schema: { $ref: "#/components/schemas/Error" }
         "404": { $ref: "#/components/responses/NotFound" }
+        "409":
+          description: Alvo é o único presidente do racha (LAST_PRESIDENT_REQUIRED)
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Error" }
 
   /api/teams/{teamId}/games:
     post:
@@ -487,8 +497,13 @@ paths:
   /api/teams/{teamId}/games/{gameId}/charges:
     post:
       tags: [Ledger]
-      summary: Gerar rateio do aluguel (somente tesoureira, idempotente)
-      description: Divide `rentAmountCents` igualmente entre confirmados no momento; resto em centavos distribuído +1 às primeiras `rem` cobranças ordenadas por `rsvp_id`. Reexecução retorna o rateio vigente sem duplicar nem reescrever cobranças `PAID`/`VOID`.
+      summary: Gerar rateio do aluguel em racha diário (presidente ou tesoureira, idempotente)
+      description: |
+        Permitido a `presidente` ou `tesoureira` (`membro` recebe `403 FORBIDDEN_ROLE`).
+        Em racha `diaria`, divide `rentAmountCents` igualmente entre confirmados no momento; resto em centavos distribuído
+        +1 às primeiras `rem` cobranças ordenadas por `rsvp_id`. Reexecução retorna o rateio vigente sem duplicar nem
+        reescrever cobranças `PAID`/`VOID`. Em racha `mensal`, retorna `422 MONTHLY_USE_MONTHLY_FEES` (mesmo com charges
+        antigas) e não grava cobranças: cobre-se pela mensalidade mensal (`monthly-fees`).
       parameters:
         - { $ref: "#/components/parameters/TeamId" }
         - { $ref: "#/components/parameters/GameId" }
@@ -502,13 +517,13 @@ paths:
         "403": { $ref: "#/components/responses/Forbidden" }
         "404": { $ref: "#/components/responses/NotFound" }
         "422":
-          description: Sem confirmadas para ratear (NO_CONFIRMED_RSVP) ou valor inválido
+          description: Racha mensal (MONTHLY_USE_MONTHLY_FEES), sem confirmadas (NO_CONFIRMED_RSVP) ou valor inválido
           content:
             application/json:
               schema: { $ref: "#/components/schemas/Error" }
     get:
       tags: [Ledger]
-      summary: Listar cobranças do rateio do jogo (qualquer membra)
+      summary: Listar cobranças do rateio do jogo (qualquer membra, inclusive em racha mensal)
       parameters:
         - { $ref: "#/components/parameters/TeamId" }
         - { $ref: "#/components/parameters/GameId" }
@@ -525,7 +540,7 @@ paths:
   /api/teams/{teamId}/charges/{chargeId}/settle:
     post:
       tags: [Ledger]
-      summary: Baixa manual de Pix (somente tesoureira, transacional e idempotente)
+      summary: Baixa manual de Pix (presidente ou tesoureira, transacional e idempotente)
       description: Grava `ledger_entries` (`kind = charge_payment`, `signedAmountCents` positivo) e marca `PAID` na mesma transação. Se já `PAID`, retorna `200` sem inserir nova entrada. Se `VOID`, retorna `409 CHARGE_VOID`.
       parameters:
         - { $ref: "#/components/parameters/TeamId" }
@@ -548,7 +563,7 @@ paths:
   /api/teams/{teamId}/charges/{chargeId}/reverse:
     post:
       tags: [Ledger]
-      summary: Estornar baixa manual por lançamento reverso (somente tesoureira)
+      summary: Estornar baixa manual por lançamento reverso (presidente ou tesoureira)
       description: Nunca edita nem apaga `ledger_entries`. Insere linha `kind = reversal` com `signedAmountCents` negativo e `reversesEntryId` da baixa original, e marca cobrança `VOID`. Estorno repetido retorna `409 ALREADY_REVERSED`.
       parameters:
         - { $ref: "#/components/parameters/TeamId" }
@@ -580,7 +595,7 @@ paths:
     get:
       tags: [Ledger]
       summary: Saldo interno e extrato do racha (qualquer membra)
-      description: "`balanceCents` é sempre `COALESCE(SUM(signed_amount_cents), 0)` das entradas do `team_id`. Saldo interno do racha, sem qualquer relação com Stripe."
+      description: "`balanceCents` é sempre `COALESCE(SUM(signed_amount_cents), 0)` das entradas do `team_id` (inclui baixas de mensalidade, avulsos e cobranças, menos estornos). Saldo interno do racha, sem qualquer relação com Stripe. Payment-tasks não alteram este saldo."
       parameters:
         - { $ref: "#/components/parameters/TeamId" }
         - name: limit
@@ -741,9 +756,12 @@ paths:
   /api/teams/{teamId}/monthly-fees/externals/{externalId}/settle:
     post:
       tags: [Teams]
-      summary: Dar baixa manual da mensalidade de um externo fixo (somente tesoureira)
+      summary: Dar baixa manual da mensalidade de um externo fixo (presidente ou tesoureira)
       security: [{ bearerAuth: [] }]
-      description: Baixa idempotente preserva o paidAt original. A mensalidade de externo exige external_id ativo no time; se o externo ficou inativo após gerado e a linha ainda está PENDING, pode ter sido removida e retorna 404.
+      description: |
+        `presidente` ou `tesoureira` (`membro` recebe `403 FORBIDDEN_ROLE`). Baixa idempotente preserva o paidAt original.
+        A mensalidade de externo exige external_id ativo no time; se o externo ficou inativo após gerado e a linha ainda está PENDING, pode ter sido removida e retorna 404.
+        Na mesma transação, quando `amountCents > 0`, credita `ledger_entries` (`monthly_fee_payment`, `monthly_fee_id`) sem duplicar em baixas repetidas/concorrentes.
       parameters:
         - { $ref: "#/components/parameters/TeamId" }
         - { $ref: "#/components/parameters/ExternalId" }
@@ -901,7 +919,11 @@ paths:
       tags: [Booking]
       summary: Dar baixa em avulso do jogo (presidente ou tesoureira, idempotente)
       security: [{ bearerAuth: [] }]
-      description: Baixa idempotente que preserva o paidAt original. Membro comum recebe 403 FORBIDDEN_ROLE.
+      description: |
+        Baixa idempotente que preserva o paidAt original. Membro comum recebe 403 FORBIDDEN_ROLE.
+        Na mesma transação, quando `amountCents > 0`, credita `ledger_entries` com `kind = avulso_payment`,
+        `signedAmountCents` positivo e vínculo `game_avulso_id` (único por avulso, sem crédito duplo em baixas concorrentes).
+        Não há endpoint de desfazer.
       parameters:
         - { $ref: "#/components/parameters/TeamId" }
         - { $ref: "#/components/parameters/AvulsoId" }
@@ -1303,7 +1325,7 @@ components:
 
     LedgerEntryKind:
       type: string
-      enum: [charge_payment, reversal]
+      enum: [charge_payment, reversal, monthly_fee_payment, avulso_payment]
 
     LedgerEntry:
       type: object
@@ -1314,7 +1336,7 @@ components:
         chargeId: { type: string, format: uuid, nullable: true }
         reversesEntryId: { type: string, format: uuid, nullable: true }
         kind: { $ref: "#/components/schemas/LedgerEntryKind" }
-        signedAmountCents: { type: integer, format: int64, description: Positivo em charge_payment, negativo em reversal }
+        signedAmountCents: { type: integer, format: int64, description: Positivo em charge_payment, monthly_fee_payment e avulso_payment; negativo em reversal }
         note: { type: string }
         displayName: { type: string, description: Nome da jogadora/convidada associada quando houver cobrança }
         createdBy: { type: string, format: uuid }

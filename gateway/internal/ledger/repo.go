@@ -73,12 +73,20 @@ func (r *PgRepository) GenerateCharges(ctx context.Context, teamID, gameID strin
 	defer tx.Rollback(ctx)
 
 	var rentCents int64
-	err = tx.QueryRow(ctx, `SELECT rent_amount_cents FROM game_sessions WHERE id = $1 AND team_id = $2 FOR UPDATE`, gameID, teamID).Scan(&rentCents)
+	var frequency string
+	err = tx.QueryRow(ctx, `SELECT gs.rent_amount_cents, t.payment_frequency
+FROM game_sessions gs
+JOIN teams t ON t.id = gs.team_id
+WHERE gs.id = $1 AND gs.team_id = $2
+FOR UPDATE OF gs`, gameID, teamID).Scan(&rentCents, &frequency)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return nil, gameNotFoundError()
 	}
 	if err != nil {
 		return nil, err
+	}
+	if frequency == "mensal" {
+		return nil, domainError(http.StatusUnprocessableEntity, "MONTHLY_USE_MONTHLY_FEES", "Racha mensal deve cobrar pela mensalidade mensal (monthly-fees), não por rateio de jogo.")
 	}
 
 	existing, err := queryCharges(ctx, tx, teamID, gameID)

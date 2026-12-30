@@ -157,14 +157,52 @@ func (r *PgRepository) ListMembers(ctx context.Context, teamID string) ([]Member
 }
 
 func (r *PgRepository) UpdateMemberRole(ctx context.Context, teamID, userID, role string) (*Member, error) {
-	query := `UPDATE memberships AS m SET role = $3 FROM users u
-		WHERE u.id = m.user_id AND m.team_id = $1 AND m.user_id = $2
-		RETURNING ` + memberColumns
-	m, err := scanMember(r.pool.QueryRow(ctx, query, teamID, userID, role))
+	tx, err := r.pool.Begin(ctx)
+	if err != nil {
+		return nil, err
+	}
+	defer func() { _ = tx.Rollback(ctx) }()
+
+	// Serializa mudanças de papel do time para proteger a contagem de presidentes.
+	var lockedTeamID string
+	err = tx.QueryRow(ctx, `SELECT id FROM teams WHERE id = $1 FOR UPDATE`, teamID).Scan(&lockedTeamID)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return nil, nil
 	}
 	if err != nil {
+		return nil, err
+	}
+
+	var currentRole string
+	err = tx.QueryRow(ctx, `SELECT role FROM memberships WHERE team_id = $1 AND user_id = $2 FOR UPDATE`, teamID, userID).Scan(&currentRole)
+	if errors.Is(err, pgx.ErrNoRows) {
+		return nil, nil
+	}
+	if err != nil {
+		return nil, err
+	}
+
+	if currentRole == RolePresidente && role != RolePresidente {
+		var presidents int
+		if err := tx.QueryRow(ctx, `SELECT COUNT(*) FROM memberships WHERE team_id = $1 AND role = $2`, teamID, RolePresidente).Scan(&presidents); err != nil {
+			return nil, err
+		}
+		if presidents <= 1 {
+			return nil, ErrLastPresidentRequired
+		}
+	}
+
+	query := `UPDATE memberships AS m SET role = $3 FROM users u
+		WHERE u.id = m.user_id AND m.team_id = $1 AND m.user_id = $2
+		RETURNING ` + memberColumns
+	m, err := scanMember(tx.QueryRow(ctx, query, teamID, userID, role))
+	if errors.Is(err, pgx.ErrNoRows) {
+		return nil, nil
+	}
+	if err != nil {
+		return nil, err
+	}
+	if err := tx.Commit(ctx); err != nil {
 		return nil, err
 	}
 	return m, nil

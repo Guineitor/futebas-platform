@@ -110,6 +110,10 @@ func newPool(dbURL string) (*pgxpool.Pool, error) {
 		pool.Close()
 		return nil, fmt.Errorf("aplicar migration lote 5: %w", err)
 	}
+	if _, err := pool.Exec(ctx, team.LedgerBaixasMigrationSQL); err != nil {
+		pool.Close()
+		return nil, fmt.Errorf("aplicar migration saldo baixas ledger: %w", err)
+	}
 	return pool, nil
 }
 

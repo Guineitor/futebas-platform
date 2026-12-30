@@ -72,19 +72,24 @@ func TestPG_RBACCrossTeamENonMember(t *testing.T) {
 	decodeInto(t, raw, &res)
 	cid := res.Charges[0].ID
 
-	for _, u := range []string{"presA", "membA"} {
-		if c, _ := e.do(u, http.MethodPost, path, nil); c != http.StatusForbidden {
-			t.Fatalf("POST charges por %s deveria ser 403", u)
+	// presidente pode gerar, baixar e estornar em time diário.
+	if c, raw := e.do("presA", http.MethodPost, path, nil); c != http.StatusOK {
+		t.Fatalf("POST charges por presidente deveria ser 200, veio %d %s", c, raw)
+	}
+	if c, raw := e.do("presA", http.MethodPost, "/api/teams/"+e.teamA+"/charges/"+cid+"/settle", nil); c != http.StatusOK {
+		t.Fatalf("settle por presidente deveria ser 200, veio %d %s", c, raw)
+	}
+	if c, raw := e.do("presA", http.MethodPost, "/api/teams/"+e.teamA+"/charges/"+cid+"/reverse", nil); c != http.StatusOK {
+		t.Fatalf("reverse por presidente deveria ser 200, veio %d %s", c, raw)
+	}
+	// membro recebe 403 nas ações financeiras e 200 na leitura.
+	for _, sub := range []string{path, "/api/teams/" + e.teamA + "/charges/" + cid + "/settle", "/api/teams/" + e.teamA + "/charges/" + cid + "/reverse"} {
+		if c, _ := e.do("membA", http.MethodPost, sub, nil); c != http.StatusForbidden {
+			t.Fatalf("POST %s por membro deveria ser 403", sub)
 		}
-		if c, _ := e.do(u, http.MethodPost, "/api/teams/"+e.teamA+"/charges/"+cid+"/settle", nil); c != http.StatusForbidden {
-			t.Fatalf("settle por %s deveria ser 403", u)
-		}
-		if c, _ := e.do(u, http.MethodPost, "/api/teams/"+e.teamA+"/charges/"+cid+"/reverse", nil); c != http.StatusForbidden {
-			t.Fatalf("reverse por %s deveria ser 403", u)
-		}
-		if c, _ := e.do(u, http.MethodGet, path, nil); c != http.StatusOK {
-			t.Fatalf("GET charges por %s deveria ser 200", u)
-		}
+	}
+	if c, _ := e.do("membA", http.MethodGet, path, nil); c != http.StatusOK {
+		t.Fatalf("GET charges por membro deveria ser 200")
 	}
 	if c, _ := e.do("outA", http.MethodGet, path, nil); c != http.StatusForbidden {
 		t.Fatalf("outA GET charges deveria ser 403")
@@ -197,5 +202,46 @@ func assertPGReverseAndConflicts(t *testing.T, e *pgEnv, cid, cid2 string, amoun
 	decodeInto(t, raw, &limited)
 	if limited.BalanceCents != 0 || len(limited.Entries) != 1 {
 		t.Fatalf("saldo/limit incorretos: %+v", limited)
+	}
+}
+
+func TestPG_GenerateChargesMensalBloqueadoEDiariaLiberado(t *testing.T) {
+	e := newPgEnv(t)
+	ctx := t.Context()
+	if _, err := e.pool.Exec(ctx, `UPDATE teams SET payment_frequency = 'mensal', payment_due_day = 10 WHERE id = $1`, e.teamA); err != nil {
+		t.Fatal(err)
+	}
+	gameMensal := e.insertGame(ctx, t, e.teamA, 20000)
+	e.insertGuestRSVP(ctx, t, gameMensal, "Confirmada Mensal", "confirmed")
+	// Simula cobrança antiga já existente no jogo mensal: mesmo assim deve bloquear e não criar novas.
+	var rsvpID string
+	if err := e.pool.QueryRow(ctx, `SELECT id FROM game_rsvps WHERE game_id = $1`, gameMensal).Scan(&rsvpID); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := e.pool.Exec(ctx, `INSERT INTO charges (team_id, game_id, rsvp_id, amount_cents) VALUES ($1, $2, $3, 20000)`, e.teamA, gameMensal, rsvpID); err != nil {
+		t.Fatal(err)
+	}
+
+	code, raw := e.do("presA", http.MethodPost, "/api/teams/"+e.teamA+"/games/"+gameMensal+"/charges", nil)
+	if code != http.StatusUnprocessableEntity || errorCode(t, raw) != "MONTHLY_USE_MONTHLY_FEES" {
+		t.Fatalf("esperado 422 MONTHLY_USE_MONTHLY_FEES em mensal, veio %d %s", code, raw)
+	}
+	var countMensal int
+	if err := e.pool.QueryRow(ctx, `SELECT count(*) FROM charges WHERE game_id = $1`, gameMensal).Scan(&countMensal); err != nil || countMensal != 1 {
+		t.Fatalf("charges do mensal foram alteradas: count=%d err=%v", countMensal, err)
+	}
+	if code, _ := e.do("membA", http.MethodGet, "/api/teams/"+e.teamA+"/games/"+gameMensal+"/charges", nil); code != http.StatusOK {
+		t.Fatalf("ListCharges em mensal deveria ser 200, veio %d", code)
+	}
+
+	// Diária continua gerando normalmente para presidente.
+	if _, err := e.pool.Exec(ctx, `UPDATE teams SET payment_frequency = 'diaria' WHERE id = $1`, e.teamA); err != nil {
+		t.Fatal(err)
+	}
+	gameDiaria := e.insertGame(ctx, t, e.teamA, 12000)
+	e.insertGuestRSVP(ctx, t, gameDiaria, "Confirmada Diaria", "confirmed")
+	code, raw = e.do("presA", http.MethodPost, "/api/teams/"+e.teamA+"/games/"+gameDiaria+"/charges", nil)
+	if code != http.StatusOK {
+		t.Fatalf("GenerateCharges diaria por presidente deveria ser 200, veio %d %s", code, raw)
 	}
 }

@@ -117,7 +117,7 @@ func TestSettleExternalRBACValidacaoCrossTeamEIdempotencia(t *testing.T) {
 	e := newTestEnv(t)
 	const extA = "00000000-0000-0000-0000-0000000000e1"
 	const extB = "00000000-0000-0000-0000-0000000000b2"
-	e.repo.teams[teamA].externals = map[string]fakeExternal{extA: {"Externo A", true}, "ext-off": {"Off", false}}
+	e.repo.teams[teamA].externals = map[string]fakeExternal{extA: {"Externo A", true}, "ext-off": {"Off", false}, "ext-pres": {"Externo Pres", true}}
 	e.repo.teams[teamB].externals = map[string]fakeExternal{extB: {"Externo B", true}}
 	base := "/api/teams/" + teamA + "/monthly-fees/externals/"
 	path := base + extA + "/settle"
@@ -125,11 +125,11 @@ func TestSettleExternalRBACValidacaoCrossTeamEIdempotencia(t *testing.T) {
 	if rec := e.call(http.MethodPost, path, "", nil); rec.Code != http.StatusUnauthorized {
 		t.Fatalf("sem Bearer esperado 401, veio %d", rec.Code)
 	}
-	for _, u := range []string{uPres, uMem1} {
-		rec := e.call(http.MethodPost, path, u, nil)
-		if rec.Code != 403 || errorCode(t, rec) != "FORBIDDEN_ROLE" {
-			t.Fatalf("role de %s esperado 403 FORBIDDEN_ROLE, veio %d %s", u, rec.Code, rec.Body.String())
-		}
+	if rec := e.call(http.MethodPost, path, uMem1, nil); rec.Code != 403 || errorCode(t, rec) != "FORBIDDEN_ROLE" {
+		t.Fatalf("membro esperado 403 FORBIDDEN_ROLE, veio %d %s", rec.Code, rec.Body.String())
+	}
+	if rec := e.call(http.MethodPost, base+"ext-pres/settle", uPres, nil); rec.Code != 200 {
+		t.Fatalf("presidente settle externo esperado 200, veio %d %s", rec.Code, rec.Body.String())
 	}
 	if rec := e.call(http.MethodPost, path, uOut, nil); rec.Code != 403 || errorCode(t, rec) != "FORBIDDEN" {
 		t.Fatalf("sem membership no time esperado 403 FORBIDDEN, veio %d", rec.Code)

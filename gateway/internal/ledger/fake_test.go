@@ -12,6 +12,7 @@ import (
 type fakeGame struct {
 	teamID    string
 	rentCents int64
+	frequency string
 }
 
 type fakeRSVP struct {
@@ -91,6 +92,9 @@ func (f *fakeRepo) GenerateCharges(_ context.Context, teamID, gameID string) (*C
 	g, ok := f.games[gameID]
 	if !ok || g.teamID != teamID {
 		return nil, gameNotFoundError()
+	}
+	if g.frequency == "mensal" {
+		return nil, domainError(http.StatusUnprocessableEntity, "MONTHLY_USE_MONTHLY_FEES", "Racha mensal deve cobrar pela mensalidade mensal (monthly-fees), não por rateio de jogo.")
 	}
 	if existing := f.gameChargesLocked(teamID, gameID); len(existing) > 0 {
 		return &ChargesResponse{GameID: gameID, RentAmountCents: g.rentCents, Charges: existing}, nil

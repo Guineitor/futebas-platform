@@ -75,8 +75,8 @@ func (s *Service) Settle(ctx context.Context, teamID, targetUserID, userID, rawM
 	if err != nil {
 		return nil, err
 	}
-	if role != RoleTesoureira {
-		return nil, domainError(http.StatusForbidden, "FORBIDDEN_ROLE", "Somente a tesoureira pode executar esta ação.")
+	if role != RolePresidente && role != RoleTesoureira {
+		return nil, domainError(http.StatusForbidden, "FORBIDDEN_ROLE", "Somente o presidente ou a tesoureira podem executar esta ação.")
 	}
 	ref, err := s.referenceMonth(rawMonth)
 	if err != nil {
@@ -90,8 +90,8 @@ func (s *Service) SettleExternal(ctx context.Context, teamID, externalID, userID
 	if err != nil {
 		return nil, err
 	}
-	if role != RoleTesoureira {
-		return nil, domainError(http.StatusForbidden, "FORBIDDEN_ROLE", "Somente a tesoureira pode executar esta ação.")
+	if role != RolePresidente && role != RoleTesoureira {
+		return nil, domainError(http.StatusForbidden, "FORBIDDEN_ROLE", "Somente o presidente ou a tesoureira podem executar esta ação.")
 	}
 	ref, err := s.referenceMonth(rawMonth)
 	if err != nil {

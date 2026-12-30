@@ -81,6 +81,9 @@ type CreateTeamInput struct {
 
 var ErrBallHolderTargetNotInTeam = errors.New("responsável pela bola não pertence ao time")
 
+// ErrLastPresidentRequired indica tentativa de rebaixar o único presidente ativo do racha.
+var ErrLastPresidentRequired = errors.New("o racha precisa manter pelo menos um presidente")
+
 // Repository define o acesso a dados necessário aos casos de uso de team.
 type Repository interface {
 	CreateTeam(ctx context.Context, t *Team) (*Team, error)

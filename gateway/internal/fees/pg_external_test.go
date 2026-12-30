@@ -122,10 +122,11 @@ func TestPgRateioExternosMesCincoSemanasESettleConcorrente(t *testing.T) {
 		t.Fatalf("settle externo concorrente devolveu paidAt distintos: %v", seen)
 	}
 	var ledgerCount, chargeCount int
-	_ = e.pool.QueryRow(ctx, `SELECT COUNT(*) FROM ledger_entries WHERE team_id = $1`, teamID).Scan(&ledgerCount)
+	var ledgerSum int64
+	_ = e.pool.QueryRow(ctx, `SELECT COUNT(*), COALESCE(SUM(signed_amount_cents), 0) FROM ledger_entries WHERE team_id = $1 AND kind = 'monthly_fee_payment'`, teamID).Scan(&ledgerCount, &ledgerSum)
 	_ = e.pool.QueryRow(ctx, `SELECT COUNT(*) FROM charges WHERE team_id = $1`, teamID).Scan(&chargeCount)
-	if ledgerCount != 0 || chargeCount != 0 {
-		t.Fatalf("settle tocou ledger/charges: %d/%d", ledgerCount, chargeCount)
+	if ledgerCount != 1 || ledgerSum != 26667 || chargeCount != 0 {
+		t.Fatalf("ledger/charges após settle externo inesperado: count=%d sum=%d charges=%d", ledgerCount, ledgerSum, chargeCount)
 	}
 }
 
@@ -186,20 +187,27 @@ func TestPgPaidCentsExMembroEExternoInativoENaoAlteraLinhasAntigas(t *testing.T)
 	if st, _ = e.do(t, h, http.MethodPost, otherURL, "treas", `{}`); st != 403 {
 		t.Fatalf("ator sem membership esperado 403, veio %d", st)
 	}
-	// Adiciona presidente e membro só para checar FORBIDDEN_ROLE.
+	// Membro recebe FORBIDDEN_ROLE; presidente recebe 200.
 	localExt := e.newExternal(t, teamID, "Externo Local", true)
-	for _, role := range []string{"presidente", "membro"} {
-		uid := e.newUser(t, "role-"+role)
-		if _, err := e.pool.Exec(ctx, `INSERT INTO memberships (team_id, user_id, role) VALUES ($1, $2, $3)`, teamID, uid, role); err != nil {
+	presLocalExt := e.newExternal(t, teamID, "Externo Pres", true)
+	for _, tc := range []struct {
+		role, extID string
+		want        int
+	}{
+		{"presidente", presLocalExt, 200},
+		{"membro", localExt, 403},
+	} {
+		uid := e.newUser(t, "role-"+tc.role)
+		if _, err := e.pool.Exec(ctx, `INSERT INTO memberships (team_id, user_id, role) VALUES ($1, $2, $3)`, teamID, uid, tc.role); err != nil {
 			t.Fatal(err)
 		}
 		pair, _ := e.tokens.IssuePair(uid, "r@fees.test", "r")
-		req := httptest.NewRequest(http.MethodPost, base+"/externals/"+localExt+"/settle", nil)
+		req := httptest.NewRequest(http.MethodPost, base+"/externals/"+tc.extID+"/settle", nil)
 		req.Header.Set("Authorization", "Bearer "+pair.AccessToken)
 		rec := httptest.NewRecorder()
 		h.ServeHTTP(rec, req)
-		if rec.Code != 403 || errorCodeFromBody(t, rec.Body.Bytes()) != "FORBIDDEN_ROLE" {
-			t.Fatalf("role %s esperado 403 FORBIDDEN_ROLE, veio %d %s", role, rec.Code, rec.Body.String())
+		if rec.Code != tc.want || (tc.want == 403 && errorCodeFromBody(t, rec.Body.Bytes()) != "FORBIDDEN_ROLE") {
+			t.Fatalf("role %s esperado %d, veio %d %s", tc.role, tc.want, rec.Code, rec.Body.String())
 		}
 	}
 }
