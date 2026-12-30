@@ -15,6 +15,7 @@ import (
 	"github.com/jackc/pgx/v5/pgxpool"
 
 	"futebas/gateway/internal/auth"
+	"futebas/gateway/internal/avulsos"
 	"futebas/gateway/internal/booking"
 	"futebas/gateway/internal/fees"
 	"futebas/gateway/internal/ledger"
@@ -28,11 +29,13 @@ func domainRegistrars(pool *pgxpool.Pool) []func(*http.ServeMux) {
 	ledgerH := ledger.NewHandler(ledger.NewService(ledger.NewPgRepository(pool)))
 	tasksH := tasks.NewHandler(tasks.NewPgRepository(pool))
 	feesH := fees.NewHandler(fees.NewPgRepository(pool))
+	avulsosH := avulsos.NewHandler(avulsos.NewPgRepository(pool))
 	return []func(*http.ServeMux){
 		func(m *http.ServeMux) { booking.RegisterRoutes(m, bookingH) },
 		func(m *http.ServeMux) { ledger.RegisterRoutes(m, ledgerH) },
 		func(m *http.ServeMux) { tasks.RegisterRoutes(m, tasksH) },
 		func(m *http.ServeMux) { fees.RegisterRoutes(m, feesH) },
+		func(m *http.ServeMux) { avulsos.RegisterRoutes(m, avulsosH) },
 	}
 }
 
