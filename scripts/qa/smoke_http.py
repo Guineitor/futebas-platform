@@ -778,10 +778,10 @@ class Suite:
         tks = btg.get("tasks", []) if isinstance(btg, dict) else []
         kinds = {x.get("kind") for x in tks}
         t0 = tks[0] if tks else {}
-        st_t_wo, bt_wo, _ = self.req("PATCH", f"/api/teams/{T1}/tasks/{t0.get('id')}", {"status": "done"}, token=M) if t0 else (0, {}, {})
-        st_t_assign, bt_a, _ = self.req("PATCH", f"/api/teams/{T1}/tasks/{t0.get('id')}", {"assigneeId": m_uid}, token=M) if t0 else (0, {}, {})
-        st_t_done, bt_d, _ = self.req("PATCH", f"/api/teams/{T1}/tasks/{t0.get('id')}", {"status": "done"}, token=M) if t0 else (0, {}, {})
-        st_t_unassign, bt_u, _ = self.req("PATCH", f"/api/teams/{T1}/tasks/{t0.get('id')}", {"assigneeId": None}, token=M) if t0 else (0, {}, {})
+        st_t_wo, bt_wo, _ = self.req("PATCH", f"/api/teams/{TD}/tasks/{t0.get('id')}", {"status": "done"}, token=M) if t0 else (0, {}, {})
+        st_t_assign, bt_a, _ = self.req("PATCH", f"/api/teams/{TD}/tasks/{t0.get('id')}", {"assigneeId": m_uid}, token=M) if t0 else (0, {}, {})
+        st_t_done, bt_d, _ = self.req("PATCH", f"/api/teams/{TD}/tasks/{t0.get('id')}", {"status": "done"}, token=M) if t0 else (0, {}, {})
+        st_t_unassign, bt_u, _ = self.req("PATCH", f"/api/teams/{TD}/tasks/{t0.get('id')}", {"assigneeId": None}, token=M) if t0 else (0, {}, {})
         expected_kinds = {"bola", "coletes", "pagar_aluguel", "levar_caixa", "sumula"}
         ok_tasks = (st_tasks_gen == 200 and len(tks) == 5 and kinds == expected_kinds and st_t_wo == 422 and self.code(bt_wo) == "ASSIGNEE_REQUIRED"
                     and st_t_assign == 200 and st_t_done == 200 and bt_d.get("status") == "done" and st_t_unassign == 200 and bt_u.get("status") == "open" and bt_u.get("assigneeId") is None)
