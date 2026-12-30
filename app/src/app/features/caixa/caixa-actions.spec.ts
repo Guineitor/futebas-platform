@@ -22,7 +22,8 @@ describe('Caixa — baixa Pix, estorno e erros do servidor', () => {
           provide: TeamContext,
           useValue: {
             activeTeamId: signal<string | null>('team-1'),
-            activeRole: signal<string | null>('tesoureira')
+            activeRole: signal<string | null>('tesoureira'),
+            activeTeam: signal<{ paymentFrequency: 'diaria' } | null>({ paymentFrequency: 'diaria' })
           }
         }
       ]

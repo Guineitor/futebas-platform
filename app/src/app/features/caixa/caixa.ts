@@ -26,8 +26,8 @@ interface PendingConfirmation {
 
 function extractErrorCode(err: HttpErrorResponse): string {
   const body: unknown = err.error;
-  if (!body || typeof body !== 'object' || !('error' in body)) return '';
-  const inner = (body as { error?: unknown }).error;
+  if (!body || typeof body !== 'object') return '';
+  const inner = 'error' in body ? (body as { error?: unknown }).error : body;
   if (!inner || typeof inner !== 'object' || !('code' in inner)) return '';
   const code = (inner as { code?: unknown }).code;
   return typeof code === 'string' ? code : '';
@@ -50,8 +50,11 @@ function describeError(err: unknown): string {
   if (code === 'CHARGE_VOID') {
     return 'Esta cobrança está anulada e não pode receber baixa Pix.';
   }
+  if (code === 'MONTHLY_USE_MONTHLY_FEES') {
+    return 'No racha mensal o aluguel é cobrado pela mensalidade na Home Racha. Use a mensalidade em vez de gerar rateio por jogo.';
+  }
   if (err.status === 403) {
-    return 'Sem permissão: somente a tesoureira pode realizar esta operação no caixa.';
+    return 'Sem permissão: somente a presidente ou a tesoureira pode realizar esta operação no caixa.';
   }
   return 'Não foi possível concluir a operação. Verifique sua conexão e tente novamente.';
 }
@@ -85,7 +88,11 @@ export class Caixa implements OnInit {
   readonly reverseNote = signal('');
 
   readonly hasTeam = computed(() => this.teamContext.activeTeamId() !== null);
-  readonly isTreasurer = computed(() => this.teamContext.activeRole() === 'tesoureira');
+  readonly canWrite = computed(() => {
+    const role = this.teamContext.activeRole();
+    return role === 'presidente' || role === 'tesoureira';
+  });
+  readonly isMonthly = computed(() => this.teamContext.activeTeam()?.paymentFrequency === 'mensal');
 
   ngOnInit(): void {
     const onOnline = () => this.online.set(true);
@@ -140,7 +147,7 @@ export class Caixa implements OnInit {
   async generateRateio(): Promise<void> {
     const teamId = this.teamContext.activeTeamId();
     const gameId = this.selectedGameId();
-    if (this.submitting() || !this.online() || !teamId || !gameId) return;
+    if (this.submitting() || !this.online() || !teamId || !gameId || this.isMonthly() || !this.canWrite()) return;
     this.submitting.set(true);
     this.errorMessage.set('');
     try {
@@ -218,8 +225,9 @@ export class Caixa implements OnInit {
   private async loadGames(teamId: string): Promise<void> {
     try {
       const games = await firstValueFrom(this.api.listGames(teamId));
-      this.gamesState.set(games);
-      const firstId = games[0]?.id ?? null;
+      const sorted = [...games].sort((a, b) => a.startsAt.localeCompare(b.startsAt));
+      this.gamesState.set(sorted);
+      const firstId = sorted[0]?.id ?? null;
       this.selectedGameIdState.set(firstId);
       this.chargesState.set([]);
       if (firstId) await this.loadCharges(teamId, firstId, false);

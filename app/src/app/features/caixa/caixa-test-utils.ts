@@ -9,15 +9,17 @@ export async function mountCaixa(
 ): Promise<ComponentFixture<Caixa>> {
   const fixture = TestBed.createComponent(Caixa);
   fixture.detectChanges();
+  const games = options.games ?? [makeGame()];
   httpMock.expectOne((r) => r.method === 'GET' && r.url === '/api/teams/team-1/ledger')
     .flush(options.ledger ?? { balanceCents: 0, entries: [] });
-  httpMock.expectOne((r) => r.method === 'GET' && r.url === '/api/teams/team-1/games')
-    .flush({ games: options.games ?? [makeGame()] });
+  httpMock.expectOne((r) => r.method === 'GET' && r.url === '/api/teams/team-1/games' && r.params.get('upcoming') === 'true')
+    .flush({ games });
   await new Promise((resolve) => setTimeout(resolve, 0));
-  if ((options.games ?? [makeGame()]).length > 0) {
+  const firstId = [...games].sort((a, b) => a.startsAt.localeCompare(b.startsAt))[0]?.id;
+  if (firstId) {
     httpMock
-      .expectOne((r) => r.method === 'GET' && r.url === '/api/teams/team-1/games/game-1/charges')
-      .flush({ gameId: 'game-1', rentAmountCents: 20000, charges: options.charges ?? [] });
+      .expectOne((r) => r.method === 'GET' && r.url === `/api/teams/team-1/games/${firstId}/charges`)
+      .flush({ gameId: firstId, rentAmountCents: 20000, charges: options.charges ?? [] });
   }
   await fixture.whenStable();
   fixture.detectChanges();
