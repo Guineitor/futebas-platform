@@ -263,7 +263,11 @@ export class Rachas implements OnInit {
         ? this.summaryApi.settleExternalMonthlyFee(teamId, external.externalId, current.month ?? undefined)
         : this.summaryApi.settleMonthlyFee(teamId, lockKey, current.month ?? undefined);
       await firstValueFrom(request);
-      this.summaryResource.reload();
+      const monthly = await firstValueFrom(
+        this.summaryApi.getMonthlyFees(teamId, current.month ?? undefined)
+      );
+      this.summaryResource.set(this.mapMonthlySummary(monthly));
+      this.startPaymentTasksLoad(teamId, { month: monthly.month });
     } catch (err) {
       this.settleErrorState.set(apiErrorMessage(err, 'Não foi possível dar baixa. Tente novamente.'));
     } finally {
