@@ -40,6 +40,10 @@ export class ProximosJogos {
     return role === 'presidente' || role === 'tesoureira';
   });
 
+  protected readonly nextTargetGameId = computed(
+    () => this.cards().find((card) => card.isPersisted && card.gameId !== null)?.gameId ?? null
+  );
+
   private requestSeq = 0;
   private lastEmittedId: string | null | undefined = undefined;
   private lastScheduleKey: string | undefined = undefined;
@@ -117,6 +121,10 @@ export class ProximosJogos {
     return card.venueName || this.teamContext.activeTeam()?.venueName || 'Local a definir';
   }
 
+  protected isNextTarget(card: DailyCardModel): boolean {
+    return card.isPersisted && card.gameId !== null && card.gameId === this.nextTargetGameId();
+  }
+
   protected currentListClosed(card: DailyCardModel): boolean {
     const closesTime = new Date(card.closesAt).getTime();
     return card.listClosed || !Number.isFinite(closesTime) || closesTime <= Date.now();
@@ -180,7 +188,7 @@ export class ProximosJogos {
   // Regra fixa (B4/B5): emite o jogo persistido mais próximo exibido (cards().find(isPersisted))
   // ou null quando não há jogo persistido; deduplica por último ID emitido para não repetir output.
   private emitNext(): void {
-    const nextCard = this.cards().find((card) => card.isPersisted && card.gameId !== null);
+    const nextCard = this.cards().find((card) => this.isNextTarget(card));
     const next: NextGameInfo | null =
       nextCard && nextCard.gameId !== null
         ? {

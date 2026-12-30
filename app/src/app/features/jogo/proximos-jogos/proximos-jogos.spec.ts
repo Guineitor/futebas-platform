@@ -222,15 +222,32 @@ describe('ProximosJogos', () => {
     expect(fixture.nativeElement.textContent).not.toContain('Presença confirmada');
   });
 
-  it('listClosed desabilita Vou comparecer mas mantém Não vou habilitado e mostra aviso 48h', async () => {
-    setup();
+  it('listClosed no mensal desabilita Vou comparecer e mostra aviso com início sem 48h', async () => {
+    setup({ team: makeTeam({ paymentFrequency: 'mensal' }) });
     await flushInitialMonthly([makeGame('g1', 7, { listClosed: true })]);
     const attend = findButton('Vou comparecer') as HTMLButtonElement;
     const decline = findButton('Não vou') as HTMLButtonElement;
+    expect(cardsEls()).toHaveLength(1);
     expect(attend.disabled).toBe(true);
     expect(decline.disabled).toBe(false);
+    expect(emitted.at(-1)?.id).toBe('g1');
     expect(cardsEls()[0].textContent).toContain('Lista fechada');
-    expect(cardsEls()[0].textContent).toContain('48 horas');
+    const hint = cardsEls()[0].querySelector('.closed-hint')?.textContent ?? '';
+    expect(hint).toContain('início');
+    expect(hint).not.toContain('48 horas');
+  });
+
+  it('listClosed no diário mantém aviso de 48 horas', async () => {
+    setup({ team: makeTeam({ paymentFrequency: 'diaria' }) });
+    fixture.detectChanges();
+    await settle();
+    httpMock
+      .expectOne((req) => req.url === '/api/teams/t1/games' && req.params.get('upcoming') === 'true')
+      .flush({ games: [makeGame('g1', 7, { listClosed: true })] });
+    await settle();
+    expect((findButton('Vou comparecer') as HTMLButtonElement).disabled).toBe(true);
+    const hint = fixture.nativeElement.querySelector('.closed-hint')?.textContent ?? '';
+    expect(hint).toContain('48 horas');
   });
 
   it('diário: mostra projeções sem persistir, sem presença; membro não vê Confirmar data', async () => {
@@ -292,7 +309,7 @@ describe('ProximosJogos', () => {
     expect(emitted.at(-1)?.id).toBe('g-conf');
   });
 
-  it('diário com projeção antes de persistido: emite o persistido mais próximo, mas presença só no index 0', async () => {
+  it('diário com projeção antes de persistido: RSVP e nextGameChange no persistido, projeção com Confirmar data', async () => {
     // Segunda-feira 28/12/2026 12:00 local; projeções de terça em 29/12 e 05/01
     vi.useFakeTimers({ toFake: ['Date'] });
     vi.setSystemTime(new Date(2026, 11, 28, 12, 0, 0));
@@ -311,8 +328,11 @@ describe('ProximosJogos', () => {
 
     const cards = cardsEls();
     expect(cards).toHaveLength(2);
-    expect(cards[0].textContent).not.toContain('Vou comparecer');
-    expect(cards[1].textContent).not.toContain('Vou comparecer');
+    expect(cards[0].querySelector('.confirm-date-button')).not.toBeNull();
+    expect(cards[0].querySelectorAll('.attend-button')).toHaveLength(0);
+    expect(cards[0].querySelectorAll('.decline-button')).toHaveLength(0);
+    expect(cards[1].querySelectorAll('.attend-button')).toHaveLength(1);
+    expect(cards[1].querySelectorAll('.decline-button')).toHaveLength(1);
     expect(emitted.at(-1)?.id).toBe('g-far');
   });
 
