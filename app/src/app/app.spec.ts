@@ -93,11 +93,18 @@ describe('App shell MVP', () => {
 
   function flushPending(teams: Team[] = []): void {
     httpMock.match(() => true).forEach((req) => {
+      if (req.cancelled) return;
       if (req.request.method === 'POST' && req.request.url.endsWith('/api/teams')) return;
-      if (req.request.url.endsWith('/members')) {
+      if (req.request.method === 'GET' && req.request.url.includes('/payment-tasks')) {
+        req.flush({ items: [] });
+      } else if (req.request.url.endsWith('/members')) {
         req.flush({ members: [] });
-      } else if (req.request.url.endsWith('/externals')) {
+      } else if (req.request.url.includes('/externals')) {
         req.flush({ externals: [] });
+      } else if (req.request.url.endsWith('/games/ensure-next')) {
+        req.flush({ games: [] });
+      } else if (req.request.method === 'GET' && req.request.url.includes('/avulsos')) {
+        req.flush({ avulsos: [] });
       } else if (req.request.url.endsWith('/monthly-fees')) {
         req.flush({ month: '2027-01', paymentFrequency: 'mensal', dueDay: null, dueDate: null, monthlyTargetCents: 0, baseAmountCents: 0, paidCents: 0, remainingCents: 0, fees: [] });
       } else if (req.request.url.includes('/charges')) {

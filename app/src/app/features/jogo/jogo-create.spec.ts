@@ -1,4 +1,4 @@
-import { WritableSignal, computed, provideZonelessChangeDetection, signal } from '@angular/core';
+import { computed, provideZonelessChangeDetection, signal, WritableSignal } from '@angular/core';
 import { ComponentFixture, TestBed } from '@angular/core/testing';
 import { provideHttpClient } from '@angular/common/http';
 import { HttpTestingController, provideHttpClientTesting } from '@angular/common/http/testing';
@@ -12,38 +12,30 @@ function makeTeam(overrides: Partial<Team> = {}): Team {
   return {
     id: 'team-1', name: 'Racha Âncora', kind: 'racha_ancora', weekday: 'sábado', startTime: '20:00',
     venueName: 'Arena Central', rentAmountCents: 20000, welcomeText: '', inviteCode: 'ANCHOR9',
-    role: 'presidente', createdBy: 'user-1', createdAt: '2026-12-28T12:00:00Z', ...overrides
+    role: 'presidente', paymentFrequency: 'diaria', createdBy: 'user-1',
+    createdAt: '2026-12-28T12:00:00Z', ...overrides
   };
+}
+
+function futureIso(days: number): string {
+  return new Date(Date.now() + days * 24 * 60 * 60 * 1000).toISOString();
+}
+
+function futureLocalInput(): string {
+  const d = new Date(Date.now() + 2 * 24 * 60 * 60 * 1000);
+  const pad = (n: number) => String(n).padStart(2, '0');
+  return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}T20:00`;
 }
 
 function makeGame(overrides: Partial<Game> = {}): Game {
   return {
-    id: 'game-1', teamId: 'team-1', startsAt: '2027-03-06T23:00:00.000Z', closesAt: '2027-03-04T23:00:00.000Z',
+    id: 'game-1', teamId: 'team-1', startsAt: futureIso(7), closesAt: futureIso(5),
     venueName: 'Arena Central', rentAmountCents: 20000, listClosed: false, confirmedCount: 2,
     firstTimeCount: 0, confirmed: [], createdBy: 'user-1', createdAt: '2026-12-28T12:00:00Z', ...overrides
   };
 }
 
-function text(fixture: ComponentFixture<Jogo>): string {
-  return (fixture.nativeElement as HTMLElement).textContent ?? '';
-}
-
-function buttonWithText(fixture: ComponentFixture<Jogo>, label: string): HTMLButtonElement {
-  const found = Array.from((fixture.nativeElement as HTMLElement).querySelectorAll('button'))
-    .find((b) => b.textContent?.includes(label));
-  if (!found) throw new Error(`Botão não encontrado: ${label}`);
-  return found;
-}
-
-async function typeInto(fixture: ComponentFixture<Jogo>, selector: string, value: string): Promise<void> {
-  const input = (fixture.nativeElement as HTMLElement).querySelector<HTMLInputElement>(selector);
-  if (!input) throw new Error(`Input não encontrado: ${selector}`);
-  input.value = value;
-  input.dispatchEvent(new Event('input', { bubbles: true }));
-  await fixture.whenStable();
-}
-
-describe('Jogo — criação de jogo e reação ao time ativo', () => {
+describe('Jogo — criação manual no diário e integração com ProximosJogos', () => {
   let httpMock: HttpTestingController;
   let fixture: ComponentFixture<Jogo>;
   let teamIdSignal: WritableSignal<string | null>;
@@ -58,14 +50,17 @@ describe('Jogo — criação de jogo e reação ao time ativo', () => {
         provideZonelessChangeDetection(),
         provideHttpClient(),
         provideHttpClientTesting(),
-        { provide: AuthService, useValue: { getAccessToken: () => 'jwt-token' } },
+        {
+          provide: AuthService,
+          useValue: { getAccessToken: () => 'jwt-token', user: signal(null).asReadonly() }
+        },
         {
           provide: TeamContext,
           useValue: {
             activeTeamId: teamIdSignal.asReadonly(),
             activeTeam: teamSignal.asReadonly(),
-            activeRole: computed(() => 'presidente'),
-            teams: signal([makeTeam()]).asReadonly()
+            activeRole: computed(() => teamSignal()?.role ?? null),
+            teams: computed(() => (teamSignal() ? [teamSignal()!] : []))
           }
         }
       ]
@@ -73,7 +68,45 @@ describe('Jogo — criação de jogo e reação ao time ativo', () => {
     httpMock = TestBed.inject(HttpTestingController);
   });
 
-  afterEach(() => httpMock.verify());
+  afterEach(() => {
+    httpMock.verify();
+    vi.restoreAllMocks();
+  });
+
+  function el(): HTMLElement {
+    return fixture.nativeElement as HTMLElement;
+  }
+
+  function text(): string {
+    return el().textContent ?? '';
+  }
+
+  function buttonWithText(label: string): HTMLButtonElement {
+    const found = Array.from(el().querySelectorAll('button'))
+      .find((b) => b.textContent?.includes(label));
+    if (!found) throw new Error(`Botão não encontrado: ${label}`);
+    return found;
+  }
+
+  async function typeInto(selector: string, value: string): Promise<void> {
+    const input = el().querySelector<HTMLInputElement>(selector);
+    if (!input) throw new Error(`Input não encontrado: ${selector}`);
+    input.value = value;
+    input.dispatchEvent(new Event('input', { bubbles: true }));
+    await fixture.whenStable();
+  }
+
+  function flushUpcoming(teamId: string, games: Game[]): void {
+    httpMock.expectOne((r) => r.method === 'GET' && r.url === `/api/teams/${teamId}/games`)
+      .flush({ games });
+  }
+
+  async function flushAvulsosIfPresent(): Promise<void> {
+    httpMock.match((r) => r.method === 'GET' && r.url.endsWith('/avulsos'))
+      .forEach((r) => r.flush({ avulsos: [] }));
+    await fixture.whenStable();
+    fixture.detectChanges();
+  }
 
   it('converte aluguel pt-BR para centavos com validação robusta', () => {
     expect(parseRentAmountToCents('200,50')).toBe(20050);
@@ -84,73 +117,80 @@ describe('Jogo — criação de jogo e reação ao time ativo', () => {
     expect(parseRentAmountToCents('abc')).toBeNull();
   });
 
-  it('estado vazio mostra mensagem e formulário, e criação converte ISO + centavos e exibe jogo', async () => {
+  it('estado vazio do diário mostra form, cria jogo e recarrega ProximosJogos antes de fechar form', async () => {
     fixture = TestBed.createComponent(Jogo);
     fixture.detectChanges();
-    httpMock.expectOne((r) => r.url === '/api/teams/team-1/games').flush({ games: [] });
+    flushUpcoming('team-1', []);
     await fixture.whenStable();
     fixture.detectChanges();
-    expect(text(fixture)).toContain('Nenhum jogo agendado');
-    expect(text(fixture)).toContain('Criar jogo da semana');
-    const venue = (fixture.nativeElement as HTMLElement).querySelector<HTMLInputElement>('#game-venue');
+
+    expect(text()).toContain('Criar jogo da semana');
+    const venue = el().querySelector<HTMLInputElement>('#game-venue');
     expect(venue?.value).toBe('Arena Central');
 
-    await typeInto(fixture, '#game-starts-at', '2027-03-06T20:00');
-    await typeInto(fixture, '#game-venue', 'Quadra do Parque');
-    await typeInto(fixture, '#game-rent', '250,50');
-    buttonWithText(fixture, 'Criar jogo').click();
+    const localInput = futureLocalInput();
+    await typeInto('#game-starts-at', localInput);
+    await typeInto('#game-venue', 'Quadra do Parque');
+    await typeInto('#game-rent', '250,50');
+    buttonWithText('Criar jogo').click();
     await fixture.whenStable();
 
     const post = httpMock.expectOne((r) => r.method === 'POST' && r.url === '/api/teams/team-1/games');
     expect(post.request.body).toEqual({
-      startsAt: new Date('2027-03-06T20:00').toISOString(),
+      startsAt: new Date(localInput).toISOString(),
       venueName: 'Quadra do Parque',
       rentAmountCents: 25050
     });
-    post.flush(makeGame({ venueName: 'Quadra do Parque', rentAmountCents: 25050 }), {
-      status: 201, statusText: 'Created'
+    const created = makeGame({
+      id: 'game-new', venueName: 'Quadra do Parque', rentAmountCents: 25050,
+      startsAt: new Date(localInput).toISOString()
     });
+    post.flush(created, { status: 201, statusText: 'Created' });
+    await fixture.whenStable();
+
+    flushUpcoming('team-1', [created]);
     await fixture.whenStable();
     fixture.detectChanges();
-    expect(text(fixture)).toContain('Quadra do Parque');
-    expect(text(fixture)).toContain('R$ 250,50');
-    expect((fixture.nativeElement as HTMLElement).querySelector('#game-starts-at')).toBeNull();
+
+    expect(text()).toContain('Quadra do Parque');
+    expect(el().querySelector('#game-starts-at')).toBeNull();
+    expect(text()).toContain('Nova data');
   });
 
-  it('botão "Nova data" abre formulário quando já existe jogo e cancela', async () => {
+  it('botão "Nova data" abre formulário quando existe jogo persistido e cancela', async () => {
     fixture = TestBed.createComponent(Jogo);
     fixture.detectChanges();
-    httpMock.expectOne('/api/teams/team-1/games?upcoming=true').flush({ games: [makeGame()] });
+    flushUpcoming('team-1', [makeGame()]);
     await fixture.whenStable();
     fixture.detectChanges();
-    expect((fixture.nativeElement as HTMLElement).querySelector('#game-starts-at')).toBeNull();
-    buttonWithText(fixture, 'Nova data').click();
+
+    expect(el().querySelector('#game-starts-at')).toBeNull();
+    buttonWithText('Nova data').click();
     fixture.detectChanges();
-    expect((fixture.nativeElement as HTMLElement).querySelector('#game-starts-at')).not.toBeNull();
-    buttonWithText(fixture, 'Cancelar').click();
+    expect(el().querySelector('#game-starts-at')).not.toBeNull();
+    buttonWithText('Cancelar').click();
     fixture.detectChanges();
-    expect((fixture.nativeElement as HTMLElement).querySelector('#game-starts-at')).toBeNull();
+    expect(el().querySelector('#game-starts-at')).toBeNull();
   });
 
-  it('mudança de activeTeamId recarrega jogos do novo time sem effect()', async () => {
+  it('mudança de activeTeamId recarrega ProximosJogos do novo time', async () => {
     fixture = TestBed.createComponent(Jogo);
     fixture.detectChanges();
-    httpMock.expectOne('/api/teams/team-1/games?upcoming=true').flush({ games: [makeGame()] });
+    flushUpcoming('team-1', [makeGame({ venueName: 'Arena Central' })]);
     await fixture.whenStable();
     fixture.detectChanges();
-    expect(text(fixture)).toContain('Arena Central');
+    expect(text()).toContain('Arena Central');
 
     teamSignal.set(makeTeam({ id: 'team-2', name: 'Racha Norte', venueName: 'Ginásio Norte' }));
     teamIdSignal.set('team-2');
     fixture.detectChanges();
-    httpMock.expectOne('/api/teams/team-2/games?upcoming=true').flush({
-      games: [makeGame({ id: 'game-2', teamId: 'team-2', venueName: 'Ginásio Norte' })]
-    });
+    flushUpcoming('team-2', [makeGame({ id: 'game-2', teamId: 'team-2', venueName: 'Ginásio Norte' })]);
     await fixture.whenStable();
     fixture.detectChanges();
-    expect(text(fixture)).toContain('Racha Norte');
-    expect(text(fixture)).toContain('Ginásio Norte');
-    expect(text(fixture)).not.toContain('Arena Central');
+
+    expect(text()).toContain('Racha Norte');
+    expect(text()).toContain('Ginásio Norte');
+    expect(text()).not.toContain('Arena Central');
   });
 
   it('sem activeTeamId orienta escolher racha e não dispara HTTP', async () => {
@@ -160,63 +200,54 @@ describe('Jogo — criação de jogo e reação ao time ativo', () => {
     fixture.detectChanges();
     await fixture.whenStable();
     fixture.detectChanges();
-    expect(text(fixture)).toContain('Selecione ou crie um racha');
+    expect(text()).toContain('Selecione ou crie um racha');
     httpMock.expectNone(() => true);
   });
 
-  it('racha mensal sem jogo mostra mensagem amigável e suprime criação e boas-vindas', async () => {
-    teamSignal.set(makeTeam({ paymentFrequency: 'mensal' }));
+  it('racha mensal suprime criação, Nova data, convidada e boas-vindas mesmo vindo do diário com form aberto', async () => {
     fixture = TestBed.createComponent(Jogo);
     fixture.detectChanges();
-    httpMock.expectOne('/api/teams/team-1/games?upcoming=true').flush({ games: [] });
+    flushUpcoming('team-1', [makeGame()]);
     await fixture.whenStable();
     fixture.detectChanges();
-
-    expect(text(fixture)).toContain('Nenhum jogo futuro agendado para este racha mensal no momento.');
-    expect(text(fixture)).not.toContain('Crie o jogo da semana para começar a lista de presença.');
-    expect(text(fixture)).not.toContain('Criar jogo da semana');
-    expect(text(fixture)).not.toContain('Nova data');
-    expect(text(fixture)).not.toContain('Primeira vez jogando com a gente');
-    expect((fixture.nativeElement as HTMLElement).querySelector('#create-game-title')).toBeNull();
-    httpMock.expectNone((r) => r.method === 'POST');
-  });
-
-  it('racha mensal com jogo preserva card/presença/convidadas e suprime Nova data mesmo com form já aberto', async () => {
-    fixture = TestBed.createComponent(Jogo);
-    fixture.detectChanges();
-    httpMock.expectOne('/api/teams/team-1/games?upcoming=true').flush({ games: [makeGame()] });
+    buttonWithText('Nova data').click();
     await fixture.whenStable();
-    fixture.detectChanges();
-    buttonWithText(fixture, 'Nova data').click();
-    await fixture.whenStable();
-    expect((fixture.nativeElement as HTMLElement).querySelector('#game-starts-at')).not.toBeNull();
+    expect(el().querySelector('#game-starts-at')).not.toBeNull();
 
     teamSignal.set(makeTeam({ paymentFrequency: 'mensal' }));
     fixture.detectChanges();
     await fixture.whenStable();
+    httpMock.expectOne((r) => r.method === 'POST' && r.url.endsWith('/games/ensure-next'))
+      .flush({ games: [makeGame()] });
+    await fixture.whenStable();
     fixture.detectChanges();
+    await flushAvulsosIfPresent();
 
-    expect(text(fixture)).toContain('Sua presença');
-    expect(text(fixture)).toContain('Levar convidada (sem conta)');
-    expect(text(fixture)).not.toContain('Criar jogo da semana');
-    expect(text(fixture)).not.toContain('Nova data');
-    expect(text(fixture)).not.toContain('Primeira vez jogando com a gente');
-    expect((fixture.nativeElement as HTMLElement).querySelector('#create-game-title')).toBeNull();
+    expect(text()).toContain('Sortear times');
+    expect(el().querySelector('app-jogo-avulsos')).not.toBeNull();
+    expect(text()).not.toContain('Criar jogo da semana');
+    expect(text()).not.toContain('Nova data');
+    expect(text()).not.toContain('Levar convidada');
+    expect(el().querySelector('.guest-form')).toBeNull();
+    expect(text()).not.toContain('Primeira vez jogando com a gente');
+    expect(el().querySelector('#game-starts-at')).toBeNull();
+    expect(el().querySelector('#create-game-title')).toBeNull();
   });
 
-  it('racha diaria explícita mantém formulário de criação e botão Nova data sem boas-vindas', async () => {
+  it('racha diária explícita mantém form de criação quando vazia e Nova data quando há jogo', async () => {
     teamSignal.set(makeTeam({ paymentFrequency: 'diaria' }));
     fixture = TestBed.createComponent(Jogo);
     fixture.detectChanges();
-    httpMock.expectOne('/api/teams/team-1/games?upcoming=true').flush({ games: [makeGame()] });
+    flushUpcoming('team-1', [makeGame()]);
     await fixture.whenStable();
     fixture.detectChanges();
 
-    expect(text(fixture)).not.toContain('Primeira vez jogando com a gente');
-    buttonWithText(fixture, 'Nova data').click();
+    expect(text()).not.toContain('Primeira vez jogando com a gente');
+    expect(text()).toContain('Nova data');
+    buttonWithText('Nova data').click();
     await fixture.whenStable();
     fixture.detectChanges();
-    expect(text(fixture)).toContain('Criar jogo da semana');
-    expect((fixture.nativeElement as HTMLElement).querySelector('#game-starts-at')).not.toBeNull();
+    expect(text()).toContain('Criar jogo da semana');
+    expect(el().querySelector('#game-starts-at')).not.toBeNull();
   });
 });

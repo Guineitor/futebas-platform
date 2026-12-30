@@ -1,6 +1,6 @@
 <section class="jogo-page" aria-labelledby="jogo-title">
   <header class="jogo-header">
-    <p class="kicker">Jogo desta semana</p>
+    <p class="kicker">Próximos jogos</p>
     <h1 id="jogo-title">{{ teamContext.activeTeam()?.name || 'Próximo jogo' }}</h1>
   </header>
 
@@ -8,128 +8,40 @@
     <div class="empty-state">
       <p>Selecione ou crie um racha para ver a agenda e confirmar presença no jogo da semana.</p>
     </div>
-  } @else if (gamesResource.isLoading() && !game()) {
-    <p class="status-box" role="status">Carregando jogo da semana...</p>
-  } @else if (gamesResource.status() === 'error') {
-    <div class="panel">
-      <p role="alert" class="alert-text">Não foi possível carregar os jogos deste racha. Tente novamente.</p>
-      <button type="button" class="btn-outline" (click)="reloadGames()">Tentar novamente</button>
-    </div>
   } @else {
-    @if (game(); as current) {
-      <article class="panel game-card">
-        <div class="game-card-top">
-          <h2>
-            <svg lucideCalendar [size]="20" aria-hidden="true"></svg>
-            {{ formatDate(current.startsAt) }}
-          </h2>
-          @if (current.listClosed) {
-            <span class="closed-badge">Lista fechada</span>
-          }
-        </div>
-        <p class="detail-line">
-          <svg lucideMapPin [size]="18" aria-hidden="true"></svg>
-          {{ current.venueName }}
-        </p>
-        <p class="rent-line">Aluguel do espaço: <strong>{{ formatBRL(current.rentAmountCents) }}</strong></p>
-        <p class="closes-line">Fechamento da lista: {{ formatDate(current.closesAt) }}</p>
-        <div class="goal-box">
-          <strong>{{ goalMessage() }}</strong>
-          <span>
-            {{ current.confirmedCount }} confirmadas · {{ current.firstTimeCount }} de primeira vez
-          </span>
-        </div>
-      </article>
+    <app-proximos-jogos (nextGameChange)="onNextGameChange($event)" />
 
-      <section class="panel" aria-labelledby="presence-title">
-        <h2 id="presence-title">
-          <svg lucideUsers [size]="20" aria-hidden="true"></svg>
-          Sua presença
-        </h2>
-        <div class="checkbox-row">
-          <input id="own-first-time" type="checkbox" [formField]="presenceForm.isFirstTime" />
-          <label for="own-first-time">É minha primeira vez neste racha</label>
-        </div>
-        <div class="actions-row">
-          <button
-            type="button"
-            class="btn-primary"
-            [disabled]="current.listClosed || rsvpSubmitting()"
-            (click)="sendOwnRsvp('confirmed')"
-          >
-            Vou jogar
-          </button>
-          <button
-            type="button"
-            class="btn-outline"
-            [disabled]="rsvpSubmitting()"
-            (click)="sendOwnRsvp('declined')"
-          >
-            Não vou
-          </button>
-        </div>
-        @if (current.listClosed) {
-          <p class="closed-help">
-            A lista fechou 48 horas antes do início do jogo. Novas confirmações estão bloqueadas,
-            mas você ainda pode marcar "Não vou".
-          </p>
-        }
-        @if (rsvpError()) {
-          <p role="alert" class="alert-text">{{ rsvpError() }}</p>
-        }
-      </section>
+    @if (nextPersistedGame(); as next) {
+      <app-sortear-times [gameId]="next.id" />
 
-      <section class="panel" aria-labelledby="guests-title">
-        <h2 id="guests-title">Confirmadas ({{ current.confirmedCount }})</h2>
-        @if (current.confirmed.length === 0) {
-          <p class="muted-text">Ainda não há confirmadas. Chame as amigas!</p>
-        }
-        <ul class="confirmed-list">
-          @for (p of current.confirmed; track p.rsvpId) {
-            <li>
-              <span class="person-name">{{ p.name }}</span>
-              @if (p.isFirstTime) {
-                <span class="first-badge">1ª vez</span>
-              }
-            </li>
+      @if (isMonthly()) {
+        <app-jogo-avulsos [gameId]="next.id" [referenceDate]="formatDateOnlyBr(next.startsAt)" />
+      } @else {
+        <section class="panel guest-panel" aria-labelledby="guests-title">
+          <h2 id="guests-title">Convidadas</h2>
+          <form class="guest-form" (submit)="onAddGuestSubmit($event)">
+            <label for="guest-name">Levar convidada (sem conta)</label>
+            <input id="guest-name" type="text" [formField]="guestForm.guestName" />
+            @if (guestForm.guestName().invalid() && guestForm.guestName().touched()) {
+              <p class="field-error">{{ guestForm.guestName().errors()[0]?.message }}</p>
+            }
+            <div class="checkbox-row">
+              <input id="guest-first-time" type="checkbox" [formField]="guestForm.isFirstTime" />
+              <label for="guest-first-time">1ª vez</label>
+            </div>
+            <button type="submit" class="btn-dark" [disabled]="rsvpSubmitting()">
+              Adicionar convidada
+            </button>
+          </form>
+          @if (rsvpError()) {
+            <p role="alert" class="alert-text">{{ rsvpError() }}</p>
           }
-        </ul>
-
-        <form class="guest-form" (submit)="onAddGuestSubmit($event)">
-          <label for="guest-name">Levar convidada (sem conta)</label>
-          <input id="guest-name" type="text" [formField]="guestForm.guestName" />
-          @if (guestForm.guestName().invalid() && guestForm.guestName().touched()) {
-            <p class="field-error">{{ guestForm.guestName().errors()[0]?.message }}</p>
-          }
-          <div class="checkbox-row">
-            <input id="guest-first-time" type="checkbox" [formField]="guestForm.isFirstTime" />
-            <label for="guest-first-time">1ª vez</label>
-          </div>
-          <button
-            type="submit"
-            class="btn-dark"
-            [disabled]="current.listClosed || rsvpSubmitting()"
-          >
-            Adicionar convidada
-          </button>
-          @if (current.listClosed) {
-            <p class="muted-text">Lista fechada: não é possível adicionar convidadas agora.</p>
-          }
-        </form>
-      </section>
-    } @else {
-      <div class="empty-state">
-        @if (isMonthly()) {
-          <p>Nenhum jogo futuro agendado para este racha mensal no momento.</p>
-        } @else {
-          <p>Nenhum jogo agendado para as próximas semanas.</p>
-          <p>Crie o jogo da semana para começar a lista de presença.</p>
-        }
-      </div>
+        </section>
+      }
     }
 
     @if (!isMonthly()) {
-      @if (!game() || showCreateForm()) {
+      @if (!nextPersistedGame() || showCreateForm()) {
         <section class="panel" aria-labelledby="create-game-title">
           <h2 id="create-game-title">Criar jogo da semana</h2>
           <form (submit)="onCreateSubmit($event)">
@@ -156,7 +68,7 @@
             }
             <div class="actions-row">
               <button type="submit" class="btn-primary" [disabled]="creating()">Criar jogo</button>
-              @if (game()) {
+              @if (nextPersistedGame()) {
                 <button type="button" class="btn-outline" (click)="closeCreateForm()">Cancelar</button>
               }
             </div>

@@ -1,0 +1,112 @@
+@if (!isDaily()) {
+  <section class="panel avulsos-panel" aria-labelledby="avulsos-title">
+    <div class="avulsos-header">
+      <h2 id="avulsos-title">Avulsos do próximo jogo</h2>
+      <button type="button" class="btn-primary add-avulso-btn" (click)="openModal()">
+        <svg lucideUserPlus [size]="20" aria-hidden="true"></svg>
+        Adicionar avulso
+      </button>
+    </div>
+
+    @if (loading()) {
+      <p role="status" class="muted-text">Carregando avulsos...</p>
+    }
+
+    @if (loadError()) {
+      <div class="load-error-box">
+        <p role="alert" class="alert-text">{{ loadError() }}</p>
+        <button type="button" class="btn-outline" (click)="reload()">Tentar novamente</button>
+      </div>
+    }
+
+    @if (actionError()) {
+      <p role="alert" class="alert-text">{{ actionError() }}</p>
+    }
+
+    @if (!avulsos().length && !loadError()) {
+      <p class="muted-text">Nenhum avulso adicionado ainda.</p>
+    }
+
+    @if (avulsos().length) {
+      <ul class="avulsos-list">
+        @for (item of avulsos(); track item.id) {
+          <li class="avulso-item">
+            <div class="avulso-info">
+              <span class="avulso-name">{{ item.name }}</span>
+              @if (item.isFirstTime) {
+                <span class="first-badge">1ª vez</span>
+              }
+              <span class="avulso-amount">{{ formatBRL(item.amountCents) }}</span>
+              <span class="status-badge" [class.paid]="item.status === 'PAID'">
+                {{ item.status === 'PAID' ? 'Pago' : 'Pendente' }}
+              </span>
+            </div>
+            @if (item.status === 'PENDING' && canManage()) {
+              <div class="avulso-actions">
+                <app-charge-button
+                  [memberName]="item.name"
+                  [referenceDate]="referenceDate()"
+                  [amountCents]="item.amountCents"
+                />
+                <button
+                  type="button"
+                  class="btn-outline settle-btn"
+                  [disabled]="settlingId() !== null"
+                  (click)="onSettle(item.id)"
+                >
+                  Dar baixa
+                </button>
+              </div>
+            }
+          </li>
+        }
+      </ul>
+    }
+  </section>
+
+  @if (modalOpen()) {
+    <div class="modal-backdrop">
+      <section
+        class="modal"
+        role="dialog"
+        aria-modal="true"
+        aria-labelledby="avulso-modal-title"
+      >
+        <h2 id="avulso-modal-title">Adicionar avulso ao próximo jogo</h2>
+
+        <form (submit)="onCreateSubmit($event)">
+          <label for="avulso-name">Nome da pessoa avulsa</label>
+          <input id="avulso-name" type="text" [formField]="avulsoForm.name" />
+          @if (avulsoForm.name().invalid() && avulsoForm.name().touched()) {
+            <p class="field-error">{{ avulsoForm.name().errors()[0]?.message }}</p>
+          }
+
+          <div class="checkbox-row">
+            <input id="avulso-first-time" type="checkbox" [formField]="avulsoForm.isFirstTime" />
+            <label for="avulso-first-time">É a primeira vez jogando</label>
+          </div>
+
+          @if (avulsoForm.isFirstTime().value()) {
+            <p class="welcome-hint">
+              Acolhimento: lembre de explicar o horário de chegada, chuteira de solado de borracha e
+              que todas as pessoas jogam junto.
+            </p>
+          }
+
+          @if (createError()) {
+            <p role="alert" class="alert-text">{{ createError() }}</p>
+          }
+
+          <div class="actions-row">
+            <button type="submit" class="btn-primary" [disabled]="creating()">
+              {{ creating() ? 'Salvando...' : 'Adicionar' }}
+            </button>
+            <button type="button" class="btn-outline" [disabled]="creating()" (click)="closeModal()">
+              Cancelar
+            </button>
+          </div>
+        </form>
+      </section>
+    </div>
+  }
+}
