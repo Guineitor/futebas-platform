@@ -70,11 +70,23 @@ type RSVPInput struct {
 	GuestName   *string
 }
 
+// TeamSchedule carrega os dados de teams usados na geração idempotente de jogos.
+type TeamSchedule struct {
+	PaymentFrequency string
+	Weekday          string
+	StartTime        string
+	VenueName        string
+	RentAmountCents  int64
+}
+
 // Repository abstrai persistência SQL (PgRepository) ou em memória para testes.
 type Repository interface {
 	MembershipRole(ctx context.Context, teamID, userID string) (string, error)
 	TeamVenueName(ctx context.Context, teamID string) (string, error)
+	TeamSchedule(ctx context.Context, teamID string) (TeamSchedule, error)
 	CreateGame(ctx context.Context, g Game) (*Game, error)
+	EnsureGames(ctx context.Context, teamID, userID string, starts []time.Time, sched TeamSchedule) ([]Game, error)
+	ConfirmGameDate(ctx context.Context, teamID, userID string, startsAt time.Time) (*Game, error)
 	ListGames(ctx context.Context, teamID string, upcoming bool, now time.Time) ([]Game, error)
 	GetGame(ctx context.Context, teamID, gameID string) (*Game, error)
 	UpsertRSVP(ctx context.Context, teamID, gameID, userID string, in RSVPInput, now time.Time) (*Game, error)
