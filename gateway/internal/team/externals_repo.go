@@ -13,19 +13,25 @@ type externalQuerier interface {
 	Exec(ctx context.Context, sql string, arguments ...any) (pgconn.CommandTag, error)
 }
 
-const ensureExternalRSVPUpdateSQL = `UPDATE game_rsvps
+const ensureExternalRSVPUpdateSQL = `UPDATE game_rsvps gr
 	SET external_participant_id = $1, status = 'confirmed'
-	WHERE game_id = $2 AND lower(guest_name) = lower($3) AND user_id IS NULL
-		AND (external_participant_id IS NULL OR external_participant_id = $1)`
+	FROM game_sessions g
+	WHERE gr.game_id = g.id AND gr.game_id = $2 AND lower(gr.guest_name) = lower($3) AND gr.user_id IS NULL
+		AND (gr.external_participant_id IS NULL OR gr.external_participant_id = $1
+			OR EXISTS (SELECT 1 FROM team_externals te WHERE te.id = gr.external_participant_id AND te.active = false AND te.team_id = g.team_id))
+		AND NOT EXISTS (SELECT 1 FROM game_rsvps other WHERE other.game_id = gr.game_id AND other.id <> gr.id AND other.external_participant_id = $1)`
 
 const ensureExternalRSVPInsertSQL = `INSERT INTO game_rsvps (game_id, user_id, guest_name, external_participant_id, status, is_first_time)
 	VALUES ($1, NULL, $2, $3, 'confirmed', false)
 	ON CONFLICT DO NOTHING`
 
-const linkExternalRSVPConflictSQL = `UPDATE game_rsvps
-	SET external_participant_id = COALESCE(external_participant_id, $1), status = 'confirmed'
-	WHERE game_id = $2 AND lower(guest_name) = lower($3) AND user_id IS NULL
-		AND (external_participant_id IS NULL OR external_participant_id = $1)`
+const linkExternalRSVPConflictSQL = `UPDATE game_rsvps gr
+	SET external_participant_id = $1, status = 'confirmed'
+	FROM game_sessions g
+	WHERE gr.game_id = g.id AND gr.game_id = $2 AND lower(gr.guest_name) = lower($3) AND gr.user_id IS NULL
+		AND (gr.external_participant_id IS NULL OR gr.external_participant_id = $1
+			OR EXISTS (SELECT 1 FROM team_externals te WHERE te.id = gr.external_participant_id AND te.active = false AND te.team_id = g.team_id))
+		AND NOT EXISTS (SELECT 1 FROM game_rsvps other WHERE other.game_id = gr.game_id AND other.id <> gr.id AND other.external_participant_id = $1)`
 
 // EnsureExternalRSVP garante RSVP confirmado do externo em um jogo persistido sem sobrescrever
 // vínculo de outro externo nem RSVP de membro. Jogos criados depois do cadastro do externo são
@@ -149,7 +155,8 @@ func (r *PgRepository) DeleteExternal(ctx context.Context, teamID, externalID st
 		teamID, now, lockedID); err != nil {
 		return false, err
 	}
-	if _, err := tx.Exec(ctx, `DELETE FROM monthly_fees WHERE team_id = $1 AND external_id = $2 AND status = 'PENDING'`, teamID, lockedID); err != nil {
+	if _, err := tx.Exec(ctx, `DELETE FROM monthly_fees WHERE team_id = $1 AND external_id = $2 AND status = 'PENDING'
+		AND reference_month >= date_trunc('month', $3::timestamptz AT TIME ZONE 'America/Bahia')::date`, teamID, lockedID, now); err != nil {
 		return false, err
 	}
 	if err := tx.Commit(ctx); err != nil {
