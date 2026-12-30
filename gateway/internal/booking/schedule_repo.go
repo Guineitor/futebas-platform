@@ -12,10 +12,10 @@ import (
 func (r *PgRepository) TeamSchedule(ctx context.Context, teamID string) (TeamSchedule, error) {
 	var s TeamSchedule
 	err := r.pool.QueryRow(ctx,
-		`SELECT payment_frequency, weekday, start_time, venue_name, rent_amount_cents
+		`SELECT payment_frequency, payment_due_day, weekday, start_time, venue_name, rent_amount_cents
 		 FROM teams WHERE id = $1`,
 		teamID,
-	).Scan(&s.PaymentFrequency, &s.Weekday, &s.StartTime, &s.VenueName, &s.RentAmountCents)
+	).Scan(&s.PaymentFrequency, &s.PaymentDueDay, &s.Weekday, &s.StartTime, &s.VenueName, &s.RentAmountCents)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return TeamSchedule{}, ErrTeamNotFound
 	}
@@ -35,7 +35,7 @@ func (r *PgRepository) EnsureGames(ctx context.Context, teamID, userID string, s
 	}
 	games := make([]Game, 0, len(starts))
 	for _, start := range starts {
-		g, err := ensureGameDateTx(ctx, tx, teamID, userID, start, sched.VenueName, sched.RentAmountCents)
+		g, err := ensureGameDateTx(ctx, tx, teamID, userID, start, sched.VenueName, sched.RentAmountCents, sched.PaymentFrequency)
 		if err != nil {
 			return nil, err
 		}
@@ -58,14 +58,14 @@ func (r *PgRepository) ConfirmGameDate(ctx context.Context, teamID, userID strin
 	if err := lockTeamScheduleTx(ctx, tx, teamID); err != nil {
 		return nil, err
 	}
-	var venue string
+	var venue, frequency string
 	var rent int64
 	if err := tx.QueryRow(ctx,
-		`SELECT venue_name, rent_amount_cents FROM teams WHERE id = $1`, teamID,
-	).Scan(&venue, &rent); err != nil {
+		`SELECT venue_name, rent_amount_cents, payment_frequency FROM teams WHERE id = $1`, teamID,
+	).Scan(&venue, &rent, &frequency); err != nil {
 		return nil, err
 	}
-	g, err := ensureGameDateTx(ctx, tx, teamID, userID, startsAt, venue, rent)
+	g, err := ensureGameDateTx(ctx, tx, teamID, userID, startsAt, venue, rent, frequency)
 	if err != nil {
 		return nil, err
 	}
@@ -82,8 +82,9 @@ func lockTeamScheduleTx(ctx context.Context, tx pgx.Tx, teamID string) error {
 	).Scan(&locked)
 }
 
-func ensureGameDateTx(ctx context.Context, tx pgx.Tx, teamID, userID string, startsAt time.Time, venue string, rent int64) (*Game, error) {
+func ensureGameDateTx(ctx context.Context, tx pgx.Tx, teamID, userID string, startsAt time.Time, venue string, rent int64, frequency string) (*Game, error) {
 	startsAt = startsAt.UTC().Truncate(time.Second)
+	closesAt := closesAtForFrequency(startsAt, frequency)
 	var id string
 	err := tx.QueryRow(ctx,
 		`SELECT id FROM game_sessions WHERE team_id = $1 AND starts_at = $2::timestamptz`,
@@ -93,8 +94,8 @@ func ensureGameDateTx(ctx context.Context, tx pgx.Tx, teamID, userID string, sta
 		id = newUUID()
 		_, err = tx.Exec(ctx,
 			`INSERT INTO game_sessions (id, team_id, starts_at, closes_at, venue_name, rent_amount_cents, created_by)
-			 VALUES ($1, $2, $3::timestamptz, $3::timestamptz - interval '48 hours', $4, $5, $6)`,
-			id, teamID, startsAt, venue, rent, userID,
+			 VALUES ($1, $2, $3::timestamptz, $4::timestamptz, $5, $6, $7)`,
+			id, teamID, startsAt, closesAt, venue, rent, userID,
 		)
 	}
 	if err != nil {

@@ -407,7 +407,7 @@ paths:
             schema: { $ref: "#/components/schemas/CreateGameRequest" }
       responses:
         "201":
-          description: Jogo criado com closesAt = startsAt - 48h
+          description: Jogo criado com closesAt = startsAt (mensal) ou closesAt = startsAt - 48h (diária)
           content:
             application/json:
               schema: { $ref: "#/components/schemas/Game" }
@@ -489,7 +489,7 @@ paths:
         "403": { $ref: "#/components/responses/Forbidden" }
         "404": { $ref: "#/components/responses/NotFound" }
         "409":
-          description: Lista fechada 48h antes do início (LIST_CLOSED)
+          description: Lista de presença fechada para este jogo (LIST_CLOSED; mensal fecha em startsAt, diária 48h antes)
           content:
             application/json:
               schema: { $ref: "#/components/schemas/Error" }
@@ -792,10 +792,10 @@ paths:
   /api/teams/{teamId}/games/ensure-next:
     post:
       tags: [Booking]
-      summary: Garantir as 3 próximas ocorrências mensais do racha (qualquer papel com membership)
+      summary: Garantir as ocorrências mensais do ciclo até o próximo vencimento (qualquer papel com membership)
       security: [{ bearerAuth: [] }]
       description: |
-        Para `paymentFrequency = 'mensal'`, garante idempotentemente as 3 próximas ocorrências futuras de `weekday` + `startTime` e devolve a lista dos 3 próximos `Game` completos (criados ou reutilizados), com até 3 itens ordenados por `startsAt ASC`. Para `mensal` com `weekday` ou `startTime` inválidos, devolve `200 { "games": [] }` sem criar nada. Para `diaria`, NÃO persiste nada e devolve `200 { "games": [] }` (o cliente usa `GET /games?upcoming=true` e projeções locais).
+        Para `paymentFrequency = 'mensal'`, garante idempotentemente as ocorrências futuras (`startsAt > now` e `startsAt < proximoVencimento`, no fuso `America/Bahia`, onde `proximoVencimento` é 00:00 local do dia `paymentDueDay` — padrão 1 se nulo — deste mês se ainda futuro ou do mês seguinte) de `weekday` + `startTime` e devolve os `Game` completos (criados ou reutilizados, `closesAt = startsAt`), em quantidade variável ordenada por `startsAt ASC`. Se não restar nenhuma ocorrência antes do próximo vencimento, usa a 1ª ocorrência futura do weekday como fallback (garantindo ao menos 1 jogo quando weekday/startTime são válidos). Para `mensal` com `weekday` ou `startTime` inválidos, devolve `200 { "games": [] }` sem criar nada. Para `diaria`, NÃO persiste nada e devolve `200 { "games": [] }` (o cliente usa `GET /games?upcoming=true` e projeções locais).
         Leitura fixada de `proximos-jogos` no mensal: usa diretamente `games` desta resposta (`slice(0, 2)` para exibir 2 cards), sem GET extra; após RSVP chama `ensure-next` novamente para recarregar do servidor.
       parameters: [{ $ref: "#/components/parameters/TeamId" }]
       requestBody:
@@ -805,7 +805,7 @@ paths:
             schema: { type: object }
       responses:
         "200":
-          description: Lista dos 3 próximos jogos completos ordenados por startsAt ASC (ou lista vazia)
+          description: Lista dos jogos completos do ciclo mensal ordenados por startsAt ASC (quantidade variável, ou lista vazia)
           content:
             application/json:
               schema:
@@ -814,7 +814,6 @@ paths:
                 properties:
                   games:
                     type: array
-                    maxItems: 3
                     items: { $ref: "#/components/schemas/Game" }
         "400": { $ref: "#/components/responses/BadRequest" }
         "401": { $ref: "#/components/responses/Unauthorized" }
@@ -823,9 +822,9 @@ paths:
   /api/teams/{teamId}/games/confirm-date:
     post:
       tags: [Booking]
-      summary: Confirmar data de jogo diário (somente presidente ou tesoureira)
+      summary: Confirmar data de jogo específica (somente presidente ou tesoureira)
       security: [{ bearerAuth: [] }]
-      description: Devolve o jogo recém-criado ou o já existente no mesmo `team_id` e `starts_at` — sempre HTTP 200, sem duplicar e sem sobrescrever jogo existente.
+      description: Devolve o jogo recém-criado ou o já existente no mesmo `team_id` e `starts_at` — sempre HTTP 200, sem duplicar e sem sobrescrever jogo existente. Para jogo recém-criado, `closesAt = startsAt` no racha mensal e `startsAt - 48h` na diária.
       parameters: [{ $ref: "#/components/parameters/TeamId" }]
       requestBody:
         required: true
@@ -904,7 +903,7 @@ paths:
         "403": { $ref: "#/components/responses/Forbidden" }
         "404": { $ref: "#/components/responses/NotFound" }
         "409":
-          description: Duplicidade case-insensitive de nome no mesmo jogo (AVULSO_EXISTS) ou lista fechada 48 horas antes do início (LIST_CLOSED)
+          description: Duplicidade case-insensitive de nome no mesmo jogo (AVULSO_EXISTS) ou lista de presença fechada para este jogo (LIST_CLOSED)
           content:
             application/json:
               schema: { $ref: "#/components/schemas/Error" }
@@ -1251,7 +1250,7 @@ components:
       type: object
       required: [startsAt, rentAmountCents]
       properties:
-        startsAt: { type: string, format: date-time, description: Deve ser futuro; closesAt será startsAt - 48h }
+        startsAt: { type: string, format: date-time, description: Deve ser futuro; closesAt será startsAt no mensal e startsAt - 48h na diária }
         venueName: { type: string, maxLength: 120, description: Default = venue_name do racha quando omitido }
         rentAmountCents: { type: integer, format: int64, minimum: 0, example: 20000 }
 
@@ -1275,10 +1274,10 @@ components:
         id: { type: string, format: uuid }
         teamId: { type: string, format: uuid }
         startsAt: { type: string, format: date-time }
-        closesAt: { type: string, format: date-time }
+        closesAt: { type: string, format: date-time, description: Igual a startsAt no racha mensal; startsAt - 48h no racha diário }
         venueName: { type: string }
         rentAmountCents: { type: integer, format: int64, minimum: 0 }
-        listClosed: { type: boolean, description: true quando now >= closesAt (calculado no servidor) }
+        listClosed: { type: boolean, description: true quando now >= closesAt (mensal fecha no início do jogo; diária 48h antes) }
         confirmedCount: { type: integer, minimum: 0 }
         firstTimeCount: { type: integer, minimum: 0 }
         confirmed:

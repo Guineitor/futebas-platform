@@ -36,8 +36,8 @@ func TestCreateGameRolesAndDefaults(t *testing.T) {
 	if g.VenueName != teamAVen {
 		t.Fatalf("venueName default = %q, quer %q", g.VenueName, teamAVen)
 	}
-	if !g.ClosesAt.Equal(g.StartsAt.Add(-48 * time.Hour)) {
-		t.Fatalf("closesAt = %v, quer %v", g.ClosesAt, g.StartsAt.Add(-48*time.Hour))
+	if !g.ClosesAt.Equal(g.StartsAt) {
+		t.Fatalf("closesAt mensal = %v, quer startsAt %v", g.ClosesAt, g.StartsAt)
 	}
 	if g.ListClosed || g.ConfirmedCount != 0 || g.FirstTimeCount != 0 || g.Confirmed == nil {
 		t.Fatalf("Game inicial inválido: %+v", g)

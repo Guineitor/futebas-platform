@@ -27,11 +27,14 @@ func NewPgRepository(pool *pgxpool.Pool) *PgRepository {
 	return &PgRepository{pool: pool}
 }
 
-// CreateGame persiste game_sessions com closes_at = starts_at - interval '48 hours'.
+// CreateGame persiste game_sessions com closes_at conforme payment_frequency do time (mensal = starts_at, diária = -48h).
 func (r *PgRepository) CreateGame(ctx context.Context, g Game) (*Game, error) {
 	row := r.pool.QueryRow(ctx,
 		`INSERT INTO game_sessions (id, team_id, starts_at, closes_at, venue_name, rent_amount_cents, created_by)
-		 VALUES ($1, $2, $3, $3::timestamptz - interval '48 hours', $4, $5, $6)
+		 SELECT $1, $2, $3::timestamptz,
+		        CASE WHEN t.payment_frequency = 'mensal' THEN $3::timestamptz ELSE $3::timestamptz - interval '48 hours' END,
+		        $4, $5, $6
+		 FROM teams t WHERE t.id = $2
 		 RETURNING `+gameColumns,
 		g.ID, g.TeamID, g.StartsAt, g.VenueName, g.RentAmountCents, g.CreatedBy,
 	)

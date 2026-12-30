@@ -127,7 +127,7 @@ func TestEnsureNextMensalIdempotente(t *testing.T) {
 		if !g.StartsAt.Equal(wantStart) || g.StartsAt.In(bahiaLoc).Weekday() != time.Wednesday {
 			t.Fatalf("game[%d] startsAt=%v quer %v", i, g.StartsAt, wantStart)
 		}
-		if !g.ClosesAt.Equal(wantStart.Add(-48*time.Hour)) || g.ListClosed || g.Confirmed == nil {
+		if !g.ClosesAt.Equal(wantStart) || g.ListClosed || g.Confirmed == nil {
 			t.Fatalf("game[%d] closes/listClosed inválido: %+v", i, g)
 		}
 	}
@@ -266,7 +266,7 @@ func TestConfirmDateRBACValidacaoEIdempotencia(t *testing.T) {
 	}
 	g := decodeSingleGame(t, m)
 	wantStart := future.UTC().Truncate(time.Second)
-	if g.ID == "" || !g.StartsAt.Equal(wantStart) || !g.ClosesAt.Equal(wantStart.Add(-48*time.Hour)) || g.RentAmountCents != 20000 || g.VenueName != teamAVen {
+	if g.ID == "" || !g.StartsAt.Equal(wantStart) || !g.ClosesAt.Equal(wantStart) || g.RentAmountCents != 20000 || g.VenueName != teamAVen {
 		t.Fatalf("game confirm-date inválido: %+v", g)
 	}
 	if g.ConfirmedCount != 1 || g.Confirmed[0].Name != "Nina Externa" {

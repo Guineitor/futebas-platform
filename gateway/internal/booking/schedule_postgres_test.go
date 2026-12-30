@@ -52,7 +52,7 @@ func TestSchedulePostgresIntegration(t *testing.T) {
 	}
 	defer pool.Close()
 
-	if _, err := pool.Exec(ctx, auth.MigrationSQL+sliceTablesDDL+team.PaymentMigrationSQL+team.Lote5MigrationSQL); err != nil {
+	if _, err := pool.Exec(ctx, auth.MigrationSQL+sliceTablesDDL+team.PaymentMigrationSQL+team.Lote5MigrationSQL+team.LedgerBaixasMigrationSQL+team.MensalCutoffMigrationSQL); err != nil {
 		t.Fatalf("migrations no schema isolado: %v", err)
 	}
 
@@ -64,7 +64,7 @@ func TestSchedulePostgresIntegration(t *testing.T) {
 	insertTeam(t, ctx, pool, teamM, uPres, "Quadra Mensal PG")
 	insertTeam(t, ctx, pool, teamD, uPres, "Arena Diaria PG")
 	if _, err := pool.Exec(ctx,
-		`UPDATE teams SET payment_frequency='mensal', payment_due_day=15, weekday='quarta-feira', start_time='20:00', rent_amount_cents=25000 WHERE id=$1`,
+		`UPDATE teams SET payment_frequency='mensal', payment_due_day=28, weekday='quarta-feira', start_time='20:00', rent_amount_cents=25000 WHERE id=$1`,
 		teamM,
 	); err != nil {
 		t.Fatalf("update team mensal: %v", err)
@@ -156,6 +156,9 @@ func TestSchedulePostgresIntegration(t *testing.T) {
 		}
 		if resp.Games[1].RentAmountCents != customRent || !resp.Games[1].ClosesAt.Equal(targets[1].UTC().Add(-72*time.Hour)) {
 			t.Fatalf("jogo pré-existente alterado: %+v", resp.Games[1])
+		}
+		if !resp.Games[0].ClosesAt.Equal(resp.Games[0].StartsAt) || !resp.Games[2].ClosesAt.Equal(resp.Games[2].StartsAt) {
+			t.Fatalf("jogos mensais novos deveriam ter closesAt == startsAt: %+v", resp.Games)
 		}
 	}
 
@@ -307,7 +310,7 @@ func TestScheduleEnsureExternalRSVPsRegressionPostgres(t *testing.T) {
 	}
 	defer pool.Close()
 
-	if _, err := pool.Exec(ctx, auth.MigrationSQL+sliceTablesDDL+team.PaymentMigrationSQL+team.Lote5MigrationSQL); err != nil {
+	if _, err := pool.Exec(ctx, auth.MigrationSQL+sliceTablesDDL+team.PaymentMigrationSQL+team.Lote5MigrationSQL+team.LedgerBaixasMigrationSQL+team.MensalCutoffMigrationSQL); err != nil {
 		t.Fatalf("migrations no schema isolado: %v", err)
 	}
 
