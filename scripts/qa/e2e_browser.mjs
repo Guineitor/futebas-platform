@@ -760,16 +760,19 @@ async function main() {
         const before = (await pageApi(tPage, 'GET', `/api/teams/${T1}/games/${gid}`)).body;
         const hadBefore = before.confirmed.some((x) => x.userId === treasurerUser.user.id);
         const card0 = tPage.locator('app-proximos-jogos .game-card').first();
-        const [resp] = await Promise.all([
-          tPage.waitForResponse((r) => r.request().method() === 'POST' && r.url().endsWith(`/games/${gid}/rsvp`), { timeout: 15000 }),
-          card0.locator('.attend-button').click(),
-        ]);
+        const btnCount = await card0.locator('.attend-button').count();
+        if (btnCount === 0) {
+          return { ok: false, status: 'bug_reproduced', actual: { rsvpHttp: null, reason: 'botao RSVP ausente no 1o card' } };
+        }
+        const respPromise = tPage.waitForResponse((r) => r.request().method() === 'POST' && r.url().endsWith(`/games/${gid}/rsvp`), { timeout: 15000 }).catch(() => null);
+        await card0.locator('.attend-button').first().click().catch(() => {});
+        const resp = await respPromise;
         await sleep(1300);
         const after = (await pageApi(tPage, 'GET', `/api/teams/${T1}/games/${gid}`)).body;
         const cardText = (await tPage.locator('app-proximos-jogos .game-card').first().innerText()).replace(/\s+/g, ' ');
         const expectedDelta = hadBefore ? 0 : 1;
-        return { ok: resp.status() === 200 && after.confirmedCount - before.confirmedCount === expectedDelta && cardText.includes('Presença confirmada'),
-          actual: { rsvpHttp: resp.status(), beforeCount: before.confirmedCount, afterCount: after.confirmedCount, expectedDelta, badgeShown: cardText.includes('Presença confirmada') },
+        return { ok: resp?.status() === 200 && after.confirmedCount - before.confirmedCount === expectedDelta && cardText.includes('Presença confirmada'),
+          actual: { rsvpHttp: resp ? resp.status() : null, beforeCount: before.confirmedCount, afterCount: after.confirmedCount, expectedDelta, badgeShown: cardText.includes('Presença confirmada') },
           evidence: { cardText } };
       });
 
