@@ -28,7 +28,7 @@
   }
 
   <div class="cards-list">
-    @for (card of cards(); track trackKey(card); let i = $index) {
+    @for (card of cards(); track trackKey(card)) {
       <article class="panel game-card">
         <div class="game-info">
           <p class="game-date">{{ formatDateTime(card.startsAt) }}</p>
@@ -57,14 +57,18 @@
               </button>
             }
           </div>
-        } @else if (i === 0) {
+        } @else if (isNextTarget(card)) {
           <div class="card-actions">
             @if (isOwnConfirmed(card)) {
               <span class="badge badge-confirmed">Presença confirmada</span>
             }
             @if (currentListClosed(card)) {
               <p class="closed-hint">
-                A lista de presença fechou 48 horas antes do início do jogo. Você ainda pode marcar "Não vou".
+                @if (teamContext.activeTeam()?.paymentFrequency === 'mensal') {
+                  A lista de presença está fechada desde o horário de início do jogo. Você ainda pode marcar "Não vou".
+                } @else {
+                  A lista de presença fechou 48 horas antes do início do jogo. Você ainda pode marcar "Não vou".
+                }
               </p>
             }
             <div class="rsvp-buttons">

@@ -222,6 +222,39 @@ describe('Jogo — guia Jogos integrada', () => {
     expect(el().querySelector('.guest-panel p[role="alert"]')).not.toBeNull();
   });
 
+  it.each(['mensal', 'diaria'] as const)(
+    'erro LIST_CLOSED tem mensagem coerente com frequência %s',
+    async (frequency) => {
+      await mount(frequency, [makeGame()]);
+      const component = fixture.componentInstance as unknown as {
+        runGuestRsvp: (body: { status: 'confirmed'; guestName: string }) => Promise<boolean>;
+      };
+      const pending = component.runGuestRsvp({ status: 'confirmed', guestName: 'Bianca' });
+      await fixture.whenStable();
+      httpMock.expectOne((r) => r.method === 'POST' && r.url.endsWith('/rsvp'))
+        .flush({ error: { code: 'LIST_CLOSED' } }, { status: 409, statusText: 'Conflict' });
+      await fixture.whenStable();
+      if (frequency === 'mensal') {
+        httpMock.expectOne((r) => r.method === 'POST' && r.url.endsWith('/games/ensure-next'))
+          .flush({ games: [makeGame()] });
+      } else {
+        httpMock.expectOne((r) => r.method === 'GET' && r.url.endsWith('/games'))
+          .flush({ games: [makeGame()] });
+      }
+      await pending;
+      await fixture.whenStable();
+      fixture.detectChanges();
+
+      const rsvpError = (fixture.componentInstance as unknown as { rsvpError: () => string }).rsvpError();
+      if (frequency === 'mensal') {
+        expect(rsvpError).toContain('início');
+        expect(rsvpError).not.toContain('48 horas');
+      } else {
+        expect(rsvpError).toContain('48 horas');
+      }
+    }
+  );
+
   it('sem activeTeamId orienta escolher racha e não renderiza ProximosJogos nem HTTP próprio', async () => {
     teamState.set(null);
     fixture = TestBed.createComponent(Jogo);

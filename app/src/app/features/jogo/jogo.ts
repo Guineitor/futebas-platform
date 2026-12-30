@@ -193,7 +193,9 @@ export class Jogo {
       await this.proximosJogos()?.reload();
       this.rsvpError.set(
         isListClosedError(err)
-          ? 'A lista fechou 48 horas antes do início do jogo. Não foi possível adicionar a convidada agora.'
+          ? this.teamContext.activeTeam()?.paymentFrequency === 'mensal'
+            ? 'A lista de presença está fechada desde o horário de início do jogo. Não foi possível adicionar a convidada agora.'
+            : 'A lista fechou 48 horas antes do início do jogo. Não foi possível adicionar a convidada agora.'
           : 'Não foi possível adicionar a convidada. Verifique a conexão e tente novamente.'
       );
       return false;
