@@ -63,6 +63,18 @@ func protectedTestRoutes() [][2]string {
 	}
 }
 
+func TestWithAPICORSPreflightAllowsDelete(t *testing.T) {
+	h := withAPICORS(http.NotFoundHandler(), "http://localhost:4200")
+	rec := httptest.NewRecorder()
+	h.ServeHTTP(rec, httptest.NewRequest(http.MethodOptions, "/api/teams/x/payment-tasks/y", nil))
+	if rec.Code != http.StatusNoContent {
+		t.Fatalf("esperado 204, veio %d", rec.Code)
+	}
+	if !strings.Contains(rec.Header().Get("Access-Control-Allow-Methods"), "DELETE") {
+		t.Fatalf("Allow-Methods sem DELETE: %q", rec.Header().Get("Access-Control-Allow-Methods"))
+	}
+}
+
 func TestAPIRequiresBearerOnAllRoutes(t *testing.T) {
 	ctx := context.Background()
 	pool, err := pgxpool.New(ctx, "postgres://futebas:futebas@127.0.0.1:1/nao_conecta?sslmode=disable")
