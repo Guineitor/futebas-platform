@@ -114,6 +114,10 @@ func newPool(dbURL string) (*pgxpool.Pool, error) {
 		pool.Close()
 		return nil, fmt.Errorf("aplicar migration saldo baixas ledger: %w", err)
 	}
+	if _, err := pool.Exec(ctx, team.MensalCutoffMigrationSQL); err != nil {
+		pool.Close()
+		return nil, fmt.Errorf("aplicar migration corte mensal lista: %w", err)
+	}
 	return pool, nil
 }
 

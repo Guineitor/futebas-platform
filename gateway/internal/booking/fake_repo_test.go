@@ -109,7 +109,7 @@ func (f *fakeRepo) ensureGameLocked(teamID, userID string, startsAt time.Time, v
 		f.insertCount++
 		g := Game{
 			ID: newUUID(), TeamID: teamID, StartsAt: startsAt,
-			ClosesAt: startsAt.Add(-listCloseWindow), VenueName: venue, RentAmountCents: rent,
+			ClosesAt: closesAtForFrequency(startsAt, f.schedules[teamID].PaymentFrequency), VenueName: venue, RentAmountCents: rent,
 			CreatedBy: userID, CreatedAt: startsAt,
 		}
 		f.games[g.ID] = g
@@ -185,6 +185,7 @@ func (f *fakeRepo) TeamVenueName(_ context.Context, teamID string) (string, erro
 func (f *fakeRepo) CreateGame(_ context.Context, g Game) (*Game, error) {
 	f.mu.Lock()
 	defer f.mu.Unlock()
+	g.ClosesAt = closesAtForFrequency(g.StartsAt, f.schedules[g.TeamID].PaymentFrequency)
 	f.games[g.ID] = g
 	cp := g
 	return &cp, nil

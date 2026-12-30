@@ -73,6 +73,7 @@ type RSVPInput struct {
 // TeamSchedule carrega os dados de teams usados na geração idempotente de jogos.
 type TeamSchedule struct {
 	PaymentFrequency string
+	PaymentDueDay    *int
 	Weekday          string
 	StartTime        string
 	VenueName        string
@@ -133,7 +134,7 @@ func mapRepoError(err error) error {
 	case errors.Is(err, ErrGameNotFound), errors.Is(err, ErrTeamNotFound):
 		return &Error{http.StatusNotFound, "NOT_FOUND", "Jogo não encontrado."}
 	case errors.Is(err, ErrListClosed):
-		return &Error{http.StatusConflict, "LIST_CLOSED", "Lista fechada 48 horas antes do jogo."}
+		return &Error{http.StatusConflict, "LIST_CLOSED", "A lista de presença está fechada para este jogo."}
 	case errors.Is(err, ErrGuestConflict):
 		return &Error{http.StatusConflict, "CONFLICT", "Já existe convidada com esse nome neste jogo."}
 	default:

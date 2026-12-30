@@ -21,3 +21,8 @@ var Lote5MigrationSQL string
 //
 //go:embed migrations/005_saldo_baixas_ledger.sql
 var LedgerBaixasMigrationSQL string
+
+// MensalCutoffMigrationSQL alinha closes_at de jogos futuros mensais para starts_at.
+//
+//go:embed migrations/006_mensal_cutoff_lista.sql
+var MensalCutoffMigrationSQL string

@@ -43,7 +43,7 @@ func (s *Service) requireMembership(ctx context.Context, teamID string) error {
 	return nil
 }
 
-// CreateGame cria jogo com closes_at = starts_at - 48h (qualquer membra do time).
+// CreateGame cria jogo com closes_at conforme payment_frequency do time (qualquer membra do time).
 func (s *Service) CreateGame(ctx context.Context, teamID string, in CreateGameInput) (*Game, error) {
 	if err := s.requireMembership(ctx, teamID); err != nil {
 		return nil, err

@@ -10,7 +10,7 @@ import (
 	"futebas/gateway/internal/auth"
 )
 
-// EnsureNext garante as 3 próximas datas mensais do racha (qualquer membro autenticado).
+// EnsureNext garante as datas mensais do ciclo até o próximo vencimento (qualquer membro autenticado).
 func (s *Service) EnsureNext(ctx context.Context, teamID string) ([]Game, error) {
 	if err := s.requireMembership(ctx, teamID); err != nil {
 		return nil, err
@@ -23,7 +23,7 @@ func (s *Service) EnsureNext(ctx context.Context, teamID string) ([]Game, error)
 		return []Game{}, nil
 	}
 	now := s.now()
-	targets := NextOccurrences(sched.Weekday, sched.StartTime, 3, now)
+	targets := monthlyWindowTargets(sched.Weekday, sched.StartTime, sched.PaymentDueDay, now)
 	if len(targets) == 0 {
 		return []Game{}, nil
 	}

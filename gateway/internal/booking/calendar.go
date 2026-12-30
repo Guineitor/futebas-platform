@@ -82,3 +82,47 @@ func NextOccurrences(weekday string, startTime string, count int, now time.Time)
 	}
 	return out
 }
+
+// nextDueDate retorna o próximo vencimento (00:00 America/Bahia do dia dueDay deste ou do próximo mês).
+func nextDueDate(dueDay *int, now time.Time) time.Time {
+	day := 1
+	if dueDay != nil && *dueDay >= 1 && *dueDay <= 28 {
+		day = *dueDay
+	}
+	nowLocal := now.In(bahiaLoc)
+	dueThisMonth := time.Date(nowLocal.Year(), nowLocal.Month(), day, 0, 0, 0, 0, bahiaLoc)
+	if nowLocal.Before(dueThisMonth) {
+		return dueThisMonth
+	}
+	return dueThisMonth.AddDate(0, 1, 0)
+}
+
+// WindowOccurrences calcula ocorrências estritamente futuras (starts_at > now) e anteriores a windowEnd.
+func WindowOccurrences(weekday, startTime string, windowEnd time.Time, now time.Time) []time.Time {
+	out := make([]time.Time, 0)
+	first := NextOccurrences(weekday, startTime, 1, now)
+	if len(first) == 0 {
+		return out
+	}
+	for t := first[0]; t.After(now) && t.Before(windowEnd); t = t.AddDate(0, 0, 7) {
+		out = append(out, t)
+	}
+	return out
+}
+
+// monthlyWindowTargets retorna as ocorrências do ciclo até o próximo vencimento ou, se vazio, a 1ª futura.
+func monthlyWindowTargets(weekday, startTime string, dueDay *int, now time.Time) []time.Time {
+	targets := WindowOccurrences(weekday, startTime, nextDueDate(dueDay, now), now)
+	if len(targets) == 0 {
+		return NextOccurrences(weekday, startTime, 1, now)
+	}
+	return targets
+}
+
+// closesAtForFrequency define o corte da lista: início do jogo no mensal, 48h antes na diária.
+func closesAtForFrequency(startsAt time.Time, paymentFrequency string) time.Time {
+	if paymentFrequency == "mensal" {
+		return startsAt
+	}
+	return startsAt.Add(-listCloseWindow)
+}

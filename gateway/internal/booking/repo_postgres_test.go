@@ -15,6 +15,7 @@ import (
 	"github.com/jackc/pgx/v5/pgxpool"
 
 	"futebas/gateway/internal/auth"
+	"futebas/gateway/internal/team"
 	"futebas/gateway/internal/token"
 )
 
@@ -61,6 +62,11 @@ CREATE TABLE IF NOT EXISTS game_rsvps (
 );
 CREATE UNIQUE INDEX IF NOT EXISTS game_rsvps_user_uniq ON game_rsvps (game_id, user_id) WHERE user_id IS NOT NULL;
 CREATE UNIQUE INDEX IF NOT EXISTS game_rsvps_guest_uniq ON game_rsvps (game_id, lower(guest_name)) WHERE guest_name IS NOT NULL;
+CREATE TABLE IF NOT EXISTS ledger_entries (
+    id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
+    team_id uuid NULL,
+    kind text NOT NULL
+);
 `
 
 // TestPgRepositoryIntegration exige Postgres real via TEST_DATABASE_URL; sem ela roda t.Skip.
@@ -96,7 +102,7 @@ func TestPgRepositoryIntegration(t *testing.T) {
 	}
 	defer pool.Close()
 
-	if _, err := pool.Exec(ctx, auth.MigrationSQL+sliceTablesDDL); err != nil {
+	if _, err := pool.Exec(ctx, auth.MigrationSQL+sliceTablesDDL+team.PaymentMigrationSQL+team.Lote5MigrationSQL+team.LedgerBaixasMigrationSQL+team.MensalCutoffMigrationSQL); err != nil {
 		t.Fatalf("migrations no schema isolado: %v", err)
 	}
 
