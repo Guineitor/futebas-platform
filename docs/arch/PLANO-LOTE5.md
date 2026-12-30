@@ -1,6 +1,8 @@
 # PLANO-LOTE5 — Spike e plano de lotes: Home Racha (detalhe, bola, externos, rateio mensal, pagamento por tarefa) e Jogos (próximos, sorteio, avulsos) + auth 1h + P3 (FUT-19 a FUT-36)
 
 Documento de spike (definição para o Tech Lead) produzido em sessão exclusiva de planejamento/brainstorm em **2026-12-29**, sem implementação de código.
+
+> **Adendo de processo de QA (2026-12-30):** os portões executados por worktree em §4 usaram apenas testes unitários/SQL e não rebuildavam a imagem Docker do gateway. O item 4 (smoke em navegador) ficou pendente de execução real na época. Novo portão obrigatório pós-merge e por história full-stack: `./scripts/qa-integration.sh` (rebuild da imagem do gateway em projeto Compose isolado `futebas-qa-*`, smoke HTTP no container + proxy Angular + preflight CORS + E2E browser). Regras completas em `docs/arch/QA-INTEGRACAO.md` e resultados em `docs/arch/RELATORIO-INTEGRACAO-LOTE5.md`.
 Especificação funcional canônica de histórias: `docs/mvp/BACKLOG.md` ("Incremento Lote 5 — Home / Racha e Jogos (FUT-19 a FUT-36)"). Prompts completos: `docs/arch/issues/fut-19-*.md` a `fut-36-*.md`. Issues individuais P3: `docs/arch/issues/p3-01-*.md` a `p3-05-*.md`.
 
 ## 0. Portão de entrada, congelados e doutrina de execução

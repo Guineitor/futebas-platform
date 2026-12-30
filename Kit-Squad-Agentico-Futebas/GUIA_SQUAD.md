@@ -66,7 +66,7 @@ Versões antigas do kit continham `.kimi-code/agents/backend-payments.md` (backe
 
 - **Sessões separadas para LOW e HIGH:** trocar modelo ou effort no meio da conversa invalida cache. Sessão LOW para textos/tarefas mecânicas; sessão HIGH para lógica Go de ledger/RBAC e Angular com Signal Forms.
 - **Saída curta obrigatória:** todos os agentes deste kit terminam com relatório de no máximo 15 linhas (sem colar código já salvo e sem narrar passo a passo) e só leem os arquivos citados na issue.
-- **Compilador Go a seu favor:** os testes Go (`go test` + `httptest`) são rápidos e os erros de compilação são cirúrgicos — peça sempre a execução real dos testes, nunca "confira mentalmente".
+- **Testes reais além do compilador:** exija `go vet`/`go test` com Postgres real e `npm run test:run`, e para integrações full-stack exija o portão em container com imagem reconstruída via `./scripts/qa-integration.sh` (detalhes em `docs/arch/QA-INTEGRACAO.md`). `httptest` e mocks Vitest isolados não substituem smoke HTTP/CORS no container.
 - **Escalonamento:** máximo 2 tentativas do Flash no mesmo erro; se continuar falhando, abra sessão curta nova com K3.1 Pro HIGH apenas com o diff + log do erro.
 
 ## Programar tempo de trabalho (autonomia segura)

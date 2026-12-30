@@ -26,3 +26,7 @@ Ao abrir, foco vai para o título ou botão Fechar do modal; `Tab`/`Shift+Tab` f
 ## Critério de aceite sugerido
 
 - Specs Vitest verificando foco inicial ao abrir e retorno de foco ao fechar nos dois componentes, com `npm run test:run` e `npm run build` verdes.
+
+## Evidência adicional de integração real (2026-12-30 — não duplicar issue)
+
+O E2E em Chromium headless real (harness `scripts/qa-integration.sh`) confirmou a falha de Esc/foco em `TaskPaymentModal`: logo após abrir o modal, o `activeElement` continuou no botão acionador `"Pagar com tarefa"` fora de `.modal-panel` (`focusInsideDialogOnOpen: false`) e pressionar `Escape` não fechou o modal (`modalClosedByImmediateEscape: false`), pois `(keydown.escape)="close()"` está no `div.modal-panel` (`task-payment-modal.html:8`) e não em `document:keydown.escape`. A correção desta P3-08 deve mover o handler de Escape para o `document` e garantir foco inicial dentro do modal e focus trap.

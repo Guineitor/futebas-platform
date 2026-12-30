@@ -1,0 +1,18 @@
+{
+  "selectedByCaixaIsEnsureNextGame": true,
+  "gameRentAmountCents": 80000,
+  "chargesStatus": 422,
+  "charges": "{\"error\":{\"code\":\"NO_CONFIRMED_RSVP\",\"message\":\"Não há presenças confirmadas para rateio.\"}}\n",
+  "rsvpEvidence": {
+    "gameStartsAt": "2026-12-30T23:00:00Z",
+    "gameClosesAt": "2026-12-28T23:00:00Z",
+    "listClosed": true,
+    "nowAtExecutionBahia": "2026-12-30 08:40",
+    "rsvpHttpForPresidentTreasurerMember": [
+      409,
+      409,
+      409
+    ],
+    "rsvpBody": "{\"error\":{\"code\":\"LIST_CLOSED\",\"message\":\"Lista fechada 48 horas antes do jogo.\"}}"
+  }
+}

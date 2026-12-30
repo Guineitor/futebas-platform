@@ -43,3 +43,9 @@ CONCLUÍDO — todos os Lotes 1 a 5 mergeados na `main` local, com QA aprovado e
 - `P3-07` (`p3-07-creategame-sem-advisory-lock.md`): `CreateGame` legado sem advisory lock compartilhado com `ensure-next`.
 - `P3-08` (`p3-08-foco-inicial-modais-tarefa-sorteio.md`): foco inicial/focus trap em `TaskPaymentModal` e `SortearTimes`.
 - Notas P3 menores sem issue própria (registradas aqui para rastreio): membership checada fora do tx de escrita em `externals.go` (FUT-25, TOCTOU teórico); settle de avulso já pago reexecuta `UPDATE` com `COALESCE` (FUT-27, inócuo); `membersResource.error()`/`externalsResource.error()` sem texto visual em `racha-detail` (FUT-28); falta spec dedicado de `note > 200` chars em `task-payment` (FUT-29).
+
+## Adendo de integração real em Docker (2026-12-30 — leia antes de considerar validação completa)
+
+Os gates finais registrados acima rodaram testes unitários/SQL e smoke HTTP parcial contra binário em `/tmp`, **sem** rebuildar a imagem Docker `gateway` e **sem** executar o smoke em navegador exigido em `PLANO-LOTE5.md` §4 item 4. Quando o usuário subiu a stack com `down -v` seguido de `up -d` (sem `--build`), o Compose reutilizou a imagem antiga de `2026-12-29T04:45:25` (sem migration 004 e sem rotas FUT-25/26/27/32 etc.), causando falhas em massa no app.
+
+Integração real posterior com imagem reconstruída e Chromium headless (harness `scripts/qa-integration.sh`) rodou **116 checks: 104 passaram, 12 reproduções `bug_reproduced` (6 bugs únicos), 0 falhas de infra, 0 skips**. Somadas 2 sondas HTTP reais adicionais de Caixa/`ensure-next`, identificamos **7 novas issues** (`P1-01`, `P1-02`, `P2-01`..`P2-04`, `P3-09`), confirmamos em browser a `P3-08` e registramos `P3-10` (evidência estática). Relatório completo: `docs/arch/RELATORIO-INTEGRACAO-LOTE5.md`. Regras novas de portão em `docs/arch/QA-INTEGRACAO.md`.

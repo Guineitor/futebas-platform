@@ -1,0 +1,21 @@
+{
+  "weekday": "sexta-feira",
+  "game": {
+    "startsAt": "2027-01-01T23:00:00Z",
+    "closesAt": "2026-12-30T23:00:00Z",
+    "listClosed": false,
+    "rentAmountCents": 80000
+  },
+  "rsvpHttp": {
+    "pres": 200,
+    "tes": 200,
+    "mem": 200
+  },
+  "chargesHttp": 200,
+  "chargeRentAmountCents": 80000,
+  "chargeAmounts": [
+    26667,
+    26667,
+    26666
+  ]
+}

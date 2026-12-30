@@ -48,6 +48,7 @@ Antes de editar, leia `README.md` e consulte as regras deste arquivo. Este proje
 - Runner oficial `@angular/build:unit-test` com **Vitest 5 + JSDOM**, sem ZoneJS. Matchers Vitest: `toBe(false)`, `toHaveLength`, `toContain` (não use `toBeFalse` do Jasmine).
 - Componentes zoneless: crie `fixture`, aguarde `await fixture.whenStable()`, interaja via DOM real (`input.value = ...; input.dispatchEvent(new Event('input', { bubbles: true }))`, clique em botão) e aguarde `whenStable()` novamente. Testes de lógica de domínio devem focar as stores via `TestBed.inject(Store)`.
 - Sempre validar antes de entregar: `npm run build`, `npm run test:run` e, para fluxos críticos, E2E Playwright no build de produção com zero erros de console/página/HTTP e service worker PWA ativo.
+- Para validação integrada local (frontend + gateway Go real + Postgres) sem tocar no stack do usuário, o orquestrador/QA roda `./scripts/qa-integration.sh` (ver `docs/arch/QA-INTEGRACAO.md`), que rebuilda a imagem do gateway e usa projeto Compose `futebas-qa-*` em portas efêmeras.
 - No mount `drive9` do workspace `/mnt/agents`, use `npm run build` (script auxiliar compila em ext4 com Node 22). Fora desse ambiente (computador do usuário), Node 22 + `npm ci` roda tudo direto.
 
 ## Consulta oficial para agentes

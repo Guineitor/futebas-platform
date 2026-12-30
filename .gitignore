@@ -66,3 +66,5 @@ Desktop.ini
 #AGENTIC SQUAD
 .squad-logs/
 .kimi-code/local.toml
+__pycache__/
+*.pyc

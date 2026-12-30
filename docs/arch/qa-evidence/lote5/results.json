@@ -1,0 +1,3539 @@
+{
+  "generatedAt": "2026-12-30T11:26:22.918651+00:00",
+  "project": "futebas-qa-1798629791-174076",
+  "runId": "20261230-082311-174076",
+  "durationSec": 191.0,
+  "urls": {
+    "gateway": "http://127.0.0.1:32791",
+    "angular": "http://127.0.0.1:32792"
+  },
+  "infraFailed": false,
+  "infraErrors": [],
+  "totals": {
+    "total": 116,
+    "passed": 104,
+    "bug_reproduced": 12,
+    "failed": 0,
+    "failed_infra": 0,
+    "skipped": 0
+  },
+  "suites": {
+    "smoke_gateway_direct": {
+      "summary": {
+        "passed": 36,
+        "bug_reproduced": 4,
+        "failed": 0,
+        "failed_infra": 0,
+        "skipped": 0,
+        "total": 40
+      },
+      "status": "passed"
+    },
+    "smoke_angular_proxy": {
+      "summary": {
+        "passed": 36,
+        "bug_reproduced": 4,
+        "failed": 0,
+        "failed_infra": 0,
+        "skipped": 0,
+        "total": 40
+      },
+      "status": "passed"
+    },
+    "migration_upgrade": {
+      "summary": {
+        "passed": 3,
+        "bug_reproduced": 0,
+        "failed": 0,
+        "failed_infra": 0,
+        "skipped": 0,
+        "total": 3
+      },
+      "status": "passed",
+      "fatalError": null
+    },
+    "go_test": {
+      "summary": {
+        "passed": 2,
+        "bug_reproduced": 0,
+        "failed": 0,
+        "failed_infra": 0,
+        "skipped": 0,
+        "total": 2
+      },
+      "status": "passed",
+      "goSummary": {
+        "exitCode": 0,
+        "goTestPassed": true,
+        "durationSec": 28.04,
+        "passedTestLines": 102,
+        "skippedTestLines": 0,
+        "failedTestLines": 0,
+        "failedTests": [],
+        "skippedTests": [],
+        "okPackages": 10,
+        "requiredSqlTestsChecked": 11,
+        "missingRequiredSqlTests": [],
+        "skippedRequiredSqlTests": [],
+        "sqlProofOk": true
+      }
+    },
+    "e2e_browser": {
+      "summary": {
+        "passed": 27,
+        "bug_reproduced": 4,
+        "failed": 0,
+        "failed_infra": 0,
+        "skipped": 0,
+        "total": 31
+      },
+      "status": "passed",
+      "networkAndConsoleCounts": {
+        "consoleErrors": 0,
+        "expectedConsoleErrors": 4,
+        "pageErrors": 0,
+        "unexpectedHttpErrors": 0,
+        "expectedAuthHttpErrors": 4
+      },
+      "consoleErrorsSample": [],
+      "pageErrors": [],
+      "httpErrorsSample": [],
+      "fatalError": null
+    }
+  },
+  "items": [
+    {
+      "id": "AUTH_REGISTER_NAME",
+      "story": "C2",
+      "title": "Registro deve preservar o nome enviado (bug backend usa prefixo do email)",
+      "category": "regressao",
+      "status": "bug_reproduced",
+      "expected": {
+        "name": "Guilherme Teste"
+      },
+      "actual": {
+        "name": "qa.p.17986298546559f",
+        "email": "qa.p.17986298546559f@example.com",
+        "http": 200
+      },
+      "evidence": {
+        "user": {
+          "id": "f95e597f-30c5-4252-9c10-1e1b3c985a7c",
+          "email": "qa.p.17986298546559f@example.com",
+          "name": "qa.p.17986298546559f",
+          "avatarUrl": "",
+          "provider": "email"
+        },
+        "requestName": "Guilherme Teste"
+      },
+      "notes": "gateway/internal/auth/service.go:217 define name = strings.Split(email, '@')[0], ignorando o campo name.",
+      "suite": "smoke_gateway_direct (gateway-direct)"
+    },
+    {
+      "id": "FUT22_TOKEN_1H",
+      "story": "FUT-22",
+      "title": "Access token JWT expira em 1h (3600s)",
+      "category": "regressao",
+      "status": "passed",
+      "expected": {
+        "expMinusIat": 3600,
+        "expiresIn": 3600
+      },
+      "actual": {
+        "expMinusIat": 3600,
+        "expiresIn": 3600
+      },
+      "evidence": {
+        "claims": {
+          "exp": 1798633454,
+          "iat": 1798629854,
+          "type": "access",
+          "iss": "futebas-gateway",
+          "aud": [
+            "futebas-app"
+          ]
+        }
+      },
+      "notes": "",
+      "suite": "smoke_gateway_direct (gateway-direct)"
+    },
+    {
+      "id": "AUTH_LOGIN_REFRESH_ROTATION",
+      "story": "C2",
+      "title": "Login, refresh 1h com rotação e refresh antigo reutilizado -> 401",
+      "category": "regressao",
+      "status": "passed",
+      "expected": {
+        "login": 200,
+        "refresh": 200,
+        "expiresIn": 3600,
+        "oldRefreshReuse": 401,
+        "newAccessTeams": 200
+      },
+      "actual": {
+        "login": 200,
+        "refresh": 200,
+        "expiresIn": 3600,
+        "oldRefreshReuse": 401,
+        "reuseCode": "INVALID_REFRESH_TOKEN",
+        "newAccessTeams": 200
+      },
+      "evidence": {
+        "newRefreshDiffers": true
+      },
+      "notes": "",
+      "suite": "smoke_gateway_direct (gateway-direct)"
+    },
+    {
+      "id": "AUTH_API_401_NO_BEARER",
+      "story": "FUT-22",
+      "title": "Toda rota /api exige Bearer",
+      "category": "regressao",
+      "status": "passed",
+      "expected": 401,
+      "actual": {
+        "http": 401,
+        "code": "UNAUTHORIZED"
+      },
+      "evidence": {
+        "body": {
+          "error": {
+            "code": "UNAUTHORIZED",
+            "message": "Sessão inválida ou expirada."
+          }
+        }
+      },
+      "notes": "",
+      "suite": "smoke_gateway_direct (gateway-direct)"
+    },
+    {
+      "id": "CORS_PREFLIGHT_MATRIX",
+      "story": "C2",
+      "title": "Preflight OPTIONS com Origin 4200 em /api e /auth",
+      "category": "regressao",
+      "status": "passed",
+      "expected": {
+        "status": 204,
+        "allowOrigin": "http://localhost:4200",
+        "methodsAllowed": true
+      },
+      "actual": {
+        "count": 6,
+        "allOk": true
+      },
+      "evidence": {
+        "preflights": [
+          {
+            "method": "PATCH",
+            "path": "/api/teams/00000000-0000-0000-0000-000000000001/ball-holder",
+            "status": 204,
+            "allowOrigin": "http://localhost:4200",
+            "allowMethods": "GET, POST, PATCH, PUT, DELETE, OPTIONS",
+            "ok": true
+          },
+          {
+            "method": "POST",
+            "path": "/api/teams/00000000-0000-0000-0000-000000000001/payment-tasks",
+            "status": 204,
+            "allowOrigin": "http://localhost:4200",
+            "allowMethods": "GET, POST, PATCH, PUT, DELETE, OPTIONS",
+            "ok": true
+          },
+          {
+            "method": "DELETE",
+            "path": "/api/teams/00000000-0000-0000-0000-000000000001/externals/00000000-0000-0000-0000-000000000002",
+            "status": 204,
+            "allowOrigin": "http://localhost:4200",
+            "allowMethods": "GET, POST, PATCH, PUT, DELETE, OPTIONS",
+            "ok": true
+          },
+          {
+            "method": "DELETE",
+            "path": "/api/teams/00000000-0000-0000-0000-000000000001/payment-tasks/00000000-0000-0000-0000-000000000003",
+            "status": 204,
+            "allowOrigin": "http://localhost:4200",
+            "allowMethods": "GET, POST, PATCH, PUT, DELETE, OPTIONS",
+            "ok": true
+          },
+          {
+            "method": "PATCH",
+            "path": "/api/teams/00000000-0000-0000-0000-000000000001/members/00000000-0000-0000-0000-000000000004/role",
+            "status": 204,
+            "allowOrigin": "http://localhost:4200",
+            "allowMethods": "GET, POST, PATCH, PUT, DELETE, OPTIONS",
+            "ok": true
+          },
+          {
+            "method": "POST",
+            "path": "/auth/email/login",
+            "status": 204,
+            "allowOrigin": "http://localhost:4200",
+            "allowMethods": "GET, POST, OPTIONS",
+            "ok": true
+          }
+        ]
+      },
+      "notes": "withAPICORS cobre /api; /auth tem wrapper próprio em auth/handler.go:33-40.",
+      "suite": "smoke_gateway_direct (gateway-direct)"
+    },
+    {
+      "id": "TEAM_CREATE_MONTHLY_C1",
+      "story": "C1",
+      "title": "Criar racha mensal com valorAvulsoCents, dueDay 10 e presidente",
+      "category": "regressao",
+      "status": "passed",
+      "expected": {
+        "http": 201,
+        "role": "presidente",
+        "valorAvulsoCents": 2500,
+        "dueDay": 10
+      },
+      "actual": {
+        "http": 201,
+        "role": "presidente",
+        "valorAvulsoCents": 2500,
+        "frequency": "mensal",
+        "dueDay": 10,
+        "ballHolder": null
+      },
+      "evidence": {
+        "teamId": "667d7266-d62c-4354-96ab-958bf3dc6a77",
+        "inviteCode": "60c22f63cb0234ede1d6425c"
+      },
+      "notes": "",
+      "suite": "smoke_gateway_direct (gateway-direct)"
+    },
+    {
+      "id": "TEAM_JOIN_MEMBERS",
+      "story": "A2",
+      "title": "Join por inviteCode entra como membro e GET members lista papéis",
+      "category": "regressao",
+      "status": "passed",
+      "expected": {
+        "joins": [
+          [
+            200,
+            "membro"
+          ],
+          [
+            200,
+            "membro"
+          ],
+          [
+            200,
+            "membro"
+          ]
+        ],
+        "membersCount": 4
+      },
+      "actual": {
+        "joins": [
+          [
+            200,
+            "membro"
+          ],
+          [
+            200,
+            "membro"
+          ],
+          [
+            200,
+            "membro"
+          ]
+        ],
+        "membersCount": 4
+      },
+      "evidence": {
+        "members": [
+          {
+            "userId": "f95e597f-30c5-4252-9c10-1e1b3c985a7c",
+            "name": "qa.p.17986298546559f",
+            "role": "presidente"
+          },
+          {
+            "userId": "43833cb5-5502-48b5-9454-177d866e83f2",
+            "name": "qa.mem.17986298546559f",
+            "role": "membro"
+          },
+          {
+            "userId": "a8bf74a4-3ee1-477d-902c-c72e94858050",
+            "name": "qa.mem2.17986298546559f",
+            "role": "membro"
+          },
+          {
+            "userId": "8cd18017-6a8c-4a4f-8c56-c18df9725bb7",
+            "name": "qa.treas.17986298546559f",
+            "role": "membro"
+          }
+        ]
+      },
+      "notes": "",
+      "suite": "smoke_gateway_direct (gateway-direct)"
+    },
+    {
+      "id": "UI_ROLE_MANAGEMENT_GAP",
+      "story": "A2",
+      "title": "UI para presidente promover tesoureira (método HTTP existe sem chamador em componente)",
+      "category": "scope_question",
+      "status": "bug_reproduced",
+      "expected": "Algum componente Angular invocar updateMemberRole/endpoint PATCH de role para permitir promover tesoureira pela UI",
+      "actual": {
+        "componentCallers": [],
+        "teamApiServiceDefinition": "app/src/app/core/team/team-api.service.ts:52"
+      },
+      "evidence": {
+        "grepScope": "app/src/app/**/*.ts (exceto *.spec.ts e team-api.service.ts)",
+        "callers": []
+      },
+      "notes": "Sem tela de gestão de papéis, banco limpo não consegue tesoureira pela UI; testes de tesoureira usam PATCH via API (e E2E explicita o contorno).",
+      "suite": "smoke_gateway_direct (gateway-direct)"
+    },
+    {
+      "id": "TEAM_ROLE_RBAC_PATCH",
+      "story": "A2",
+      "title": "PATCH role restrito a presidente (membro 403, presidente promove tesoureira 200)",
+      "category": "regressao",
+      "status": "passed",
+      "expected": {
+        "memberPromote": 403,
+        "presidentPromote": 200,
+        "role": "tesoureira"
+      },
+      "actual": {
+        "memberPromote": 403,
+        "presidentPromote": 200,
+        "role": "tesoureira"
+      },
+      "evidence": {
+        "body": {
+          "userId": "8cd18017-6a8c-4a4f-8c56-c18df9725bb7",
+          "name": "qa.treas.17986298546559f",
+          "email": "qa.treas.17986298546559f@example.com",
+          "role": "tesoureira",
+          "joinedAt": "2026-12-30T11:24:15.911482Z"
+        }
+      },
+      "notes": "",
+      "suite": "smoke_gateway_direct (gateway-direct)"
+    },
+    {
+      "id": "TEAM_CREATE_DAILY",
+      "story": "C1",
+      "title": "Criar racha diário preserva valorAvulsoCents e paymentDueDay null",
+      "category": "regressao",
+      "status": "passed",
+      "expected": {
+        "http": 201,
+        "frequency": "diaria",
+        "dueDay": null,
+        "valorAvulsoCents": 1800
+      },
+      "actual": {
+        "http": 201,
+        "frequency": "diaria",
+        "dueDay": null,
+        "valorAvulsoCents": 1800
+      },
+      "evidence": {
+        "teamId": "19dbb872-aeb1-4c6b-a510-84cb4c9227c2"
+      },
+      "notes": "",
+      "suite": "smoke_gateway_direct (gateway-direct)"
+    },
+    {
+      "id": "TEAM_GET_LIST_CONTRACT",
+      "story": "A2",
+      "title": "GET /teams e /teams/{id} com envelope e role do membro",
+      "category": "regressao",
+      "status": "passed",
+      "expected": {
+        "listHttp": 200,
+        "teamsArray": true,
+        "getHttp": 200,
+        "role": "membro"
+      },
+      "actual": {
+        "listHttp": 200,
+        "teamsArray": true,
+        "getHttp": 200,
+        "role": "membro"
+      },
+      "evidence": {
+        "memberCountListed": 2
+      },
+      "notes": "",
+      "suite": "smoke_gateway_direct (gateway-direct)"
+    },
+    {
+      "id": "BALL_HOLDER_MEMBER",
+      "story": "A2/FUT-28",
+      "title": "Presidente define ball-holder membro",
+      "category": "regressao",
+      "status": "passed",
+      "expected": {
+        "http": 200,
+        "kind": "member",
+        "id": "43833cb5-5502-48b5-9454-177d866e83f2"
+      },
+      "actual": {
+        "http": 200,
+        "ballHolder": {
+          "kind": "member",
+          "id": "43833cb5-5502-48b5-9454-177d866e83f2",
+          "name": "qa.mem.17986298546559f"
+        }
+      },
+      "evidence": {
+        "body": {
+          "id": "667d7266-d62c-4354-96ab-958bf3dc6a77",
+          "name": "Racha Mensal QA",
+          "kind": "racha_ancora",
+          "weekday": "quarta-feira",
+          "startTime": "20:00",
+          "venueName": "Arena QA",
+          "rentAmountCents": 80000,
+          "welcomeText": "Bem-vindos",
+          "inviteCode": "60c22f63cb0234ede1d6425c",
+          "paymentFrequency": "mensal",
+          "paymentDueDay": 10,
+          "valorAvulsoCents": 2500,
+          "ballHolder": {
+            "kind": "member",
+            "id": "43833cb5-5502-48b5-9454-177d866e83f2",
+            "name": "qa.mem.17986298546559f"
+          },
+          "role": "presidente",
+          "createdBy": "f95e597f-30c5-4252-9c10-1e1b3c985a7c",
+          "createdAt": "2026-12-30T11:24:15.877209Z"
+        }
+      },
+      "notes": "",
+      "suite": "smoke_gateway_direct (gateway-direct)"
+    },
+    {
+      "id": "BALL_HOLDER_EXTERNAL_RBAC_XOR_CLEAR",
+      "story": "A2/FUT-28",
+      "title": "Ball-holder externo, XOR 400, membro 403 e limpar",
+      "category": "regressao",
+      "status": "passed",
+      "expected": {
+        "both": 400,
+        "memberRole": 403,
+        "treasurerExternal": 200,
+        "clear": 200
+      },
+      "actual": {
+        "both": 400,
+        "memberRole": 403,
+        "memberCode": "FORBIDDEN_ROLE",
+        "treasurerExternal": 200,
+        "externalHolder": {
+          "kind": "external",
+          "id": "256b79d9-6033-4adc-aea7-a150a768f066",
+          "name": "Zé Fixo QA"
+        },
+        "clear": 200,
+        "afterClear": null
+      },
+      "evidence": {
+        "bothBody": {
+          "error": {
+            "code": "VALIDATION_ERROR",
+            "message": "Informe apenas userId ou externalId, nunca ambos."
+          }
+        }
+      },
+      "notes": "",
+      "suite": "smoke_gateway_direct (gateway-direct)"
+    },
+    {
+      "id": "EXTERNALS_CRUD_RBAC_VALIDATION",
+      "story": "A3/FUT-25",
+      "title": "CRUD de externos: duplicado 409 EXTERNAL_EXISTS, trim 2..80 e RBAC de qualquer membro",
+      "category": "regressao",
+      "status": "passed",
+      "expected": {
+        "duplicate": 409,
+        "dupCode": "EXTERNAL_EXISTS",
+        "short": 400,
+        "long": 400,
+        "memberCreate": 201,
+        "memberDelete": 204,
+        "removedHiddenInList": true
+      },
+      "actual": {
+        "duplicate": 409,
+        "dupCode": "EXTERNAL_EXISTS",
+        "short": 400,
+        "long": 400,
+        "memberCreate": 201,
+        "memberDelete": 204,
+        "removedHiddenInList": true,
+        "listContainsExt1": true
+      },
+      "evidence": {
+        "externalId": "256b79d9-6033-4adc-aea7-a150a768f066",
+        "listCount": 1
+      },
+      "notes": "FUT-25 especifica GET/POST/DELETE para qualquer papel com membership (membro pode criar/remover).",
+      "suite": "smoke_gateway_direct (gateway-direct)"
+    },
+    {
+      "id": "A1_TARGET_FULL_AND_DIVISOR",
+      "story": "A1",
+      "title": "Meta mensal = valor cheio (sem ×4) e divisor = membros + externos ativos",
+      "category": "regressao",
+      "status": "passed",
+      "expected": {
+        "target": 80000,
+        "participants": 5,
+        "base": 16000,
+        "sumFees": 80000
+      },
+      "actual": {
+        "http": 200,
+        "target": 80000,
+        "participants": 5,
+        "base": 16000,
+        "sumFees": 80000
+      },
+      "evidence": {
+        "fees": [
+          {
+            "name": "Zé Fixo QA",
+            "isExternal": true,
+            "amountCents": 16000,
+            "status": "PENDING",
+            "role": null
+          },
+          {
+            "name": "qa.mem.17986298546559f",
+            "isExternal": false,
+            "amountCents": 16000,
+            "status": "PENDING",
+            "role": "membro"
+          },
+          {
+            "name": "qa.mem2.17986298546559f",
+            "isExternal": false,
+            "amountCents": 16000,
+            "status": "PENDING",
+            "role": "membro"
+          },
+          {
+            "name": "qa.p.17986298546559f",
+            "isExternal": false,
+            "amountCents": 16000,
+            "status": "PENDING",
+            "role": "presidente"
+          },
+          {
+            "name": "qa.treas.17986298546559f",
+            "isExternal": false,
+            "amountCents": 16000,
+            "status": "PENDING",
+            "role": "tesoureira"
+          }
+        ],
+        "month": "2026-12"
+      },
+      "notes": "",
+      "suite": "smoke_gateway_direct (gateway-direct)"
+    },
+    {
+      "id": "A1_SETTLE_MEMBER_RBAC_IDEMPOTENT",
+      "story": "A1",
+      "title": "Baixa de mensalidade só por tesoureira (presidente/membro 403), idempotente",
+      "category": "regressao",
+      "status": "passed",
+      "expected": {
+        "president": 403,
+        "presidentCode": "FORBIDDEN_ROLE",
+        "member": 403,
+        "treasurer": 200,
+        "status": "PAID",
+        "paidAtPreserved": true
+      },
+      "actual": {
+        "president": 403,
+        "presidentCode": "FORBIDDEN_ROLE",
+        "member": 403,
+        "treasurer": 200,
+        "status": "PAID",
+        "paidAtPreserved": true
+      },
+      "evidence": {
+        "paidAt": "2026-12-30T11:24:16.113195Z"
+      },
+      "notes": "",
+      "suite": "smoke_gateway_direct (gateway-direct)"
+    },
+    {
+      "id": "A1_SETTLE_EXTERNAL_AND_PAID_REMAINING",
+      "story": "A1",
+      "title": "Baixa de externo só tesoureira e paidCents/remainingCents recalculados",
+      "category": "regressao",
+      "status": "passed",
+      "expected": {
+        "presExternalSettle": 403,
+        "treasurerExternalSettle": 200,
+        "paidCents": 32000,
+        "remainingCents": 48000
+      },
+      "actual": {
+        "presExternalSettle": 403,
+        "treasurerExternalSettle": 200,
+        "responseExternalId": "256b79d9-6033-4adc-aea7-a150a768f066",
+        "paidCents": 32000,
+        "remainingCents": 48000
+      },
+      "evidence": {
+        "feesPaidCount": 2
+      },
+      "notes": "",
+      "suite": "smoke_gateway_direct (gateway-direct)"
+    },
+    {
+      "id": "A1_SETTLE_NO_LEDGER_ENTRY",
+      "story": "A1",
+      "title": "Baixa de mensalidade não altera balanceCents do Caixa",
+      "category": "regressao",
+      "status": "passed",
+      "expected": {
+        "balanceUnchanged": true
+      },
+      "actual": {
+        "before": 0,
+        "after": 0,
+        "balanceUnchanged": true
+      },
+      "evidence": {
+        "entriesBefore": 0,
+        "entriesAfter": 0
+      },
+      "notes": "",
+      "suite": "smoke_gateway_direct (gateway-direct)"
+    },
+    {
+      "id": "A1_MID_MONTH_SUM_DIVERGENCE_DOCUMENTED",
+      "story": "A1",
+      "title": "Externo entrando/saindo após geração diverge SUM(fees) vs meta (regra A3 documentada)",
+      "category": "scope_question",
+      "status": "passed",
+      "expected": "Preservar valores antigos, novo com base atual, e expor divergência de soma quando composição muda",
+      "actual": {
+        "baseAfterAdd": 13333,
+        "newExternalAmount": 13333,
+        "oldRowsPreserved": true,
+        "sumAfterAdd": 93333,
+        "targetAfterAdd": 80000,
+        "sumAfterRemove": 80000,
+        "targetAfterRemove": 80000,
+        "remainingCentsAfterAdd": 32000,
+        "divergenceObserved": true
+      },
+      "evidence": {
+        "feesAfterAddCount": 6,
+        "feesAfterRemoveCount": 5,
+        "specRef": "FUT-24 linha 28 / PLANO A3: linhas existentes não mudam; novo recebe floor(meta/n atual)"
+      },
+      "notes": "A divergência de soma é consequência da decisão A3 (FUT-24): remainingCents usa meta - paidCents, não soma de PENDING. Marcado scope_question para revisão de produto.",
+      "suite": "smoke_gateway_direct (gateway-direct)"
+    },
+    {
+      "id": "EXTERNAL_DELETE_ERASES_PAST_PENDING_FEE",
+      "story": "A3/A1",
+      "title": "Remover externo apaga mensalidade PENDING de mês passado (histórico)",
+      "category": "bug_candidato",
+      "status": "bug_reproduced",
+      "expected": "Soft-delete remove PENDING futuro mas preserva PENDING de meses passados",
+      "actual": {
+        "httpDelete": 204,
+        "sqlPendingPastBefore": "1|12345",
+        "sqlRowsPastAfter": "0|0",
+        "inGetPastBefore": true,
+        "inGetPastAfter": false
+      },
+      "evidence": {
+        "sqlBefore": "1|12345",
+        "sqlAfter": "0|0",
+        "month": "2026-11-01",
+        "repoCode": "externals_repo.go:152 DELETE ... WHERE team_id=$1 AND external_id=$2 AND status='PENDING' (sem filtro de reference_month); GET mês passado chama ensureMonthFees mas externo inativo não é recriado"
+      },
+      "notes": "Comentário de DeleteExternal diz 'ajusta presença e mensalidades futuras'; DELETE SQL apaga PENDING de todos os meses.",
+      "suite": "smoke_gateway_direct (gateway-direct)"
+    },
+    {
+      "id": "EXTERNAL_RECREATE_RSVP_STAYS_DECLINED",
+      "story": "A3",
+      "title": "Recriar externo com mesmo nickname deve confirmar presença futura (fica declined/vinculado ao antigo)",
+      "category": "bug_candidato",
+      "status": "bug_reproduced",
+      "expected": {
+        "httpRecreate": 201,
+        "activeExternalConfirmedInGame": true,
+        "newExtHasConfirmedRsvp": true
+      },
+      "actual": {
+        "httpRecreate": 201,
+        "httpDeleteOld": 204,
+        "wasConfirmedBefore": true,
+        "rsvpSqlAfterDelete": "declined|270f48b4-d3bb-4bec-808b-cac2c1680679",
+        "rsvpSqlAfterRecreate": "declined|270f48b4-d3bb-4bec-808b-cac2c1680679",
+        "inConfirmedAfterRecreate": false,
+        "newExtHasConfirmedRsvp": false
+      },
+      "evidence": {
+        "gameId": "aef77462-d00e-4794-a57f-173bc45bdd92",
+        "oldExternalId": "270f48b4-d3bb-4bec-808b-cac2c1680679",
+        "newExternalId": "3e18aa2a-c490-4086-9851-0abd57fe9a12",
+        "sqlAllRows": "b8cf24a1-85e7-4e0d-9330-9827f4f1257f|declined|270f48b4-d3bb-4bec-808b-cac2c1680679"
+      },
+      "notes": "EnsureExternalRSVP do team não re-vincula linha com external_participant_id antigo; índice único por lower(guest_name) impede INSERT; só ensure-next posterior (booking) repara.",
+      "suite": "smoke_gateway_direct (gateway-direct)"
+    },
+    {
+      "id": "A4_PAYMENT_TASK_CREATE_LIST_XOR",
+      "story": "A4",
+      "title": "Payment-tasks: criar/listar (membro lê) e período month XOR gameId",
+      "category": "regressao",
+      "status": "passed",
+      "expected": {
+        "create": 200,
+        "canonicalLabel": "Lavar coletes",
+        "memberList": 200,
+        "xorViolations": 400
+      },
+      "actual": {
+        "create": 200,
+        "canonicalLabel": "Lavar coletes",
+        "memberList": 200,
+        "getBoth": 400,
+        "getNone": 400,
+        "postBoth": 400,
+        "postNone": 400
+      },
+      "evidence": {
+        "item": {
+          "id": "6e78ef02-8426-4ff8-971a-322184edac86",
+          "targetType": "member",
+          "targetId": "a8bf74a4-3ee1-477d-902c-c72e94858050",
+          "targetName": "qa.mem2.17986298546559f",
+          "taskKey": "lavar_coletes",
+          "taskLabel": "Lavar coletes",
+          "note": "",
+          "confirmedBy": "8cd18017-6a8c-4a4f-8c56-c18df9725bb7",
+          "createdAt": "2026-12-30T11:24:17.797963Z"
+        }
+      },
+      "notes": "",
+      "suite": "smoke_gateway_direct (gateway-direct)"
+    },
+    {
+      "id": "A4_PAYMENT_TASK_UPSERT_OVERWRITES",
+      "story": "A4",
+      "title": "Segunda tarefa para mesmo alvo+período sobrescreve a anterior (upsert)",
+      "category": "scope_question",
+      "status": "passed",
+      "expected": "Apenas 1 tarefa por alvo+período, com taskKey/note da 2ª (upsert documentado)",
+      "actual": {
+        "secondHttp": 200,
+        "rowsForTargetAfterSecond": 1,
+        "taskKeyNow": "outros",
+        "noteNow": "Comprar água",
+        "firstId": "6e78ef02-8426-4ff8-971a-322184edac86",
+        "secondId": "41c531d0-6a22-4bb2-8566-5558d0ded05e"
+      },
+      "evidence": {
+        "itemsForTarget": [
+          {
+            "id": "41c531d0-6a22-4bb2-8566-5558d0ded05e",
+            "targetType": "member",
+            "targetId": "a8bf74a4-3ee1-477d-902c-c72e94858050",
+            "targetName": "qa.mem2.17986298546559f",
+            "taskKey": "outros",
+            "taskLabel": "Outros",
+            "note": "Comprar água",
+            "confirmedBy": "8cd18017-6a8c-4a4f-8c56-c18df9725bb7",
+            "createdAt": "2026-12-30T11:24:17.830664Z"
+          }
+        ]
+      },
+      "notes": "Confirma comportamento de upsert: sobrescreve histórico anterior sem estorno/alvo financeiro.",
+      "suite": "smoke_gateway_direct (gateway-direct)"
+    },
+    {
+      "id": "A4_PAYMENT_TASK_NOTE_AND_KEY_VALIDATION",
+      "story": "A4",
+      "title": "Validação de 'outros' (nota 3..200 trimada) e taskKey fixo",
+      "category": "regressao",
+      "status": "passed",
+      "expected": {
+        "note2": 400,
+        "trimNote1": 400,
+        "note201": 400,
+        "badKey": 400,
+        "note3": 200
+      },
+      "actual": {
+        "note2": 400,
+        "note2Code": "VALIDATION_ERROR",
+        "trimNote1": 400,
+        "note201": 400,
+        "badKey": 400,
+        "note3": 200
+      },
+      "evidence": {},
+      "notes": "",
+      "suite": "smoke_gateway_direct (gateway-direct)"
+    },
+    {
+      "id": "A4_PAYMENT_TASK_RBAC_AND_GAME_PERIOD",
+      "story": "A4",
+      "title": "POST/DELETE só presidente/tesoureira (membro 403); período por gameId funciona",
+      "category": "regressao",
+      "status": "passed",
+      "expected": {
+        "memberCreate": 403,
+        "memberDelete": 403,
+        "presCreateGamePeriod": 200,
+        "listGamePeriod": 200
+      },
+      "actual": {
+        "memberCreate": 403,
+        "memberCreateCode": "FORBIDDEN_ROLE",
+        "memberDelete": 403,
+        "presCreateGamePeriod": 200,
+        "listGamePeriod": 200,
+        "itemsInGamePeriod": 1
+      },
+      "evidence": {},
+      "notes": "",
+      "suite": "smoke_gateway_direct (gateway-direct)"
+    },
+    {
+      "id": "A4_PAYMENT_TASKS_BALANCE_ISOLATION",
+      "story": "A4",
+      "title": "Payment-tasks não mudam monthlyTargetCents, remainingCents, cotas nem ledger",
+      "category": "regressao",
+      "status": "passed",
+      "expected": {
+        "targetUnchanged": true,
+        "remainingUnchanged": true,
+        "feeAmountsUnchanged": true,
+        "ledgerBalanceUnchanged": true
+      },
+      "actual": {
+        "targetUnchanged": true,
+        "remainingUnchanged": true,
+        "feeAmountsUnchanged": true,
+        "ledgerBefore": 0,
+        "ledgerAfter": 0
+      },
+      "evidence": {
+        "statusOverlayKeepsMonthlyStatus": true
+      },
+      "notes": "",
+      "suite": "smoke_gateway_direct (gateway-direct)"
+    },
+    {
+      "id": "A4_PAYMENT_TASK_DELETE_IDEMPOTENT",
+      "story": "A4",
+      "title": "DELETE payment-task retorna 204 idempotente para presidente/tesoureira",
+      "category": "regressao",
+      "status": "passed",
+      "expected": [
+        204,
+        204
+      ],
+      "actual": [
+        204,
+        204
+      ],
+      "evidence": {},
+      "notes": "",
+      "suite": "smoke_gateway_direct (gateway-direct)"
+    },
+    {
+      "id": "B2_B3_ENSURE_NEXT_IDEMPOTENT_3",
+      "story": "B2/B3",
+      "title": "ensure-next mensal garante 3 próximas quartas 20:00 America/Bahia idempotentes",
+      "category": "regressao",
+      "status": "passed",
+      "expected": {
+        "count": 3,
+        "idempotentIds": true,
+        "asc": true,
+        "bahiaWeekdayTime": "quarta 20:00",
+        "closes48hBefore": true
+      },
+      "actual": {
+        "count": 3,
+        "idempotentIds": true,
+        "asc": true,
+        "bahiaWeekdayTimeOk": true,
+        "future": true,
+        "closes48hBefore": true
+      },
+      "evidence": {
+        "ids": [
+          "aef77462-d00e-4794-a57f-173bc45bdd92",
+          "1f2273cb-8d4e-43cf-870d-585f1a3d92be",
+          "4a6c57a9-12e0-438b-b663-e89b403d1f1d"
+        ],
+        "startsAt": [
+          "2026-12-30T23:00:00Z",
+          "2027-01-06T23:00:00Z",
+          "2027-01-13T23:00:00Z"
+        ]
+      },
+      "notes": "",
+      "suite": "smoke_gateway_direct (gateway-direct)"
+    },
+    {
+      "id": "B2_ENSURE_NEXT_RENT_IS_MONTHLY_AMOUNT",
+      "story": "B2/B3",
+      "title": "ensure-next copia rentAmountCents mensal (aluguel do MÊS inteiro) para game_sessions",
+      "category": "scope_question",
+      "status": "passed",
+      "expected": "Conforme FUT-26: game.rentAmountCents = teams.rentAmountCents (80000), embora seja aluguel do mês inteiro",
+      "actual": {
+        "gameRentAmounts": [
+          80000,
+          80000,
+          80000
+        ],
+        "teamMonthlyRentCents": 80000
+      },
+      "evidence": {
+        "source": "schedule_repo.go:38 copia sched.RentAmountCents; spec FUT-26 linha 30 exige essa cópia"
+      },
+      "notes": "Risco semântico documentado: Caixa/GenerateCharges usa rentAmountCents do jogo, então charge de jogo ensure-next cobra 80000 de cada vez se usado no Caixa legado.",
+      "suite": "smoke_gateway_direct (gateway-direct)"
+    },
+    {
+      "id": "B2_ENSURE_NEXT_DAILY_EMPTY",
+      "story": "B2/B3",
+      "title": "ensure-next em racha diário retorna 200 {games:[]} e não persiste jogos",
+      "category": "regressao",
+      "status": "passed",
+      "expected": {
+        "http": 200,
+        "games": [],
+        "persistedCount": 0
+      },
+      "actual": {
+        "http": 200,
+        "games": [],
+        "persistedCount": 0
+      },
+      "evidence": {},
+      "notes": "",
+      "suite": "smoke_gateway_direct (gateway-direct)"
+    },
+    {
+      "id": "B2_B3_CONFIRM_DATE_RBAC_AND_MONTHLY_ALLOWED",
+      "story": "B2/B3",
+      "title": "confirm-date: pres/tes 200 (inclusive mensal), membro 403, passado 400",
+      "category": "scope_question",
+      "status": "passed",
+      "expected": {
+        "presMonthly": 200,
+        "member": 403,
+        "past": 400
+      },
+      "actual": {
+        "presMonthly": 200,
+        "member": 403,
+        "memberCode": "FORBIDDEN_ROLE",
+        "past": 400
+      },
+      "evidence": {
+        "noteFromSpec": "FUT-26 linha 34: rota genérica, não precisa proibir mensal"
+      },
+      "notes": "",
+      "suite": "smoke_gateway_direct (gateway-direct)"
+    },
+    {
+      "id": "BOOKING_CREATE_GAME_ANY_MEMBER_CUSTOM_RENT",
+      "story": "B2/B3",
+      "title": "POST /games aceita membro comum e grava rentAmountCents enviado",
+      "category": "regressao",
+      "status": "passed",
+      "expected": {
+        "http": 201,
+        "rentAmountCents": 12345
+      },
+      "actual": {
+        "http": 201,
+        "rentAmountCents": 12345
+      },
+      "evidence": {
+        "gameId": "3dd1f084-3eed-42bd-9383-61507fb482bc"
+      },
+      "notes": "",
+      "suite": "smoke_gateway_direct (gateway-direct)"
+    },
+    {
+      "id": "B2_B3_RSVP_CONFIRM_DECLINE_GET_GAME",
+      "story": "B2/B3",
+      "title": "RSVP confirm/declined atualiza confirmedCount/confirmed e GET Game expõe closesAt/listClosed",
+      "category": "regressao",
+      "status": "passed",
+      "expected": {
+        "rsvpHttp": 200,
+        "confirmedAfterYes": true,
+        "confirmedCountAfterYes": 1,
+        "inConfirmedAfterDecline": false
+      },
+      "actual": {
+        "rsvpHttp": 200,
+        "confirmedAfterYes": true,
+        "confirmedCountAfterYes": 1,
+        "inConfirmedAfterDecline": false,
+        "hasClosesAt": true,
+        "listClosed": false
+      },
+      "evidence": {
+        "declineHttp": 200
+      },
+      "notes": "",
+      "suite": "smoke_gateway_direct (gateway-direct)"
+    },
+    {
+      "id": "BOOKING_LIST_ALL_INCLUDES_PAST_OLDEST_FIRST",
+      "story": "B2/B3/Caixa",
+      "title": "GET /games sem upcoming traz todos (passado em games[0]); upcoming=true filtra",
+      "category": "regressao",
+      "status": "passed",
+      "expected": {
+        "firstIsPastGame": true,
+        "pastNotInUpcoming": true
+      },
+      "actual": {
+        "firstIsPastGame": true,
+        "pastNotInUpcoming": true,
+        "allIdsOrder": [
+          "b9dc63e7-3bfa-4b27-8127-719d2e266423",
+          "e30e9807-c40d-437a-b6f7-f6e0ff3bc274"
+        ],
+        "upcomingCount": 1
+      },
+      "evidence": {
+        "pastGameId": "b9dc63e7-3bfa-4b27-8127-719d2e266423",
+        "allStartsAt": [
+          "2026-12-20T11:24:18.206166Z",
+          "2027-01-08T23:00:00Z"
+        ]
+      },
+      "notes": "",
+      "suite": "smoke_gateway_direct (gateway-direct)"
+    },
+    {
+      "id": "B5_AVULSO_SNAPSHOT_AND_RBAC_CREATE",
+      "story": "B5",
+      "title": "Avulso herda valorAvulsoCents (snapshot), qualquer membro cria/lê, dup 409, nome curto 400",
+      "category": "regressao",
+      "status": "passed",
+      "expected": {
+        "memberCreateHttp": 201,
+        "amountCents": 2500,
+        "duplicate": 409,
+        "dupCode": "AVULSO_EXISTS",
+        "badName": 400
+      },
+      "actual": {
+        "memberCreateHttp": 201,
+        "amountCents": 2500,
+        "isFirstTime": true,
+        "duplicate": 409,
+        "dupCode": "AVULSO_EXISTS",
+        "badName": 400,
+        "listByMember": 200
+      },
+      "evidence": {
+        "avulso": {
+          "id": "71b5a05b-d870-49f8-9e3f-8dd81b7b6813",
+          "gameId": "ac8b6d75-0045-4742-994f-937bf3bc6afc",
+          "name": "Carla Avulsa QA",
+          "isFirstTime": true,
+          "amountCents": 2500,
+          "status": "PENDING",
+          "paidAt": null,
+          "createdAt": "2026-12-30T11:24:18.252203Z"
+        }
+      },
+      "notes": "",
+      "suite": "smoke_gateway_direct (gateway-direct)"
+    },
+    {
+      "id": "B5_AVULSO_SETTLE_RBAC_AND_LEDGER_ISOLATED",
+      "story": "B5",
+      "title": "Baixa de avulso por pres/tes (membro 403), idempotente e SEM mexer no saldo do Caixa",
+      "category": "regressao",
+      "status": "passed",
+      "expected": {
+        "memberSettle": 403,
+        "presidentSettle": 200,
+        "treasurerSettle": 200,
+        "status": "PAID",
+        "ledgerBalanceUnchanged": true
+      },
+      "actual": {
+        "memberSettle": 403,
+        "memberCode": "FORBIDDEN_ROLE",
+        "presidentSettle": 200,
+        "treasurerSettle": 200,
+        "status": "PAID",
+        "ledgerBalanceBefore": 0,
+        "ledgerBalanceAfter": 0,
+        "ledgerBalanceUnchanged": true
+      },
+      "evidence": {
+        "ledgerEntriesBefore": 0,
+        "ledgerEntriesAfter": 0
+      },
+      "notes": "Isolamento é regra explícita de FUT-27 (avulso tem controle próprio e não escreve em ledger_entries).",
+      "suite": "smoke_gateway_direct (gateway-direct)"
+    },
+    {
+      "id": "B5_AVULSO_DAILY_REJECTED_422",
+      "story": "B5",
+      "title": "POST avulso em time diário retorna 422 AVULSO_ONLY_MONTHLY (escopo mensal FUT-27)",
+      "category": "scope_question",
+      "status": "passed",
+      "expected": {
+        "createHttp": 422,
+        "code": "AVULSO_ONLY_MONTHLY",
+        "getListHttp": 200
+      },
+      "actual": {
+        "createHttp": 422,
+        "code": "AVULSO_ONLY_MONTHLY",
+        "getListHttp": 200
+      },
+      "evidence": {
+        "specRef": "FUT-27 linha 24 exige SOMENTE em racha mensal e GET funciona inclusive em diário"
+      },
+      "notes": "",
+      "suite": "smoke_gateway_direct (gateway-direct)"
+    },
+    {
+      "id": "LEGACY_CHARGES_RBAC_AND_SPLIT_WITH_EXTERNALS",
+      "story": "Caixa/FUT-05",
+      "title": "Charges: só tesoureira gera (pres 403), divide por RSVP confirmado incluindo userId null",
+      "category": "regressao",
+      "status": "passed",
+      "expected": {
+        "presGenerate": 403,
+        "treasurerGenerate": 200,
+        "chargeCount": 4,
+        "sumAmount": 10001,
+        "hasNullUserId": true
+      },
+      "actual": {
+        "presGenerate": 403,
+        "treasurerGenerate": 200,
+        "chargeCount": 4,
+        "expectedConfirmedCount": 4,
+        "sumAmount": 10001,
+        "hasNullUserId": true
+      },
+      "evidence": {
+        "charges": [
+          {
+            "id": "0b24b1ae-967a-4e3b-b8d5-76860d525566",
+            "userId": "43833cb5-5502-48b5-9454-177d866e83f2",
+            "displayName": "qa.mem.17986298546559f",
+            "amountCents": 2501,
+            "status": "PENDING"
+          },
+          {
+            "id": "baec026d-a89e-41b9-926b-3a49fcf57482",
+            "userId": null,
+            "displayName": "Convidada Cx",
+            "amountCents": 2500,
+            "status": "PENDING"
+          },
+          {
+            "id": "5094d274-54da-47f4-9776-347a21266c7b",
+            "userId": null,
+            "displayName": "Externo Cota Cx",
+            "amountCents": 2500,
+            "status": "PENDING"
+          },
+          {
+            "id": "6a4cf2b2-8f8d-4247-95b8-d52b2d0403a9",
+            "userId": "f95e597f-30c5-4252-9c10-1e1b3c985a7c",
+            "displayName": "qa.p.17986298546559f",
+            "amountCents": 2500,
+            "status": "PENDING"
+          }
+        ]
+      },
+      "notes": "Externo dee5a588-c4a0-40e3-a8b9-29dd51e93dab recebeu RSVP confirmado automático por estar ativo e jogo ser futuro; divisão inclui convidada e externo.",
+      "suite": "smoke_gateway_direct (gateway-direct)"
+    },
+    {
+      "id": "LEGACY_CHARGE_SETTLE_REVERSE_LEDGER",
+      "story": "Caixa/FUT-06",
+      "title": "Settle/reverse por tesoureira alteram e restauram balanceCents no ledger",
+      "category": "regressao",
+      "status": "passed",
+      "expected": {
+        "presSettle": 403,
+        "treasSettle": 200,
+        "balanceDeltaOnSettle": 2501,
+        "balanceRestoredOnReverse": true
+      },
+      "actual": {
+        "presSettle": 403,
+        "treasSettle": 200,
+        "balanceDeltaOnSettle": 2501,
+        "reverseHttp": 200,
+        "reverseStatus": "VOID",
+        "balanceRestoredOnReverse": true
+      },
+      "evidence": {
+        "reverseBodyKeys": [
+          "id",
+          "teamId",
+          "gameId",
+          "rsvpId",
+          "userId",
+          "displayName",
+          "amountCents",
+          "status",
+          "createdAt"
+        ],
+        "entriesAfterReverse": 2
+      },
+      "notes": "",
+      "suite": "smoke_gateway_direct (gateway-direct)"
+    },
+    {
+      "id": "TASKS_GENERATE_5_AND_ASSIGNEE_REQUIRED",
+      "story": "Tarefas/FUT-07/FUT-08",
+      "title": "Gera 5 tarefas; status done sem responsável -> 422 ASSIGNEE_REQUIRED",
+      "category": "regressao",
+      "status": "passed",
+      "expected": {
+        "generate": 200,
+        "count": 5,
+        "doneWithoutAssignee": 422,
+        "code": "ASSIGNEE_REQUIRED",
+        "assignAndDone": 200
+      },
+      "actual": {
+        "generate": 200,
+        "count": 5,
+        "doneWithoutAssignee": 422,
+        "code": "ASSIGNEE_REQUIRED",
+        "assignHttp": 200,
+        "doneHttp": 200,
+        "unassignHttp": 200,
+        "afterUnassignStatus": "open",
+        "afterUnassignAssignee": null
+      },
+      "evidence": {
+        "kinds": [
+          "bola",
+          "coletes",
+          "levar_caixa",
+          "pagar_aluguel",
+          "sumula"
+        ]
+      },
+      "notes": "",
+      "suite": "smoke_gateway_direct (gateway-direct)"
+    },
+    {
+      "id": "AUTH_REGISTER_NAME",
+      "story": "C2",
+      "title": "Registro deve preservar o nome enviado (bug backend usa prefixo do email)",
+      "category": "regressao",
+      "status": "bug_reproduced",
+      "expected": {
+        "name": "Guilherme Teste"
+      },
+      "actual": {
+        "name": "qa.p.179862985803b34",
+        "email": "qa.p.179862985803b34@example.com",
+        "http": 200
+      },
+      "evidence": {
+        "user": {
+          "id": "64f36dd0-510c-4e01-8f0d-1a0b358f3bc5",
+          "email": "qa.p.179862985803b34@example.com",
+          "name": "qa.p.179862985803b34",
+          "avatarUrl": "",
+          "provider": "email"
+        },
+        "requestName": "Guilherme Teste"
+      },
+      "notes": "gateway/internal/auth/service.go:217 define name = strings.Split(email, '@')[0], ignorando o campo name.",
+      "suite": "smoke_angular_proxy (angular-proxy)"
+    },
+    {
+      "id": "FUT22_TOKEN_1H",
+      "story": "FUT-22",
+      "title": "Access token JWT expira em 1h (3600s)",
+      "category": "regressao",
+      "status": "passed",
+      "expected": {
+        "expMinusIat": 3600,
+        "expiresIn": 3600
+      },
+      "actual": {
+        "expMinusIat": 3600,
+        "expiresIn": 3600
+      },
+      "evidence": {
+        "claims": {
+          "exp": 1798633459,
+          "iat": 1798629859,
+          "type": "access",
+          "iss": "futebas-gateway",
+          "aud": [
+            "futebas-app"
+          ]
+        }
+      },
+      "notes": "",
+      "suite": "smoke_angular_proxy (angular-proxy)"
+    },
+    {
+      "id": "AUTH_LOGIN_REFRESH_ROTATION",
+      "story": "C2",
+      "title": "Login, refresh 1h com rotação e refresh antigo reutilizado -> 401",
+      "category": "regressao",
+      "status": "passed",
+      "expected": {
+        "login": 200,
+        "refresh": 200,
+        "expiresIn": 3600,
+        "oldRefreshReuse": 401,
+        "newAccessTeams": 200
+      },
+      "actual": {
+        "login": 200,
+        "refresh": 200,
+        "expiresIn": 3600,
+        "oldRefreshReuse": 401,
+        "reuseCode": "INVALID_REFRESH_TOKEN",
+        "newAccessTeams": 200
+      },
+      "evidence": {
+        "newRefreshDiffers": true
+      },
+      "notes": "",
+      "suite": "smoke_angular_proxy (angular-proxy)"
+    },
+    {
+      "id": "AUTH_API_401_NO_BEARER",
+      "story": "FUT-22",
+      "title": "Toda rota /api exige Bearer",
+      "category": "regressao",
+      "status": "passed",
+      "expected": 401,
+      "actual": {
+        "http": 401,
+        "code": "UNAUTHORIZED"
+      },
+      "evidence": {
+        "body": {
+          "error": {
+            "code": "UNAUTHORIZED",
+            "message": "Sessão inválida ou expirada."
+          }
+        }
+      },
+      "notes": "",
+      "suite": "smoke_angular_proxy (angular-proxy)"
+    },
+    {
+      "id": "CORS_PREFLIGHT_MATRIX",
+      "story": "C2",
+      "title": "Preflight OPTIONS com Origin 4200 em /api e /auth",
+      "category": "regressao",
+      "status": "passed",
+      "expected": {
+        "status": 204,
+        "allowOrigin": "http://localhost:4200",
+        "methodsAllowed": true
+      },
+      "actual": {
+        "count": 6,
+        "allOk": true
+      },
+      "evidence": {
+        "preflights": [
+          {
+            "method": "PATCH",
+            "path": "/api/teams/00000000-0000-0000-0000-000000000001/ball-holder",
+            "status": 204,
+            "allowOrigin": "http://localhost:4200",
+            "allowMethods": "GET, POST, PATCH, PUT, DELETE, OPTIONS",
+            "ok": true
+          },
+          {
+            "method": "POST",
+            "path": "/api/teams/00000000-0000-0000-0000-000000000001/payment-tasks",
+            "status": 204,
+            "allowOrigin": "http://localhost:4200",
+            "allowMethods": "GET, POST, PATCH, PUT, DELETE, OPTIONS",
+            "ok": true
+          },
+          {
+            "method": "DELETE",
+            "path": "/api/teams/00000000-0000-0000-0000-000000000001/externals/00000000-0000-0000-0000-000000000002",
+            "status": 204,
+            "allowOrigin": "http://localhost:4200",
+            "allowMethods": "GET, POST, PATCH, PUT, DELETE, OPTIONS",
+            "ok": true
+          },
+          {
+            "method": "DELETE",
+            "path": "/api/teams/00000000-0000-0000-0000-000000000001/payment-tasks/00000000-0000-0000-0000-000000000003",
+            "status": 204,
+            "allowOrigin": "http://localhost:4200",
+            "allowMethods": "GET, POST, PATCH, PUT, DELETE, OPTIONS",
+            "ok": true
+          },
+          {
+            "method": "PATCH",
+            "path": "/api/teams/00000000-0000-0000-0000-000000000001/members/00000000-0000-0000-0000-000000000004/role",
+            "status": 204,
+            "allowOrigin": "http://localhost:4200",
+            "allowMethods": "GET, POST, PATCH, PUT, DELETE, OPTIONS",
+            "ok": true
+          },
+          {
+            "method": "POST",
+            "path": "/auth/email/login",
+            "status": 204,
+            "allowOrigin": "http://localhost:4200",
+            "allowMethods": "GET, POST, OPTIONS",
+            "ok": true
+          }
+        ]
+      },
+      "notes": "withAPICORS cobre /api; /auth tem wrapper próprio em auth/handler.go:33-40.",
+      "suite": "smoke_angular_proxy (angular-proxy)"
+    },
+    {
+      "id": "TEAM_CREATE_MONTHLY_C1",
+      "story": "C1",
+      "title": "Criar racha mensal com valorAvulsoCents, dueDay 10 e presidente",
+      "category": "regressao",
+      "status": "passed",
+      "expected": {
+        "http": 201,
+        "role": "presidente",
+        "valorAvulsoCents": 2500,
+        "dueDay": 10
+      },
+      "actual": {
+        "http": 201,
+        "role": "presidente",
+        "valorAvulsoCents": 2500,
+        "frequency": "mensal",
+        "dueDay": 10,
+        "ballHolder": null
+      },
+      "evidence": {
+        "teamId": "0d6a1bb7-d120-4442-ada2-14efe6b9fc7f",
+        "inviteCode": "1a2db78dc39f8e6b3b9c4194"
+      },
+      "notes": "",
+      "suite": "smoke_angular_proxy (angular-proxy)"
+    },
+    {
+      "id": "TEAM_JOIN_MEMBERS",
+      "story": "A2",
+      "title": "Join por inviteCode entra como membro e GET members lista papéis",
+      "category": "regressao",
+      "status": "passed",
+      "expected": {
+        "joins": [
+          [
+            200,
+            "membro"
+          ],
+          [
+            200,
+            "membro"
+          ],
+          [
+            200,
+            "membro"
+          ]
+        ],
+        "membersCount": 4
+      },
+      "actual": {
+        "joins": [
+          [
+            200,
+            "membro"
+          ],
+          [
+            200,
+            "membro"
+          ],
+          [
+            200,
+            "membro"
+          ]
+        ],
+        "membersCount": 4
+      },
+      "evidence": {
+        "members": [
+          {
+            "userId": "64f36dd0-510c-4e01-8f0d-1a0b358f3bc5",
+            "name": "qa.p.179862985803b34",
+            "role": "presidente"
+          },
+          {
+            "userId": "36a1d301-821d-4fdf-a6b5-ac1fbd4cf8ff",
+            "name": "qa.mem.179862985803b34",
+            "role": "membro"
+          },
+          {
+            "userId": "a64abf8d-a7be-4fef-9764-8a78ed68de49",
+            "name": "qa.mem2.179862985803b34",
+            "role": "membro"
+          },
+          {
+            "userId": "639be25a-225b-4170-8ce0-a3576fbb5f9c",
+            "name": "qa.treas.179862985803b34",
+            "role": "membro"
+          }
+        ]
+      },
+      "notes": "",
+      "suite": "smoke_angular_proxy (angular-proxy)"
+    },
+    {
+      "id": "UI_ROLE_MANAGEMENT_GAP",
+      "story": "A2",
+      "title": "UI para presidente promover tesoureira (método HTTP existe sem chamador em componente)",
+      "category": "scope_question",
+      "status": "bug_reproduced",
+      "expected": "Algum componente Angular invocar updateMemberRole/endpoint PATCH de role para permitir promover tesoureira pela UI",
+      "actual": {
+        "componentCallers": [],
+        "teamApiServiceDefinition": "app/src/app/core/team/team-api.service.ts:52"
+      },
+      "evidence": {
+        "grepScope": "app/src/app/**/*.ts (exceto *.spec.ts e team-api.service.ts)",
+        "callers": []
+      },
+      "notes": "Sem tela de gestão de papéis, banco limpo não consegue tesoureira pela UI; testes de tesoureira usam PATCH via API (e E2E explicita o contorno).",
+      "suite": "smoke_angular_proxy (angular-proxy)"
+    },
+    {
+      "id": "TEAM_ROLE_RBAC_PATCH",
+      "story": "A2",
+      "title": "PATCH role restrito a presidente (membro 403, presidente promove tesoureira 200)",
+      "category": "regressao",
+      "status": "passed",
+      "expected": {
+        "memberPromote": 403,
+        "presidentPromote": 200,
+        "role": "tesoureira"
+      },
+      "actual": {
+        "memberPromote": 403,
+        "presidentPromote": 200,
+        "role": "tesoureira"
+      },
+      "evidence": {
+        "body": {
+          "userId": "639be25a-225b-4170-8ce0-a3576fbb5f9c",
+          "name": "qa.treas.179862985803b34",
+          "email": "qa.treas.179862985803b34@example.com",
+          "role": "tesoureira",
+          "joinedAt": "2026-12-30T11:24:20.231145Z"
+        }
+      },
+      "notes": "",
+      "suite": "smoke_angular_proxy (angular-proxy)"
+    },
+    {
+      "id": "TEAM_CREATE_DAILY",
+      "story": "C1",
+      "title": "Criar racha diário preserva valorAvulsoCents e paymentDueDay null",
+      "category": "regressao",
+      "status": "passed",
+      "expected": {
+        "http": 201,
+        "frequency": "diaria",
+        "dueDay": null,
+        "valorAvulsoCents": 1800
+      },
+      "actual": {
+        "http": 201,
+        "frequency": "diaria",
+        "dueDay": null,
+        "valorAvulsoCents": 1800
+      },
+      "evidence": {
+        "teamId": "400d30d5-9478-48df-9322-8330499bdd7b"
+      },
+      "notes": "",
+      "suite": "smoke_angular_proxy (angular-proxy)"
+    },
+    {
+      "id": "TEAM_GET_LIST_CONTRACT",
+      "story": "A2",
+      "title": "GET /teams e /teams/{id} com envelope e role do membro",
+      "category": "regressao",
+      "status": "passed",
+      "expected": {
+        "listHttp": 200,
+        "teamsArray": true,
+        "getHttp": 200,
+        "role": "membro"
+      },
+      "actual": {
+        "listHttp": 200,
+        "teamsArray": true,
+        "getHttp": 200,
+        "role": "membro"
+      },
+      "evidence": {
+        "memberCountListed": 2
+      },
+      "notes": "",
+      "suite": "smoke_angular_proxy (angular-proxy)"
+    },
+    {
+      "id": "BALL_HOLDER_MEMBER",
+      "story": "A2/FUT-28",
+      "title": "Presidente define ball-holder membro",
+      "category": "regressao",
+      "status": "passed",
+      "expected": {
+        "http": 200,
+        "kind": "member",
+        "id": "36a1d301-821d-4fdf-a6b5-ac1fbd4cf8ff"
+      },
+      "actual": {
+        "http": 200,
+        "ballHolder": {
+          "kind": "member",
+          "id": "36a1d301-821d-4fdf-a6b5-ac1fbd4cf8ff",
+          "name": "qa.mem.179862985803b34"
+        }
+      },
+      "evidence": {
+        "body": {
+          "id": "0d6a1bb7-d120-4442-ada2-14efe6b9fc7f",
+          "name": "Racha Mensal QA",
+          "kind": "racha_ancora",
+          "weekday": "quarta-feira",
+          "startTime": "20:00",
+          "venueName": "Arena QA",
+          "rentAmountCents": 80000,
+          "welcomeText": "Bem-vindos",
+          "inviteCode": "1a2db78dc39f8e6b3b9c4194",
+          "paymentFrequency": "mensal",
+          "paymentDueDay": 10,
+          "valorAvulsoCents": 2500,
+          "ballHolder": {
+            "kind": "member",
+            "id": "36a1d301-821d-4fdf-a6b5-ac1fbd4cf8ff",
+            "name": "qa.mem.179862985803b34"
+          },
+          "role": "presidente",
+          "createdBy": "64f36dd0-510c-4e01-8f0d-1a0b358f3bc5",
+          "createdAt": "2026-12-30T11:24:20.191239Z"
+        }
+      },
+      "notes": "",
+      "suite": "smoke_angular_proxy (angular-proxy)"
+    },
+    {
+      "id": "BALL_HOLDER_EXTERNAL_RBAC_XOR_CLEAR",
+      "story": "A2/FUT-28",
+      "title": "Ball-holder externo, XOR 400, membro 403 e limpar",
+      "category": "regressao",
+      "status": "passed",
+      "expected": {
+        "both": 400,
+        "memberRole": 403,
+        "treasurerExternal": 200,
+        "clear": 200
+      },
+      "actual": {
+        "both": 400,
+        "memberRole": 403,
+        "memberCode": "FORBIDDEN_ROLE",
+        "treasurerExternal": 200,
+        "externalHolder": {
+          "kind": "external",
+          "id": "85703844-d44d-4adf-89b9-72ab61abfe05",
+          "name": "Zé Fixo QA"
+        },
+        "clear": 200,
+        "afterClear": null
+      },
+      "evidence": {
+        "bothBody": {
+          "error": {
+            "code": "VALIDATION_ERROR",
+            "message": "Informe apenas userId ou externalId, nunca ambos."
+          }
+        }
+      },
+      "notes": "",
+      "suite": "smoke_angular_proxy (angular-proxy)"
+    },
+    {
+      "id": "EXTERNALS_CRUD_RBAC_VALIDATION",
+      "story": "A3/FUT-25",
+      "title": "CRUD de externos: duplicado 409 EXTERNAL_EXISTS, trim 2..80 e RBAC de qualquer membro",
+      "category": "regressao",
+      "status": "passed",
+      "expected": {
+        "duplicate": 409,
+        "dupCode": "EXTERNAL_EXISTS",
+        "short": 400,
+        "long": 400,
+        "memberCreate": 201,
+        "memberDelete": 204,
+        "removedHiddenInList": true
+      },
+      "actual": {
+        "duplicate": 409,
+        "dupCode": "EXTERNAL_EXISTS",
+        "short": 400,
+        "long": 400,
+        "memberCreate": 201,
+        "memberDelete": 204,
+        "removedHiddenInList": true,
+        "listContainsExt1": true
+      },
+      "evidence": {
+        "externalId": "85703844-d44d-4adf-89b9-72ab61abfe05",
+        "listCount": 1
+      },
+      "notes": "FUT-25 especifica GET/POST/DELETE para qualquer papel com membership (membro pode criar/remover).",
+      "suite": "smoke_angular_proxy (angular-proxy)"
+    },
+    {
+      "id": "A1_TARGET_FULL_AND_DIVISOR",
+      "story": "A1",
+      "title": "Meta mensal = valor cheio (sem ×4) e divisor = membros + externos ativos",
+      "category": "regressao",
+      "status": "passed",
+      "expected": {
+        "target": 80000,
+        "participants": 5,
+        "base": 16000,
+        "sumFees": 80000
+      },
+      "actual": {
+        "http": 200,
+        "target": 80000,
+        "participants": 5,
+        "base": 16000,
+        "sumFees": 80000
+      },
+      "evidence": {
+        "fees": [
+          {
+            "name": "Zé Fixo QA",
+            "isExternal": true,
+            "amountCents": 16000,
+            "status": "PENDING",
+            "role": null
+          },
+          {
+            "name": "qa.mem.179862985803b34",
+            "isExternal": false,
+            "amountCents": 16000,
+            "status": "PENDING",
+            "role": "membro"
+          },
+          {
+            "name": "qa.mem2.179862985803b34",
+            "isExternal": false,
+            "amountCents": 16000,
+            "status": "PENDING",
+            "role": "membro"
+          },
+          {
+            "name": "qa.p.179862985803b34",
+            "isExternal": false,
+            "amountCents": 16000,
+            "status": "PENDING",
+            "role": "presidente"
+          },
+          {
+            "name": "qa.treas.179862985803b34",
+            "isExternal": false,
+            "amountCents": 16000,
+            "status": "PENDING",
+            "role": "tesoureira"
+          }
+        ],
+        "month": "2026-12"
+      },
+      "notes": "",
+      "suite": "smoke_angular_proxy (angular-proxy)"
+    },
+    {
+      "id": "A1_SETTLE_MEMBER_RBAC_IDEMPOTENT",
+      "story": "A1",
+      "title": "Baixa de mensalidade só por tesoureira (presidente/membro 403), idempotente",
+      "category": "regressao",
+      "status": "passed",
+      "expected": {
+        "president": 403,
+        "presidentCode": "FORBIDDEN_ROLE",
+        "member": 403,
+        "treasurer": 200,
+        "status": "PAID",
+        "paidAtPreserved": true
+      },
+      "actual": {
+        "president": 403,
+        "presidentCode": "FORBIDDEN_ROLE",
+        "member": 403,
+        "treasurer": 200,
+        "status": "PAID",
+        "paidAtPreserved": true
+      },
+      "evidence": {
+        "paidAt": "2026-12-30T11:24:20.49482Z"
+      },
+      "notes": "",
+      "suite": "smoke_angular_proxy (angular-proxy)"
+    },
+    {
+      "id": "A1_SETTLE_EXTERNAL_AND_PAID_REMAINING",
+      "story": "A1",
+      "title": "Baixa de externo só tesoureira e paidCents/remainingCents recalculados",
+      "category": "regressao",
+      "status": "passed",
+      "expected": {
+        "presExternalSettle": 403,
+        "treasurerExternalSettle": 200,
+        "paidCents": 32000,
+        "remainingCents": 48000
+      },
+      "actual": {
+        "presExternalSettle": 403,
+        "treasurerExternalSettle": 200,
+        "responseExternalId": "85703844-d44d-4adf-89b9-72ab61abfe05",
+        "paidCents": 32000,
+        "remainingCents": 48000
+      },
+      "evidence": {
+        "feesPaidCount": 2
+      },
+      "notes": "",
+      "suite": "smoke_angular_proxy (angular-proxy)"
+    },
+    {
+      "id": "A1_SETTLE_NO_LEDGER_ENTRY",
+      "story": "A1",
+      "title": "Baixa de mensalidade não altera balanceCents do Caixa",
+      "category": "regressao",
+      "status": "passed",
+      "expected": {
+        "balanceUnchanged": true
+      },
+      "actual": {
+        "before": 0,
+        "after": 0,
+        "balanceUnchanged": true
+      },
+      "evidence": {
+        "entriesBefore": 0,
+        "entriesAfter": 0
+      },
+      "notes": "",
+      "suite": "smoke_angular_proxy (angular-proxy)"
+    },
+    {
+      "id": "A1_MID_MONTH_SUM_DIVERGENCE_DOCUMENTED",
+      "story": "A1",
+      "title": "Externo entrando/saindo após geração diverge SUM(fees) vs meta (regra A3 documentada)",
+      "category": "scope_question",
+      "status": "passed",
+      "expected": "Preservar valores antigos, novo com base atual, e expor divergência de soma quando composição muda",
+      "actual": {
+        "baseAfterAdd": 13333,
+        "newExternalAmount": 13333,
+        "oldRowsPreserved": true,
+        "sumAfterAdd": 93333,
+        "targetAfterAdd": 80000,
+        "sumAfterRemove": 80000,
+        "targetAfterRemove": 80000,
+        "remainingCentsAfterAdd": 32000,
+        "divergenceObserved": true
+      },
+      "evidence": {
+        "feesAfterAddCount": 6,
+        "feesAfterRemoveCount": 5,
+        "specRef": "FUT-24 linha 28 / PLANO A3: linhas existentes não mudam; novo recebe floor(meta/n atual)"
+      },
+      "notes": "A divergência de soma é consequência da decisão A3 (FUT-24): remainingCents usa meta - paidCents, não soma de PENDING. Marcado scope_question para revisão de produto.",
+      "suite": "smoke_angular_proxy (angular-proxy)"
+    },
+    {
+      "id": "EXTERNAL_DELETE_ERASES_PAST_PENDING_FEE",
+      "story": "A3/A1",
+      "title": "Remover externo apaga mensalidade PENDING de mês passado (histórico)",
+      "category": "bug_candidato",
+      "status": "bug_reproduced",
+      "expected": "Soft-delete remove PENDING futuro mas preserva PENDING de meses passados",
+      "actual": {
+        "httpDelete": 204,
+        "sqlPendingPastBefore": "1|12345",
+        "sqlRowsPastAfter": "0|0",
+        "inGetPastBefore": true,
+        "inGetPastAfter": false
+      },
+      "evidence": {
+        "sqlBefore": "1|12345",
+        "sqlAfter": "0|0",
+        "month": "2026-11-01",
+        "repoCode": "externals_repo.go:152 DELETE ... WHERE team_id=$1 AND external_id=$2 AND status='PENDING' (sem filtro de reference_month); GET mês passado chama ensureMonthFees mas externo inativo não é recriado"
+      },
+      "notes": "Comentário de DeleteExternal diz 'ajusta presença e mensalidades futuras'; DELETE SQL apaga PENDING de todos os meses.",
+      "suite": "smoke_angular_proxy (angular-proxy)"
+    },
+    {
+      "id": "EXTERNAL_RECREATE_RSVP_STAYS_DECLINED",
+      "story": "A3",
+      "title": "Recriar externo com mesmo nickname deve confirmar presença futura (fica declined/vinculado ao antigo)",
+      "category": "bug_candidato",
+      "status": "bug_reproduced",
+      "expected": {
+        "httpRecreate": 201,
+        "activeExternalConfirmedInGame": true,
+        "newExtHasConfirmedRsvp": true
+      },
+      "actual": {
+        "httpRecreate": 201,
+        "httpDeleteOld": 204,
+        "wasConfirmedBefore": true,
+        "rsvpSqlAfterDelete": "declined|148f6678-ba7a-4bec-bd39-4284d31d3d1c",
+        "rsvpSqlAfterRecreate": "declined|148f6678-ba7a-4bec-bd39-4284d31d3d1c",
+        "inConfirmedAfterRecreate": false,
+        "newExtHasConfirmedRsvp": false
+      },
+      "evidence": {
+        "gameId": "1e9f8a9f-44d3-4e6c-9a0c-dfc151c6e52a",
+        "oldExternalId": "148f6678-ba7a-4bec-bd39-4284d31d3d1c",
+        "newExternalId": "985e609c-dbf0-4472-af02-31d027e38b45",
+        "sqlAllRows": "0601be3e-091b-46d4-965f-529c013c1308|declined|148f6678-ba7a-4bec-bd39-4284d31d3d1c"
+      },
+      "notes": "EnsureExternalRSVP do team não re-vincula linha com external_participant_id antigo; índice único por lower(guest_name) impede INSERT; só ensure-next posterior (booking) repara.",
+      "suite": "smoke_angular_proxy (angular-proxy)"
+    },
+    {
+      "id": "A4_PAYMENT_TASK_CREATE_LIST_XOR",
+      "story": "A4",
+      "title": "Payment-tasks: criar/listar (membro lê) e período month XOR gameId",
+      "category": "regressao",
+      "status": "passed",
+      "expected": {
+        "create": 200,
+        "canonicalLabel": "Lavar coletes",
+        "memberList": 200,
+        "xorViolations": 400
+      },
+      "actual": {
+        "create": 200,
+        "canonicalLabel": "Lavar coletes",
+        "memberList": 200,
+        "getBoth": 400,
+        "getNone": 400,
+        "postBoth": 400,
+        "postNone": 400
+      },
+      "evidence": {
+        "item": {
+          "id": "9c73bbaa-34df-4ed1-92d8-9d022a4750e9",
+          "targetType": "member",
+          "targetId": "a64abf8d-a7be-4fef-9764-8a78ed68de49",
+          "targetName": "qa.mem2.179862985803b34",
+          "taskKey": "lavar_coletes",
+          "taskLabel": "Lavar coletes",
+          "note": "",
+          "confirmedBy": "639be25a-225b-4170-8ce0-a3576fbb5f9c",
+          "createdAt": "2026-12-30T11:24:22.275737Z"
+        }
+      },
+      "notes": "",
+      "suite": "smoke_angular_proxy (angular-proxy)"
+    },
+    {
+      "id": "A4_PAYMENT_TASK_UPSERT_OVERWRITES",
+      "story": "A4",
+      "title": "Segunda tarefa para mesmo alvo+período sobrescreve a anterior (upsert)",
+      "category": "scope_question",
+      "status": "passed",
+      "expected": "Apenas 1 tarefa por alvo+período, com taskKey/note da 2ª (upsert documentado)",
+      "actual": {
+        "secondHttp": 200,
+        "rowsForTargetAfterSecond": 1,
+        "taskKeyNow": "outros",
+        "noteNow": "Comprar água",
+        "firstId": "9c73bbaa-34df-4ed1-92d8-9d022a4750e9",
+        "secondId": "e2200c89-8414-4872-a11b-dbf61180be11"
+      },
+      "evidence": {
+        "itemsForTarget": [
+          {
+            "id": "e2200c89-8414-4872-a11b-dbf61180be11",
+            "targetType": "member",
+            "targetId": "a64abf8d-a7be-4fef-9764-8a78ed68de49",
+            "targetName": "qa.mem2.179862985803b34",
+            "taskKey": "outros",
+            "taskLabel": "Outros",
+            "note": "Comprar água",
+            "confirmedBy": "639be25a-225b-4170-8ce0-a3576fbb5f9c",
+            "createdAt": "2026-12-30T11:24:22.321725Z"
+          }
+        ]
+      },
+      "notes": "Confirma comportamento de upsert: sobrescreve histórico anterior sem estorno/alvo financeiro.",
+      "suite": "smoke_angular_proxy (angular-proxy)"
+    },
+    {
+      "id": "A4_PAYMENT_TASK_NOTE_AND_KEY_VALIDATION",
+      "story": "A4",
+      "title": "Validação de 'outros' (nota 3..200 trimada) e taskKey fixo",
+      "category": "regressao",
+      "status": "passed",
+      "expected": {
+        "note2": 400,
+        "trimNote1": 400,
+        "note201": 400,
+        "badKey": 400,
+        "note3": 200
+      },
+      "actual": {
+        "note2": 400,
+        "note2Code": "VALIDATION_ERROR",
+        "trimNote1": 400,
+        "note201": 400,
+        "badKey": 400,
+        "note3": 200
+      },
+      "evidence": {},
+      "notes": "",
+      "suite": "smoke_angular_proxy (angular-proxy)"
+    },
+    {
+      "id": "A4_PAYMENT_TASK_RBAC_AND_GAME_PERIOD",
+      "story": "A4",
+      "title": "POST/DELETE só presidente/tesoureira (membro 403); período por gameId funciona",
+      "category": "regressao",
+      "status": "passed",
+      "expected": {
+        "memberCreate": 403,
+        "memberDelete": 403,
+        "presCreateGamePeriod": 200,
+        "listGamePeriod": 200
+      },
+      "actual": {
+        "memberCreate": 403,
+        "memberCreateCode": "FORBIDDEN_ROLE",
+        "memberDelete": 403,
+        "presCreateGamePeriod": 200,
+        "listGamePeriod": 200,
+        "itemsInGamePeriod": 1
+      },
+      "evidence": {},
+      "notes": "",
+      "suite": "smoke_angular_proxy (angular-proxy)"
+    },
+    {
+      "id": "A4_PAYMENT_TASKS_BALANCE_ISOLATION",
+      "story": "A4",
+      "title": "Payment-tasks não mudam monthlyTargetCents, remainingCents, cotas nem ledger",
+      "category": "regressao",
+      "status": "passed",
+      "expected": {
+        "targetUnchanged": true,
+        "remainingUnchanged": true,
+        "feeAmountsUnchanged": true,
+        "ledgerBalanceUnchanged": true
+      },
+      "actual": {
+        "targetUnchanged": true,
+        "remainingUnchanged": true,
+        "feeAmountsUnchanged": true,
+        "ledgerBefore": 0,
+        "ledgerAfter": 0
+      },
+      "evidence": {
+        "statusOverlayKeepsMonthlyStatus": true
+      },
+      "notes": "",
+      "suite": "smoke_angular_proxy (angular-proxy)"
+    },
+    {
+      "id": "A4_PAYMENT_TASK_DELETE_IDEMPOTENT",
+      "story": "A4",
+      "title": "DELETE payment-task retorna 204 idempotente para presidente/tesoureira",
+      "category": "regressao",
+      "status": "passed",
+      "expected": [
+        204,
+        204
+      ],
+      "actual": [
+        204,
+        204
+      ],
+      "evidence": {},
+      "notes": "",
+      "suite": "smoke_angular_proxy (angular-proxy)"
+    },
+    {
+      "id": "B2_B3_ENSURE_NEXT_IDEMPOTENT_3",
+      "story": "B2/B3",
+      "title": "ensure-next mensal garante 3 próximas quartas 20:00 America/Bahia idempotentes",
+      "category": "regressao",
+      "status": "passed",
+      "expected": {
+        "count": 3,
+        "idempotentIds": true,
+        "asc": true,
+        "bahiaWeekdayTime": "quarta 20:00",
+        "closes48hBefore": true
+      },
+      "actual": {
+        "count": 3,
+        "idempotentIds": true,
+        "asc": true,
+        "bahiaWeekdayTimeOk": true,
+        "future": true,
+        "closes48hBefore": true
+      },
+      "evidence": {
+        "ids": [
+          "1e9f8a9f-44d3-4e6c-9a0c-dfc151c6e52a",
+          "12b881ef-6a2c-4223-9b68-e9be602c26bc",
+          "ee47dda4-6025-4187-818f-cbb54c39a4df"
+        ],
+        "startsAt": [
+          "2026-12-30T23:00:00Z",
+          "2027-01-06T23:00:00Z",
+          "2027-01-13T23:00:00Z"
+        ]
+      },
+      "notes": "",
+      "suite": "smoke_angular_proxy (angular-proxy)"
+    },
+    {
+      "id": "B2_ENSURE_NEXT_RENT_IS_MONTHLY_AMOUNT",
+      "story": "B2/B3",
+      "title": "ensure-next copia rentAmountCents mensal (aluguel do MÊS inteiro) para game_sessions",
+      "category": "scope_question",
+      "status": "passed",
+      "expected": "Conforme FUT-26: game.rentAmountCents = teams.rentAmountCents (80000), embora seja aluguel do mês inteiro",
+      "actual": {
+        "gameRentAmounts": [
+          80000,
+          80000,
+          80000
+        ],
+        "teamMonthlyRentCents": 80000
+      },
+      "evidence": {
+        "source": "schedule_repo.go:38 copia sched.RentAmountCents; spec FUT-26 linha 30 exige essa cópia"
+      },
+      "notes": "Risco semântico documentado: Caixa/GenerateCharges usa rentAmountCents do jogo, então charge de jogo ensure-next cobra 80000 de cada vez se usado no Caixa legado.",
+      "suite": "smoke_angular_proxy (angular-proxy)"
+    },
+    {
+      "id": "B2_ENSURE_NEXT_DAILY_EMPTY",
+      "story": "B2/B3",
+      "title": "ensure-next em racha diário retorna 200 {games:[]} e não persiste jogos",
+      "category": "regressao",
+      "status": "passed",
+      "expected": {
+        "http": 200,
+        "games": [],
+        "persistedCount": 0
+      },
+      "actual": {
+        "http": 200,
+        "games": [],
+        "persistedCount": 0
+      },
+      "evidence": {},
+      "notes": "",
+      "suite": "smoke_angular_proxy (angular-proxy)"
+    },
+    {
+      "id": "B2_B3_CONFIRM_DATE_RBAC_AND_MONTHLY_ALLOWED",
+      "story": "B2/B3",
+      "title": "confirm-date: pres/tes 200 (inclusive mensal), membro 403, passado 400",
+      "category": "scope_question",
+      "status": "passed",
+      "expected": {
+        "presMonthly": 200,
+        "member": 403,
+        "past": 400
+      },
+      "actual": {
+        "presMonthly": 200,
+        "member": 403,
+        "memberCode": "FORBIDDEN_ROLE",
+        "past": 400
+      },
+      "evidence": {
+        "noteFromSpec": "FUT-26 linha 34: rota genérica, não precisa proibir mensal"
+      },
+      "notes": "",
+      "suite": "smoke_angular_proxy (angular-proxy)"
+    },
+    {
+      "id": "BOOKING_CREATE_GAME_ANY_MEMBER_CUSTOM_RENT",
+      "story": "B2/B3",
+      "title": "POST /games aceita membro comum e grava rentAmountCents enviado",
+      "category": "regressao",
+      "status": "passed",
+      "expected": {
+        "http": 201,
+        "rentAmountCents": 12345
+      },
+      "actual": {
+        "http": 201,
+        "rentAmountCents": 12345
+      },
+      "evidence": {
+        "gameId": "556a878c-799b-49f0-b756-f9754b8549c0"
+      },
+      "notes": "",
+      "suite": "smoke_angular_proxy (angular-proxy)"
+    },
+    {
+      "id": "B2_B3_RSVP_CONFIRM_DECLINE_GET_GAME",
+      "story": "B2/B3",
+      "title": "RSVP confirm/declined atualiza confirmedCount/confirmed e GET Game expõe closesAt/listClosed",
+      "category": "regressao",
+      "status": "passed",
+      "expected": {
+        "rsvpHttp": 200,
+        "confirmedAfterYes": true,
+        "confirmedCountAfterYes": 1,
+        "inConfirmedAfterDecline": false
+      },
+      "actual": {
+        "rsvpHttp": 200,
+        "confirmedAfterYes": true,
+        "confirmedCountAfterYes": 1,
+        "inConfirmedAfterDecline": false,
+        "hasClosesAt": true,
+        "listClosed": false
+      },
+      "evidence": {
+        "declineHttp": 200
+      },
+      "notes": "",
+      "suite": "smoke_angular_proxy (angular-proxy)"
+    },
+    {
+      "id": "BOOKING_LIST_ALL_INCLUDES_PAST_OLDEST_FIRST",
+      "story": "B2/B3/Caixa",
+      "title": "GET /games sem upcoming traz todos (passado em games[0]); upcoming=true filtra",
+      "category": "regressao",
+      "status": "passed",
+      "expected": {
+        "firstIsPastGame": true,
+        "pastNotInUpcoming": true
+      },
+      "actual": {
+        "firstIsPastGame": true,
+        "pastNotInUpcoming": true,
+        "allIdsOrder": [
+          "fc11110c-fb4c-4845-bfbc-3b593ef89f74",
+          "7dc8d283-78c0-40bf-a1a6-21de0672c2f3"
+        ],
+        "upcomingCount": 1
+      },
+      "evidence": {
+        "pastGameId": "fc11110c-fb4c-4845-bfbc-3b593ef89f74",
+        "allStartsAt": [
+          "2026-12-20T11:24:22.782536Z",
+          "2027-01-08T23:00:00Z"
+        ]
+      },
+      "notes": "",
+      "suite": "smoke_angular_proxy (angular-proxy)"
+    },
+    {
+      "id": "B5_AVULSO_SNAPSHOT_AND_RBAC_CREATE",
+      "story": "B5",
+      "title": "Avulso herda valorAvulsoCents (snapshot), qualquer membro cria/lê, dup 409, nome curto 400",
+      "category": "regressao",
+      "status": "passed",
+      "expected": {
+        "memberCreateHttp": 201,
+        "amountCents": 2500,
+        "duplicate": 409,
+        "dupCode": "AVULSO_EXISTS",
+        "badName": 400
+      },
+      "actual": {
+        "memberCreateHttp": 201,
+        "amountCents": 2500,
+        "isFirstTime": true,
+        "duplicate": 409,
+        "dupCode": "AVULSO_EXISTS",
+        "badName": 400,
+        "listByMember": 200
+      },
+      "evidence": {
+        "avulso": {
+          "id": "aad30f8e-72bf-4660-8f53-32b3851cb986",
+          "gameId": "103ea97b-0319-4b5f-bd18-658de70b6efc",
+          "name": "Carla Avulsa QA",
+          "isFirstTime": true,
+          "amountCents": 2500,
+          "status": "PENDING",
+          "paidAt": null,
+          "createdAt": "2026-12-30T11:24:22.845903Z"
+        }
+      },
+      "notes": "",
+      "suite": "smoke_angular_proxy (angular-proxy)"
+    },
+    {
+      "id": "B5_AVULSO_SETTLE_RBAC_AND_LEDGER_ISOLATED",
+      "story": "B5",
+      "title": "Baixa de avulso por pres/tes (membro 403), idempotente e SEM mexer no saldo do Caixa",
+      "category": "regressao",
+      "status": "passed",
+      "expected": {
+        "memberSettle": 403,
+        "presidentSettle": 200,
+        "treasurerSettle": 200,
+        "status": "PAID",
+        "ledgerBalanceUnchanged": true
+      },
+      "actual": {
+        "memberSettle": 403,
+        "memberCode": "FORBIDDEN_ROLE",
+        "presidentSettle": 200,
+        "treasurerSettle": 200,
+        "status": "PAID",
+        "ledgerBalanceBefore": 0,
+        "ledgerBalanceAfter": 0,
+        "ledgerBalanceUnchanged": true
+      },
+      "evidence": {
+        "ledgerEntriesBefore": 0,
+        "ledgerEntriesAfter": 0
+      },
+      "notes": "Isolamento é regra explícita de FUT-27 (avulso tem controle próprio e não escreve em ledger_entries).",
+      "suite": "smoke_angular_proxy (angular-proxy)"
+    },
+    {
+      "id": "B5_AVULSO_DAILY_REJECTED_422",
+      "story": "B5",
+      "title": "POST avulso em time diário retorna 422 AVULSO_ONLY_MONTHLY (escopo mensal FUT-27)",
+      "category": "scope_question",
+      "status": "passed",
+      "expected": {
+        "createHttp": 422,
+        "code": "AVULSO_ONLY_MONTHLY",
+        "getListHttp": 200
+      },
+      "actual": {
+        "createHttp": 422,
+        "code": "AVULSO_ONLY_MONTHLY",
+        "getListHttp": 200
+      },
+      "evidence": {
+        "specRef": "FUT-27 linha 24 exige SOMENTE em racha mensal e GET funciona inclusive em diário"
+      },
+      "notes": "",
+      "suite": "smoke_angular_proxy (angular-proxy)"
+    },
+    {
+      "id": "LEGACY_CHARGES_RBAC_AND_SPLIT_WITH_EXTERNALS",
+      "story": "Caixa/FUT-05",
+      "title": "Charges: só tesoureira gera (pres 403), divide por RSVP confirmado incluindo userId null",
+      "category": "regressao",
+      "status": "passed",
+      "expected": {
+        "presGenerate": 403,
+        "treasurerGenerate": 200,
+        "chargeCount": 4,
+        "sumAmount": 10001,
+        "hasNullUserId": true
+      },
+      "actual": {
+        "presGenerate": 403,
+        "treasurerGenerate": 200,
+        "chargeCount": 4,
+        "expectedConfirmedCount": 4,
+        "sumAmount": 10001,
+        "hasNullUserId": true
+      },
+      "evidence": {
+        "charges": [
+          {
+            "id": "06c38854-ff0e-4beb-afb1-5368cb84938e",
+            "userId": "36a1d301-821d-4fdf-a6b5-ac1fbd4cf8ff",
+            "displayName": "qa.mem.179862985803b34",
+            "amountCents": 2501,
+            "status": "PENDING"
+          },
+          {
+            "id": "18861fe4-930a-4536-9a97-97d84ecd759c",
+            "userId": "64f36dd0-510c-4e01-8f0d-1a0b358f3bc5",
+            "displayName": "qa.p.179862985803b34",
+            "amountCents": 2500,
+            "status": "PENDING"
+          },
+          {
+            "id": "3b1bf297-74a0-4c36-ae13-a418e8055c88",
+            "userId": null,
+            "displayName": "Externo Cota Cx",
+            "amountCents": 2500,
+            "status": "PENDING"
+          },
+          {
+            "id": "de1a5230-035f-467e-95d7-fee77b22e7d4",
+            "userId": null,
+            "displayName": "Convidada Cx",
+            "amountCents": 2500,
+            "status": "PENDING"
+          }
+        ]
+      },
+      "notes": "Externo 671e8ee0-feea-4a06-82e1-318b636e7af3 recebeu RSVP confirmado automático por estar ativo e jogo ser futuro; divisão inclui convidada e externo.",
+      "suite": "smoke_angular_proxy (angular-proxy)"
+    },
+    {
+      "id": "LEGACY_CHARGE_SETTLE_REVERSE_LEDGER",
+      "story": "Caixa/FUT-06",
+      "title": "Settle/reverse por tesoureira alteram e restauram balanceCents no ledger",
+      "category": "regressao",
+      "status": "passed",
+      "expected": {
+        "presSettle": 403,
+        "treasSettle": 200,
+        "balanceDeltaOnSettle": 2501,
+        "balanceRestoredOnReverse": true
+      },
+      "actual": {
+        "presSettle": 403,
+        "treasSettle": 200,
+        "balanceDeltaOnSettle": 2501,
+        "reverseHttp": 200,
+        "reverseStatus": "VOID",
+        "balanceRestoredOnReverse": true
+      },
+      "evidence": {
+        "reverseBodyKeys": [
+          "id",
+          "teamId",
+          "gameId",
+          "rsvpId",
+          "userId",
+          "displayName",
+          "amountCents",
+          "status",
+          "createdAt"
+        ],
+        "entriesAfterReverse": 2
+      },
+      "notes": "",
+      "suite": "smoke_angular_proxy (angular-proxy)"
+    },
+    {
+      "id": "TASKS_GENERATE_5_AND_ASSIGNEE_REQUIRED",
+      "story": "Tarefas/FUT-07/FUT-08",
+      "title": "Gera 5 tarefas; status done sem responsável -> 422 ASSIGNEE_REQUIRED",
+      "category": "regressao",
+      "status": "passed",
+      "expected": {
+        "generate": 200,
+        "count": 5,
+        "doneWithoutAssignee": 422,
+        "code": "ASSIGNEE_REQUIRED",
+        "assignAndDone": 200
+      },
+      "actual": {
+        "generate": 200,
+        "count": 5,
+        "doneWithoutAssignee": 422,
+        "code": "ASSIGNEE_REQUIRED",
+        "assignHttp": 200,
+        "doneHttp": 200,
+        "unassignHttp": 200,
+        "afterUnassignStatus": "open",
+        "afterUnassignAssignee": null
+      },
+      "evidence": {
+        "kinds": [
+          "bola",
+          "coletes",
+          "levar_caixa",
+          "pagar_aluguel",
+          "sumula"
+        ]
+      },
+      "notes": "",
+      "suite": "smoke_angular_proxy (angular-proxy)"
+    },
+    {
+      "id": "Gateway com migration 004 sobe sobre DB pré-004",
+      "story": "Migration-004-Upgrade",
+      "title": "Gateway com migration 004 sobe sobre DB pré-004",
+      "category": "regressao",
+      "status": "passed",
+      "expected": {
+        "unauthHttp": 401,
+        "bootOk": true
+      },
+      "actual": {
+        "ready": true,
+        "httpCode": 401
+      },
+      "evidence": {
+        "containerLogs": "2026/12/30 11:24:27 API escutando em :8080\n"
+      },
+      "notes": "Banco legado pré-004 real atualizado por processo gateway isolado.",
+      "suite": "migration_upgrade"
+    },
+    {
+      "id": "Migration 004 preserva usuários, time, memberships, RSVP e mensalidade PAID pré-existentes",
+      "story": "Migration-004-Upgrade",
+      "title": "Migration 004 preserva usuários, time, memberships, RSVP e mensalidade PAID pré-existentes",
+      "category": "regressao",
+      "status": "passed",
+      "expected": {
+        "preCounts": "2|2|1|1|1",
+        "postCounts": "2|2|1|1|1",
+        "rsvp": "confirmed|t",
+        "apiTeamName": "Racha Pre 004",
+        "paidCents": 30000
+      },
+      "actual": {
+        "preCounts": "2|2|1|1|1",
+        "postCounts": "2|2|1|1|1",
+        "rsvp": "confirmed|t",
+        "teamHttp": 200,
+        "teamName": "Racha Pre 004",
+        "dueDay": 15,
+        "valorAvulsoCentsDefault": 0,
+        "mfHttp": 200,
+        "paidCents": 30000
+      },
+      "evidence": {
+        "postSchemaRegclasses": "team_externals|game_avulsos|payment_task_settlements|1",
+        "apiRawTeam": "{\"id\":\"21282cc3-908d-42ec-bbc7-a9cd57071ef0\",\"name\":\"Racha Pre 004\",\"kind\":\"racha_ancora\",\"weekday\":\"quarta-feira\",\"startTime\":\"20:00\",\"venueName\":\"Arena Pre\",\"rentAmountCents\":60000,\"welcomeText\":\"Bem-vindo\",\"inviteCode\":\"PRE00417986298\",\"paymentFrequency\":\"mensal\",\"paymentDueDay\":15,\"valorAvulsoCents\":0,\"ballHolder\":null,\"role\":\"presidente\",\"createdBy\":\"8251451d-f4d5-4cb4-8365-e952285873f8\",\"createdAt\":\"2026-12-30T11:24:25.906041Z\"}\n"
+      },
+      "notes": "Banco legado pré-004 real atualizado por processo gateway isolado.",
+      "suite": "migration_upgrade"
+    },
+    {
+      "id": "Segunda inicialização reaplica 004 idempotentemente sem duplicar registros",
+      "story": "Migration-004-Upgrade",
+      "title": "Segunda inicialização reaplica 004 idempotentemente sem duplicar registros",
+      "category": "regressao",
+      "status": "passed",
+      "expected": {
+        "restartHttp": 401,
+        "paidFeeGameUserCounts": "1|1|2"
+      },
+      "actual": {
+        "restartReady": true,
+        "lastRestartCode": 401,
+        "counts": "1|1|2"
+      },
+      "evidence": {
+        "restartPortOut": "127.0.0.1:32794",
+        "restartUrl": "http://127.0.0.1:32794"
+      },
+      "notes": "Banco legado pré-004 real atualizado por processo gateway isolado.",
+      "suite": "migration_upgrade"
+    },
+    {
+      "id": "GO_TEST_SUITE_EXIT_0",
+      "story": "Go-SQL",
+      "title": "go test -p 1 ./... -count=1 passa contra Postgres QA",
+      "category": "regressao",
+      "status": "passed",
+      "expected": "exitCode 0",
+      "actual": {
+        "exitCode": 0,
+        "failedTests": []
+      },
+      "evidence": {
+        "okPackages": 10
+      },
+      "notes": "",
+      "suite": "go_test"
+    },
+    {
+      "id": "GO_TEST_SQL_NOT_SKIPPED",
+      "story": "Go-SQL",
+      "title": "Testes SQL de integração executados e não pulados",
+      "category": "regressao",
+      "status": "passed",
+      "expected": "11 testes SQL representativos PASS e 0 SKIP por TEST_DATABASE_URL",
+      "actual": {
+        "missing": [],
+        "skippedRequired": [],
+        "totalSkipLines": 0
+      },
+      "evidence": {
+        "required": [
+          "TestLote5Migration004IntegracaoPostgres",
+          "TestPaymentMigration003IntegracaoPostgres",
+          "TestExternalsCreateSyncSQLPostgres",
+          "TestExternalsDeleteEffectsSQLPostgres",
+          "TestPgRepositoryIntegration",
+          "TestSchedulePostgresIntegration",
+          "TestPgRateioSomaExataConcorrenteEIsolamentoContabil",
+          "TestPG_SettleConcorrenteEReverse",
+          "TestPgAvulsosFluxoCompletoIsolamentoESnapshot",
+          "TestPgConcurrentUpsertIsolationAndAccounting",
+          "TestPgGetPurePostIdempotentAndFullCycle"
+        ]
+      },
+      "notes": "TEST_DATABASE_URL apontava para futebas_gotest_qa no container postgres do projeto QA.",
+      "suite": "go_test"
+    },
+    {
+      "story": "C2",
+      "check": "Cadastro pela UI autentica e inicia sessão sem onboarding bloquear criação",
+      "status": "passed",
+      "expected": {
+        "authenticated": true,
+        "nameSent": "Guilherme Teste"
+      },
+      "actual": {
+        "authenticated": true,
+        "tokenName": "guilherme.e2e.179862990443131",
+        "bodySnippet": "FUTEBAS\n\nSEU RACHA, SUA GENTE\n\nMeu racha\n\nVocê ainda não participa de um racha. Crie um novo abaixo ou entre com um código de convite.\n\nCriar racha\nNome do racha\nTipo de racha\nRach"
+      },
+      "evidence": {
+        "userFromRegisterMe": {
+          "user": {
+            "id": "781a44d7-b6a9-4f36-9da6-2a67d281e9a2",
+            "email": "guilherme.e2e.179862990443131@example.com",
+            "name": "guilherme.e2e.179862990443131",
+            "avatarUrl": "",
+            "provider": "email"
+          }
+        },
+        "note": "Templates não renderizam auth.user().name diretamente; após criar racha o nome aparece na linha de membro (users.name)."
+      },
+      "screenshot": "/tmp/futebas-it-results/e2e-artifacts-20261230-082311-174076/01-C2-Cadastro_pela_UI_autentica_e_inicia_sess_o_sem_onboarding_bloquear_cria__o.png",
+      "suite": "e2e_browser"
+    },
+    {
+      "story": "FUT-22",
+      "check": "Access token emitido na sessão browser tem TTL de 3600s",
+      "status": "passed",
+      "expected": {
+        "expMinusIat": 3600,
+        "expiresInApi": 3600
+      },
+      "actual": {
+        "expMinusIat": 3600
+      },
+      "evidence": {
+        "iss": "futebas-gateway",
+        "aud": [
+          "futebas-app"
+        ],
+        "type": "access"
+      },
+      "screenshot": "/tmp/futebas-it-results/e2e-artifacts-20261230-082311-174076/02-FUT-22-Access_token_emitido_na_sess_o_browser_tem_TTL_de_3600s.png",
+      "suite": "e2e_browser"
+    },
+    {
+      "story": "P3-04",
+      "check": "paymentDueDay inválido só mostra erro após touched/submit e submit inválido não envia POST",
+      "status": "passed",
+      "expected": {
+        "beforeBlurError": false,
+        "afterBlurError": true,
+        "afterInvalidSubmitError": true,
+        "invalidSubmitPosts": 0
+      },
+      "actual": {
+        "beforeBlurError": false,
+        "afterBlurError": true,
+        "errorText": "Informe um dia de vencimento entre 1 e 28.",
+        "afterInvalidSubmitError": true,
+        "invalidSubmitPosts": 0
+      },
+      "evidence": {
+        "finalDueDaySent": 10
+      },
+      "screenshot": "/tmp/futebas-it-results/e2e-artifacts-20261230-082311-174076/03-p3-04-due-day.png",
+      "suite": "e2e_browser"
+    },
+    {
+      "story": "C1",
+      "check": "Valor de avulso em reais é enviado em centavos junto com aluguel mensal R$ 800,00",
+      "status": "passed",
+      "expected": {
+        "valorAvulsoCents": 2550,
+        "rentAmountCents": 80000,
+        "paymentFrequency": "mensal",
+        "paymentDueDay": 10,
+        "labelHasBrl": true
+      },
+      "actual": {
+        "requestPayload": {
+          "name": "Racha Mensal UI 443131",
+          "kind": "racha_ancora",
+          "rentAmountCents": 80000,
+          "valorAvulsoCents": 2550,
+          "weekday": "domingo",
+          "startTime": "20:00",
+          "venueName": "Arena Central UI QA",
+          "welcomeText": "",
+          "paymentFrequency": "mensal",
+          "paymentDueDay": 10
+        },
+        "responseValorAvulsoCents": 2550,
+        "avulsoLabel": "Valor de avulso (R$)",
+        "avulsoInputValue": "25,50",
+        "rentInputValue": "800,00"
+      },
+      "evidence": {
+        "inputFormatNote": "Spec FUT-33 proíbe máscara de deslocamento; formatação BRL é label (R$) + parser pt-BR, não máscara automática ao digitar."
+      },
+      "screenshot": "/tmp/futebas-it-results/e2e-artifacts-20261230-082311-174076/04-c1-create-monthly.png",
+      "suite": "e2e_browser"
+    },
+    {
+      "story": "C2",
+      "check": "Nome do presidente exibido no app após registro como \"Guilherme Teste\"",
+      "status": "bug_reproduced",
+      "expected": "Guilherme Teste",
+      "actual": {
+        "displayedName": "guilherme.e2e.179862990443131",
+        "rowText": "guilherme.e2e.179862990443131 R$ 800,00 Presidente Pendente Pagar com tarefa",
+        "expectedName": "Guilherme Teste"
+      },
+      "evidence": {
+        "apiUserName": "guilherme.e2e.179862990443131",
+        "emailPrefix": "guilherme.e2e.179862990443131",
+        "teamInputName": "Guilherme Teste",
+        "templateEvidence": "users.name vem de strings.Split(email,\"@\")[0] no register"
+      },
+      "screenshot": "/tmp/futebas-it-results/e2e-artifacts-20261230-082311-174076/05-C2-Nome_do_presidente_exibido_no_app_ap_s_registro_como__Guilherme_Teste_.png",
+      "suite": "e2e_browser"
+    },
+    {
+      "story": "FUT-20",
+      "check": "Aba renomeada para Jogos e seções legadas ausentes no mensal",
+      "status": "passed",
+      "expected": {
+        "tabsHasJogos": true,
+        "exactJogoAbsent": true,
+        "noPrimeiraVezPhrase": true,
+        "noCriarJogoSemanaInMonthly": true
+      },
+      "actual": {
+        "subtabLabels": [
+          "Racha",
+          "Jogos",
+          "Caixa",
+          "Tarefas"
+        ],
+        "hasPrimeiraVez": false,
+        "hasCriarJogoSemana": false
+      },
+      "evidence": {},
+      "screenshot": "/tmp/futebas-it-results/e2e-artifacts-20261230-082311-174076/06-fut20-mensal-limpeza.png",
+      "suite": "e2e_browser"
+    },
+    {
+      "story": "B1",
+      "check": "Label visível da sub-aba é Jogos (plural) e conteúdo é Próximos jogos",
+      "status": "passed",
+      "expected": {
+        "tab": "Jogos",
+        "heading": "Próximos jogos"
+      },
+      "actual": {
+        "tabs": [
+          "Racha",
+          "Jogos",
+          "Caixa",
+          "Tarefas"
+        ],
+        "heading": "Próximos jogos"
+      },
+      "evidence": {
+        "internalHomeSubTabKeptJogo": true
+      },
+      "screenshot": "/tmp/futebas-it-results/e2e-artifacts-20261230-082311-174076/07-b1-rename-jogos.png",
+      "suite": "e2e_browser"
+    },
+    {
+      "story": "FUT-21",
+      "check": "Ícones Lucide HandCoins e Copy lado a lado (HandCoins -> Copy) em linha PENDING",
+      "status": "passed",
+      "expected": {
+        "handLeftOfCopy": true,
+        "sameRow": true,
+        "visibleForPending": true
+      },
+      "actual": {
+        "handBox": {
+          "x": 849,
+          "y": 559.359375,
+          "width": 20,
+          "height": 20
+        },
+        "copyBox": {
+          "x": 901,
+          "y": 559.359375,
+          "width": 20,
+          "height": 20
+        },
+        "handLeftOfCopy": true,
+        "sameRow": true
+      },
+      "evidence": {
+        "rowText": "guilherme.e2e.179862990443131 R$ 800,00 Presidente Pendente Pagar com tarefa",
+        "svgs": [
+          {
+            "names": [
+              "_ngcontent-ng-c1993184241",
+              "xmlns",
+              "width",
+              "height",
+              "viewBox",
+              "fill",
+              "stroke",
+              "stroke-width",
+              "stroke-linecap",
+              "stroke-linejoin",
+              "lucideHandCoins",
+              "aria-hidden",
+              "class"
+            ],
+            "cls": "lucide lucide-hand-coins",
+            "outer": "<svg _ngcontent-ng-c1993184241=\"\" xmlns=\"http://www.w3.org/2000/svg\" width=\"20\" height=\"20\" viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"2\" stroke-linecap=\"r"
+          },
+          {
+            "names": [
+              "_ngcontent-ng-c1993184241",
+              "xmlns",
+              "width",
+              "height",
+              "viewBox",
+              "fill",
+              "stroke",
+              "stroke-width",
+              "stroke-linecap",
+              "stroke-linejoin",
+              "lucideCopy",
+              "aria-hidden",
+              "class"
+            ],
+            "cls": "lucide lucide-copy",
+            "outer": "<svg _ngcontent-ng-c1993184241=\"\" xmlns=\"http://www.w3.org/2000/svg\" width=\"20\" height=\"20\" viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"2\" stroke-linecap=\"r"
+          }
+        ],
+        "buttonTexts": [
+          "",
+          ""
+        ]
+      },
+      "screenshot": "/tmp/futebas-it-results/e2e-artifacts-20261230-082311-174076/08-FUT-21-_cones_Lucide_HandCoins_e_Copy_lado_a_lado__HandCoins_-__Copy__em_linha_P.png",
+      "suite": "e2e_browser"
+    },
+    {
+      "story": "A2",
+      "check": "Section \"Detalhe do racha\" (FUT-28) colapsa e expande",
+      "status": "passed",
+      "expected": {
+        "initialExpanded": "false",
+        "afterOpenExpanded": "true",
+        "bodyVisibleAfterOpen": true,
+        "afterCloseExpanded": "false"
+      },
+      "actual": {
+        "initial": "false",
+        "afterOpenExpanded": "true",
+        "afterCloseExpanded": "false"
+      },
+      "evidence": {
+        "ariaControls": "racha-detail-body"
+      },
+      "screenshot": "/tmp/futebas-it-results/e2e-artifacts-20261230-082311-174076/09-A2-Section__Detalhe_do_racha___FUT-28__colapsa_e_expande.png",
+      "suite": "e2e_browser"
+    },
+    {
+      "story": "A3",
+      "check": "Adicionar externo pela UI (FUT-34) mostra linha no resumo e recalcula cota",
+      "status": "passed",
+      "expected": {
+        "externalCreated": 201,
+        "appearsInSummaryRow": true,
+        "participantCountIncreased": true,
+        "uiBaseLabelUpdated": true
+      },
+      "actual": {
+        "createHttp": 201,
+        "beforeCount": 4,
+        "afterCount": 5,
+        "rowText": "Externo UI 43131 R$ 160,00 Externo Pendente Pagar com tarefa",
+        "perMemberUi": "R$ 160,00",
+        "baseAmountCentsApi": 16000
+      },
+      "evidence": {
+        "feeForExternal": {
+          "userId": null,
+          "externalId": "b70eea7e-b550-4c1c-aaad-345d562892b8",
+          "isExternal": true,
+          "name": "Externo UI 43131",
+          "role": null,
+          "amountCents": 16000,
+          "status": "PENDING",
+          "paidAt": null
+        },
+        "externalId": "b70eea7e-b550-4c1c-aaad-345d562892b8",
+        "baseBefore": 20000,
+        "baseAfter": 16000,
+        "baseUiMatchesApi": true
+      },
+      "screenshot": "/tmp/futebas-it-results/e2e-artifacts-20261230-082311-174076/10-A3-Adicionar_externo_pela_UI__FUT-34__mostra_linha_no_resumo_e_recalcula_cota.png",
+      "suite": "e2e_browser"
+    },
+    {
+      "story": "A2",
+      "check": "Editar \"quem tá com a bola\" para membro e externo pela UI e persistir após reload",
+      "status": "passed",
+      "expected": {
+        "memberSaved": true,
+        "externalSaved": true,
+        "externalAfterReload": true
+      },
+      "actual": {
+        "memberHttp": 200,
+        "memberHolderText": "qa.ui.membro.1798629915240.7850",
+        "externalHttp": 200,
+        "externalHolderText": "Externo UI 43131",
+        "afterReloadHolder": "Externo UI 43131",
+        "afterReloadValue": "external:b70eea7e-b550-4c1c-aaad-345d562892b8"
+      },
+      "evidence": {
+        "expectedReloadValue": "external:b70eea7e-b550-4c1c-aaad-345d562892b8",
+        "expectedNameFromOpt": "Externo UI 43131 (sem conta)"
+      },
+      "screenshot": "/tmp/futebas-it-results/e2e-artifacts-20261230-082311-174076/11-A2-Editar__quem_t__com_a_bola__para_membro_e_externo_pela_UI_e_persistir_ap_s_re.png",
+      "suite": "e2e_browser"
+    },
+    {
+      "story": "FUT-35",
+      "check": "Presidente vê cobrança por WhatsApp mas não botão Dar baixa de mensalidade (só tesoureira)",
+      "status": "passed",
+      "expected": {
+        "settleMonthlyButtonsForPres": 0,
+        "chargeButtonsForPres": true
+      },
+      "actual": {
+        "settleMonthlyButtonsForPres": 0,
+        "payTaskButtons": 5,
+        "samplePendingRowText": "Externo UI 43131 R$ 160,00 Externo Pendente Pagar com tarefa"
+      },
+      "evidence": {
+        "activeRoleShown": "PRESIDENTE",
+        "canSettleRule": "canSettleMonthly = role === tesoureira"
+      },
+      "screenshot": "/tmp/futebas-it-results/e2e-artifacts-20261230-082311-174076/12-FUT-35-Presidente_v__cobran_a_por_WhatsApp_mas_n_o_bot_o_Dar_baixa_de_mensalidad.png",
+      "suite": "e2e_browser"
+    },
+    {
+      "story": "A2",
+      "check": "Ausência de UI para o presidente definir tesoureira (contorno via API necessário)",
+      "status": "bug_reproduced",
+      "expected": "Controle de papel de membro acessível na UI",
+      "actual": {
+        "roleManagementButtonsVisible": [],
+        "visibleButtonSample": [
+          "Racha Mensal UI 443131",
+          "Racha",
+          "Jogos",
+          "Caixa",
+          "Tarefas",
+          "Detalhe do racha",
+          "Salvar bola",
+          "",
+          "Remover",
+          "Adicionar pessoa sem conta",
+          "",
+          "",
+          "",
+          "Pagar com tarefa",
+          "",
+          "",
+          "Pagar com tarefa",
+          "",
+          "",
+          "Pagar com tarefa"
+        ],
+        "promoteViaApiHttp": 200,
+        "treasurerPromotedRole": "tesoureira"
+      },
+      "evidence": {
+        "staticEvidence": "TeamApiService.updateMemberRole em team-api.service.ts:52 sem chamadas em componentes; rachas.html/racha-detail.html não têm seletor de papel",
+        "workaroundUsed": "PATCH /members/{userId}/role via API (sem tela para isso); confirmado em 2ª conta logada pela UI."
+      },
+      "screenshot": "/tmp/futebas-it-results/e2e-artifacts-20261230-082311-174076/13-A2-Aus_ncia_de_UI_para_o_presidente_definir_tesoureira__contorno_via_API_necess_.png",
+      "suite": "e2e_browser"
+    },
+    {
+      "story": "A1",
+      "check": "Tesoureira dá baixa de mensalidade de membro pela UI e atualiza remainingCents",
+      "status": "passed",
+      "expected": {
+        "buttonClicked": true,
+        "rowStatusAfter": "Pago",
+        "remainingDecreasedByFeeAmount": true
+      },
+      "actual": {
+        "remainingBefore": 80000,
+        "remainingAfter": 60000,
+        "feeAmount": 20000,
+        "rowStatusAfterText": "qa.ui.membro.1798629915240.7850 R$ 200,00 Membro Pago",
+        "remainingUi": "R$ 600,00"
+      },
+      "evidence": {
+        "expectedRemainingAfter": 60000
+      },
+      "screenshot": "/tmp/futebas-it-results/e2e-artifacts-20261230-082311-174076/14-A1-Tesoureira_d__baixa_de_mensalidade_de_membro_pela_UI_e_atualiza_remainingCent.png",
+      "suite": "e2e_browser"
+    },
+    {
+      "story": "A3",
+      "check": "Tesoureira dá baixa de mensalidade de externo pela UI e atualiza remainingCents",
+      "status": "passed",
+      "expected": {
+        "rowStatusAfter": "Pago",
+        "remainingDecreasedByFeeAmount": true
+      },
+      "actual": {
+        "remainingBefore": 60000,
+        "remainingAfter": 44000,
+        "feeAmount": 16000,
+        "rowTextAfter": "Externo UI 43131 R$ 160,00 Externo Pago"
+      },
+      "evidence": {
+        "externalId": "b70eea7e-b550-4c1c-aaad-345d562892b8"
+      },
+      "screenshot": "/tmp/futebas-it-results/e2e-artifacts-20261230-082311-174076/15-A3-Tesoureira_d__baixa_de_mensalidade_de_externo_pela_UI_e_atualiza_remainingCen.png",
+      "suite": "e2e_browser"
+    },
+    {
+      "story": "P3-05",
+      "check": "Trava settlingUserId mantém Dar baixa desabilitado durante GET de recarga da mensalidade",
+      "status": "passed",
+      "expected": {
+        "buttonsDisabledDuringReloadGet": true,
+        "buttonsReenabledOrPaidAfterReload": true
+      },
+      "actual": {
+        "delayedGetsIntercepted": 1,
+        "settleButtonsVisibleDuringGet": 3,
+        "disabledStatesDuringGet": [
+          true,
+          true,
+          true
+        ],
+        "allDisabledDuringGet": true,
+        "afterRowText": "guilherme.e2e.179862990443131 R$ 800,00 Presidente Pago"
+      },
+      "evidence": {
+        "memberSettled": "guilherme.e2e.179862990443131"
+      },
+      "screenshot": "/tmp/futebas-it-results/e2e-artifacts-20261230-082311-174076/16-P3-05-Trava_settlingUserId_mant_m_Dar_baixa_desabilitado_durante_GET_de_recarga_.png",
+      "suite": "e2e_browser"
+    },
+    {
+      "story": "A4",
+      "check": "Pagamento por tarefa com outros: valida nota curta, confirma com nota válida e preserva saldo/quantoFalta",
+      "status": "passed",
+      "expected": {
+        "shortNoteBlockedWithoutPost": true,
+        "validSaved": true,
+        "overlayShown": true,
+        "remainingUnchanged": true,
+        "ledgerUnchanged": true
+      },
+      "actual": {
+        "shortNotePostsSent": 0,
+        "noteErrorVisible": true,
+        "validSaveHttp": 200,
+        "rowText": "qa.ui.membro2.1798629915548.6137 R$ 200,00 Outros Obs.: Lavar material do racha Membro Pago via tarefa Desfazer",
+        "remainingBefore": 0,
+        "remainingAfter": 0,
+        "ledgerBefore": 0,
+        "ledgerAfter": 0,
+        "remainingUi": "R$ 0,00"
+      },
+      "evidence": {
+        "apiItem": {
+          "id": "2932bb64-67d2-4682-8ac4-4da00ebae0c6",
+          "targetType": "member",
+          "targetId": "2058365d-3e78-4f35-a3f5-200c9c99f3c0",
+          "targetName": "qa.ui.membro2.1798629915548.6137",
+          "taskKey": "outros",
+          "taskLabel": "Outros",
+          "note": "Lavar material do racha",
+          "confirmedBy": "14bdefc6-0be2-48e6-8210-11eee361c715",
+          "createdAt": "2026-12-30T11:25:49.884966Z"
+        }
+      },
+      "screenshot": "/tmp/futebas-it-results/e2e-artifacts-20261230-082311-174076/17-A4-Pagamento_por_tarefa_com_outros__valida_nota_curta__confirma_com_nota_v_lida_.png",
+      "suite": "e2e_browser"
+    },
+    {
+      "story": "A4",
+      "check": "Botão Desfazer remove pagamento por tarefa e mantém saldo financeiro inalterado",
+      "status": "passed",
+      "expected": {
+        "deleteHttp": 204,
+        "taskOverlayRemoved": true,
+        "remainingUnchanged": true
+      },
+      "actual": {
+        "deleteHttp": 204,
+        "taskOverlayRemoved": true,
+        "rowTextAfter": "qa.ui.membro2.1798629915548.6137 R$ 200,00 Membro Pendente Dar baixa Pagar com tarefa",
+        "remainingBefore": 0,
+        "remainingAfter": 0
+      },
+      "evidence": {},
+      "screenshot": "/tmp/futebas-it-results/e2e-artifacts-20261230-082311-174076/18-A4-Bot_o_Desfazer_remove_pagamento_por_tarefa_e_mant_m_saldo_financeiro_inaltera.png",
+      "suite": "e2e_browser"
+    },
+    {
+      "story": "A4",
+      "check": "Modal aceita tarefa pré-definida (lavar_coletes) sem nota e exibe label canônico na linha",
+      "status": "passed",
+      "expected": {
+        "http": 200,
+        "rowLabel": "Lavar coletes",
+        "remainingUnchanged": true
+      },
+      "actual": {
+        "http": 200,
+        "rowText": "qa.ui.membro2.1798629915548.6137 R$ 200,00 Lavar coletes Obs.: Lavar material do racha Membro Pago via tarefa Desfazer",
+        "remainingUnchanged": true
+      },
+      "evidence": {
+        "body": {
+          "id": "6beb9f3f-c2b8-499d-a111-13f7ede8678c",
+          "targetType": "member",
+          "targetId": "2058365d-3e78-4f35-a3f5-200c9c99f3c0",
+          "targetName": "qa.ui.membro2.1798629915548.6137",
+          "taskKey": "lavar_coletes",
+          "taskLabel": "Lavar coletes",
+          "note": "Lavar material do racha",
+          "confirmedBy": "14bdefc6-0be2-48e6-8210-11eee361c715",
+          "createdAt": "2026-12-30T11:25:54.362992Z"
+        }
+      },
+      "screenshot": "/tmp/futebas-it-results/e2e-artifacts-20261230-082311-174076/19-A4-Modal_aceita_tarefa_pr_-definida__lavar_coletes__sem_nota_e_exibe_label_can_n.png",
+      "suite": "e2e_browser"
+    },
+    {
+      "story": "A4",
+      "check": "Esc imediatamente após abrir TaskPaymentModal (P3-08, sem clicar dentro) deveria fechar",
+      "status": "bug_reproduced",
+      "expected": {
+        "modalClosedByImmediateEscape": true,
+        "focusInsideDialogOnOpen": true
+      },
+      "actual": {
+        "modalClosedByImmediateEscape": false,
+        "focusInsideDialogOnOpen": false,
+        "activeElement": {
+          "tag": "BUTTON",
+          "ariaLabel": "Pagar com tarefa: qa.ui.membro2.1798629915548.6137",
+          "className": "page-btn pay-task-btn",
+          "insideDialog": false
+        }
+      },
+      "evidence": {
+        "codeCause": "keydown.escape escutado apenas no div.modal-panel (task-payment-modal.html:8); sem foco inicial, activeElement continua no botão acionador fora do painel"
+      },
+      "screenshot": "/tmp/futebas-it-results/e2e-artifacts-20261230-082311-174076/20-A4-Esc_imediatamente_ap_s_abrir_TaskPaymentModal__P3-08__sem_clicar_dentro__deve.png",
+      "suite": "e2e_browser"
+    },
+    {
+      "story": "B2/B3",
+      "check": "Guia Jogos mensal exibe 2 próximos cards, garante 3 via API e RSVP só no próximo card",
+      "status": "passed",
+      "expected": {
+        "cardsDisplayed": 2,
+        "ensuredCount": 3,
+        "attendButtonsTotal": 1,
+        "attendOnlyInFirstCard": true
+      },
+      "actual": {
+        "cardsDisplayed": 2,
+        "ensuredCount": 3,
+        "attendButtonsPerCard": [
+          1,
+          0
+        ]
+      },
+      "evidence": {
+        "firstAttendSvg": "<svg _ngcontent-ng-c3222714296=\"\" xmlns=\"http://www.w3.org/2000/svg\" width=\"18\" height=\"18\" viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"2\" stroke-linecap=\"round\" stroke-linejoin=\"round\" lucideCalendarCheck=\"\" aria-hidden=\"true\" class=\"lucide lucide-calendar-check\"><!--container--><path d=\"M8 2v3\"></path><!--container--><!--container--><!--container--><!--container--><!--container--><!--container--><!--container--><path d=\"M16 2v3\"></path><!--container--><!--container--><!--container--><!--container--><!--container--><!--container--><!--container--><!--container--><!--container--><!--container--><!--container--><!--container--><!--container--><rect x=\"3\" y=\"3\" width=\"18\" height=\"18\" rx=\"2\"></rect><!--container--><path d=\"M3 9h18\"></path><!--container--><!--container--><!--container--><!--container--><!--container--><!--container--><!--container--><path d=\"m9 15 2 2 4-4\"></path><!--container--><!--container--><!--container--><!--container--><!--container--><!--container--><!--container--><!--container--></svg>",
+        "cardDates": [
+          "03/01/2027, 20:00",
+          "10/01/2027, 20:00"
+        ]
+      },
+      "screenshot": "/tmp/futebas-it-results/e2e-artifacts-20261230-082311-174076/21-B2_B3-Guia_Jogos_mensal_exibe_2_pr_ximos_cards__garante_3_via_API_e_RSVP_s__no_p.png",
+      "suite": "e2e_browser"
+    },
+    {
+      "story": "B2/B3",
+      "check": "Clicar \"Vou comparecer\" no 1º card aumenta confirmedCount",
+      "status": "passed",
+      "expected": {
+        "rsvpHttp": 200,
+        "confirmedCountDelta": 1,
+        "presencaConfirmadaBadge": true
+      },
+      "actual": {
+        "rsvpHttp": 200,
+        "beforeCount": 1,
+        "afterCount": 2,
+        "expectedDelta": 1,
+        "badgeShown": true
+      },
+      "evidence": {
+        "cardText": "03/01/2027, 20:00 Arena Central UI QA 2 confirmadas Presença confirmada Vou comparecer Não vou"
+      },
+      "screenshot": "/tmp/futebas-it-results/e2e-artifacts-20261230-082311-174076/22-B2_B3-Clicar__Vou_comparecer__no_1__card_aumenta_confirmedCount.png",
+      "suite": "e2e_browser"
+    },
+    {
+      "story": "B4",
+      "check": "Sortear times tamanho 5 gera grupos completos, \"Próximo\" com lembrete e texto wa.me",
+      "status": "passed",
+      "expected": {
+        "sizeSelected": 5,
+        "fullGroupsMatchMath": true,
+        "hasNextGroup": true,
+        "nextLabel": "Próximo",
+        "reminderExact": true,
+        "waMeUrlHasTeamsText": true
+      },
+      "actual": {
+        "participantCount": 13,
+        "expectedFull": 2,
+        "actualFullTeams": 2,
+        "expectedNext": 3,
+        "actualNext": 3,
+        "nextGroupText": "Próximo quem chegar primeiro joga (se atrasar, perde a vez) Convidado Sorteio 3131 1 Convidado Sorteio 3131 0 Convidado Sorteio 3131 8",
+        "reminderText": "quem chegar primeiro joga (se atrasar, perde a vez)",
+        "waUrl": "https://wa.me/?text=Times%20do%20jogo%20de%2003%2F01%2020%3A00%20(5%20por%20time)%3A%0A%0A*Time%201*%0A%E2%80%A2%20Convidado%20Sorteio%203131%209%0A%E2%80%A2%20Convidado%20Sorteio%203131%207%0A%E2%80%A2%20Convidado%20Sorteio%203131%204%0A%E2%80%A2%20Convidado%20Sorteio%203131%2010%0A%E2%80%A2%20Convidado%20Sorteio%203131%205%0A%0A*Time%202*%0A%E2%80%A2%20Convidado%20Sorteio%203131%202%0A%E2%80%A2%20qa.ui.tesoureira.1798629915830.7732%0A%E2%80%A2%20Convidado%20Sorteio%203131%206%0A%E2%80%A2%20Convidado%20Sorteio%203131%203%0A%E2%80%A2%20Externo%20UI%2043131%0A%0A*Pr%C3%B3ximo*%20%E2%80%94%20quem%20chegar%20primeiro%20joga%20(se%20atrasar%2C%20perde%20a%20vez)%0A%E2%80%A2%20Convidado%20Sorteio%203131%201%0A%E2%80%A2%20Convidado%20Sorteio%203131%200%0A%E2%80%A2%20Convidado%20Sorteio%203131%208",
+        "decodedWaText": "Times do jogo de 03/01 20:00 (5 por time):\n\n*Time 1*\n• Convidado Sorteio 3131 9\n• Convidado Sorteio 3131 7\n• Convidado Sorteio 3131 4\n• Convidado Sorteio 3131 10\n• Convidado Sorteio 3131 5\n\n*Time 2*\n• Convidado Sorteio 3131 2\n• qa.ui.tesoureira.1798629915830.7732\n• Convidado Sorteio 3131 6\n• Convidado Sorteio 3131 3\n• Externo UI 43131\n\n*Próximo* — quem chegar primeiro joga (se atrasar, perde a vez)\n• Convidado Sorteio 3131 1\n• Convidado Sorteio 3131 0\n• Convidado Sorteio 3131 8"
+      },
+      "evidence": {
+        "implementationNote": "UI usa <button> + window.open(\"https://wa.me/?text=...\") em vez de <a href> renderizado",
+        "anchorWaMeCountInDom": 0
+      },
+      "screenshot": "/tmp/futebas-it-results/e2e-artifacts-20261230-082311-174076/23-B4-Sortear_times_tamanho_5_gera_grupos_completos___Pr_ximo__com_lembrete_e_texto.png",
+      "suite": "e2e_browser"
+    },
+    {
+      "story": "B5",
+      "check": "Adicionar avulso pelo botão/modal com \"primeira vez\" mostra valor do racha; baixa não muda saldo do Caixa",
+      "status": "passed",
+      "expected": {
+        "avulsoAmountText": "R$ 25,50",
+        "firstTimeBadge": true,
+        "statusAfterSettle": "Pago",
+        "ledgerBalanceUnchanged": true
+      },
+      "actual": {
+        "beforeText": "Avulso UI 43131 1ª vez R$ 25,50 Pendente Dar baixa",
+        "welcomeHintVisible": true,
+        "settleHttp": 200,
+        "afterText": "Avulso UI 43131 1ª vez R$ 25,50 Pago",
+        "ledgerBalanceBefore": 0,
+        "ledgerBalanceAfter": 0
+      },
+      "evidence": {
+        "ledgerEntriesDelta": 0,
+        "welcomeHintText": "Acolhimento: lembre de explicar o horário de chegada, chuteira de solado de borracha e que todas as pessoas jogam junto."
+      },
+      "screenshot": "/tmp/futebas-it-results/e2e-artifacts-20261230-082311-174076/24-B5-Adicionar_avulso_pelo_bot_o_modal_com__primeira_vez__mostra_valor_do_racha__b.png",
+      "suite": "e2e_browser"
+    },
+    {
+      "story": "regressão Caixa/Tarefas",
+      "check": "Abas Caixa e Tarefas renderizam sem erros HTTP inesperados e exibem dados do racha",
+      "status": "passed",
+      "expected": {
+        "caixaVisible": true,
+        "tarefasVisible": true
+      },
+      "actual": {
+        "caixaVisible": true,
+        "tarefasVisible": true
+      },
+      "evidence": {
+        "caixaSnippet": "Caixa do racha Saldo interno do racha R$ 0,00 Pix pago direto à tesoureira e lançado no livro-caixa do racha. Rateio do aluguel Jogo do rateio 03/01/2027, 20:00 · Arena Central UI QA · R$ 800,00 10/01/2027, 20:00 · Arena Central UI QA · R$ ",
+        "tarefasSnippet": "ESCALA ROTATIVA Tarefas do jogo Tarefas mudam toda semana: assumir uma tarefa não muda seu papel no racha. Ainda não há tarefas preparadas para este jogo. Preparar tarefas deste jogo"
+      },
+      "screenshot": "/tmp/futebas-it-results/e2e-artifacts-20261230-082311-174076/25-regress_o_Caixa_Tarefas-Abas_Caixa_e_Tarefas_renderizam_sem_erros_HTTP_inesperad.png",
+      "suite": "e2e_browser"
+    },
+    {
+      "story": "B1",
+      "check": "Diário mantém formulário \"Criar jogo da semana\" e exibe 2 projeções com \"Confirmar data\" para presidente",
+      "status": "passed",
+      "expected": {
+        "cardsDisplayed": 2,
+        "createHeadingPresentInitially": true,
+        "confirmDateButtonsPresent": true
+      },
+      "actual": {
+        "cardsDisplayed": 2,
+        "createHeadingPresentInitially": true,
+        "confirmDateButtonsPresent": 2
+      },
+      "evidence": {
+        "frequency": "diaria",
+        "weekday": "domingo"
+      },
+      "screenshot": "/tmp/futebas-it-results/e2e-artifacts-20261230-082311-174076/26-B1-Di_rio_mant_m_formul_rio__Criar_jogo_da_semana__e_exibe_2_proje__es_com__Conf.png",
+      "suite": "e2e_browser"
+    },
+    {
+      "story": "B2/B3",
+      "check": "Confirmar data de projeção no diário persiste jogo e passa a exibir botão \"Nova data\"",
+      "status": "passed",
+      "expected": {
+        "confirmDateHttp": 200,
+        "novaDataButtonVisible": true,
+        "formReopensWithNovaData": true
+      },
+      "actual": {
+        "confirmDateHttp": 200,
+        "novaDataButtonText": "Nova data",
+        "formReopensWithNovaData": true
+      },
+      "evidence": {
+        "firstDailyGameId": "110e0148-2073-4e24-9575-b5d0758a74f0"
+      },
+      "screenshot": "/tmp/futebas-it-results/e2e-artifacts-20261230-082311-174076/27-B2_B3-Confirmar_data_de_proje__o_no_di_rio_persiste_jogo_e_passa_a_exibir_bot_o_.png",
+      "suite": "e2e_browser"
+    },
+    {
+      "story": "B2/B3",
+      "check": "Daily card i=0 projeção e cards[1] jogo persistido: RSVP não aparece no jogo persistido (reprodução determinística)",
+      "status": "bug_reproduced",
+      "expected": {
+        "persistedCardHasAttendButton": true,
+        "cardsOrderExpected": [
+          "projecao",
+          "persistido"
+        ]
+      },
+      "actual": {
+        "cardsCount": 2,
+        "cardTexts": [
+          "03/01/2027, 20:00 Quadra Intermediaria Previsão A confirmar pela gestão Confirmar data",
+          "04/01/2027, 20:00 Quadra Intermediaria 0 confirmadas"
+        ],
+        "attendButtonsPerCard": [
+          0,
+          0
+        ],
+        "persistedManualGameId": "324a19c5-9add-4671-9166-4c429cfb31d6"
+      },
+      "evidence": {
+        "scenario": "manual startsAt = proj1 + 24h (entre proj1 e proj2)",
+        "proj1": "2027-01-03T23:00:00.000Z",
+        "proj2": "2027-01-10T23:00:00.000Z",
+        "manualStartsAt": "2027-01-04T23:00:00.000Z",
+        "codeCause": "proximos-jogos.html:46 trata !card.isPersisted primeiro (sem RSVP) e `:else if (i === 0)` só mostra RSVP quando i==0; quando projeção cai em i=0, jogo persistido em cards[1] fica sem RSVP"
+      },
+      "screenshot": "/tmp/futebas-it-results/e2e-artifacts-20261230-082311-174076/28-B2_B3-Daily_card_i_0_proje__o_e_cards_1__jogo_persistido__RSVP_n_o_aparece_no_jo.png",
+      "suite": "e2e_browser"
+    },
+    {
+      "story": "FUT-23",
+      "check": "Access token inválido em localStorage com refresh válido -> interceptor chama /auth/refresh 1 vez e recarrega /api",
+      "status": "passed",
+      "expected": {
+        "refreshCalls": 1,
+        "loginGateShown": false,
+        "sessionKept": true,
+        "newAccessTokenSaved": true
+      },
+      "actual": {
+        "refreshCalls": 1,
+        "loginGateShown": false,
+        "sessionKept": true,
+        "newAccessTokenSaved": true
+      },
+      "evidence": {
+        "expected401sInExpectedBucket": 2
+      },
+      "screenshot": "/tmp/futebas-it-results/e2e-artifacts-20261230-082311-174076/29-FUT-23-Access_token_inv_lido_em_localStorage_com_refresh_v_lido_-__interceptor_c.png",
+      "suite": "e2e_browser"
+    },
+    {
+      "story": "FUT-23",
+      "check": "Refresh token também inválido -> volta ao <app-login/> com aviso \"Sessão expirada. Faça login novamente.\"",
+      "status": "passed",
+      "expected": {
+        "refreshAttempted": 1,
+        "appLoginVisible": true,
+        "bannerText": "Sessão expirada. Faça login novamente.",
+        "tokensCleared": true
+      },
+      "actual": {
+        "appLoginVisible": true,
+        "bannerText": "Sessão expirada. Faça login novamente.",
+        "tokensCleared": true
+      },
+      "evidence": {
+        "bannerRole": "status"
+      },
+      "screenshot": "/tmp/futebas-it-results/e2e-artifacts-20261230-082311-174076/30-FUT-23-Refresh_token_tamb_m_inv_lido_-__volta_ao__app-login___com_aviso__Sess_o_.png",
+      "suite": "e2e_browser"
+    },
+    {
+      "story": "FUT-22",
+      "check": "Token de acesso da sessão da tesoureira possui exp-iat de 1 hora",
+      "status": "passed",
+      "expected": {
+        "expMinusIat": 3600
+      },
+      "actual": {
+        "expMinusIat": 3600
+      },
+      "evidence": {},
+      "screenshot": null,
+      "suite": "e2e_browser"
+    }
+  ]
+}

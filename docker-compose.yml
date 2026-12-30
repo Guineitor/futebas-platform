@@ -1,6 +1,9 @@
 # Infra local completa do Futebas (Postgres + API Go + Angular).
 # Uso: docker compose up -d --build
-# Parar: docker compose down   |   Limpar volumes: docker compose down -v
+# ATENÇÃO: o binário Go é embutido na imagem `gateway`. Após qualquer mudança em gateway/,
+# SEMPRE use `docker compose up -d --build` (ou `build gateway` + `up -d --force-recreate`).
+# `docker compose up -d` sem --build ou `restart` reutilizam a imagem antiga (causa comum de rotas 404).
+# Parar: docker compose down   |   Limpar volumes: docker compose down -v (APAGA O BANCO!)
 
 services:
   postgres:
