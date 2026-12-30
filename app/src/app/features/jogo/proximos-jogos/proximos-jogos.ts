@@ -42,12 +42,23 @@ export class ProximosJogos {
 
   private requestSeq = 0;
   private lastEmittedId: string | null | undefined = undefined;
+  private lastScheduleKey: string | undefined = undefined;
 
   constructor() {
     effect(() => {
-      this.teamContext.activeTeamId();
+      const teamId = this.teamContext.activeTeamId();
+      const team = this.teamContext.activeTeam();
+      const scheduleKey = [
+        teamId ?? '',
+        team?.paymentFrequency ?? '',
+        team?.weekday ?? '',
+        team?.startTime ?? ''
+      ].join('|');
       untracked(() => {
+        if (scheduleKey === this.lastScheduleKey) return;
+        this.lastScheduleKey = scheduleKey;
         this.cardsState.set([]);
+        this.emitNext();
         void this.reload();
       });
     });
@@ -83,7 +94,9 @@ export class ProximosJogos {
       this.emitNext();
     } catch {
       if (seq !== this.requestSeq) return;
+      this.cardsState.set([]);
       this.loadErrorState.set('Não foi possível carregar os próximos jogos. Tente novamente.');
+      this.emitNext();
     } finally {
       if (seq === this.requestSeq) {
         this.loadingState.set(false);

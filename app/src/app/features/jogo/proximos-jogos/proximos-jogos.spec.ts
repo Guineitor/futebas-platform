@@ -63,6 +63,7 @@ function makeGame(id: string, daysAhead: number, overrides: Partial<GameView> = 
 
 interface SetupOptions {
   team?: Team | null;
+  activeTeamId?: string | null;
   role?: Role | null;
   userId?: string | null;
 }
@@ -79,7 +80,9 @@ describe('ProximosJogos', () => {
     const initialTeam = opts.team === undefined ? makeTeam() : opts.team;
     activeTeamState = signal<Team | null>(initialTeam);
     activeRoleState = signal<Role | null>(opts.role ?? initialTeam?.role ?? 'presidente');
-    activeTeamIdState = signal<string | null>(initialTeam?.id ?? null);
+    activeTeamIdState = signal<string | null>(
+      opts.activeTeamId !== undefined ? opts.activeTeamId : (initialTeam?.id ?? null)
+    );
     const userId = opts.userId === undefined ? 'user-1' : opts.userId;
 
     TestBed.configureTestingModule({
@@ -143,6 +146,7 @@ describe('ProximosJogos', () => {
       httpMock?.verify();
     } finally {
       TestBed.resetTestingModule();
+      vi.useRealTimers();
       vi.restoreAllMocks();
     }
   });
@@ -289,25 +293,77 @@ describe('ProximosJogos', () => {
   });
 
   it('diário com projeção antes de persistido: emite o persistido mais próximo, mas presença só no index 0', async () => {
-    const team = makeTeam({ paymentFrequency: 'diaria' });
+    // Segunda-feira 28/12/2026 12:00 local; projeções de terça em 29/12 e 05/01
+    vi.useFakeTimers({ toFake: ['Date'] });
+    vi.setSystemTime(new Date(2026, 11, 28, 12, 0, 0));
+    const team = makeTeam({ paymentFrequency: 'diaria', weekday: 'terça-feira', startTime: '19:00' });
     setup({ team });
     fixture.detectChanges();
     await settle();
 
-    // Persistido manual bem distante para cair depois da 1ª projeção
-    const far = new Date(Date.now() + 6 * 24 * 3600 * 1000);
-    far.setSeconds(0, 0);
-    const persisted = makeGame('g-far', 6, { startsAt: far.toISOString() });
+    // Persistido em qui 31/12: fica entre a 1ª projeção (29/12) e a 2ª (05/01)
+    const far = new Date(2026, 11, 31, 19, 0, 0);
+    const persisted = makeGame('g-far', 3, { startsAt: far.toISOString() });
     httpMock
       .expectOne((req) => req.url === '/api/teams/t1/games')
       .flush({ games: [persisted] });
     await settle();
 
     const cards = cardsEls();
-    if (cards.length === 2 && !cards[0].textContent?.includes('Vou comparecer')) {
-      expect(emitted.at(-1)?.id).toBe('g-far');
-      expect(cards[1].textContent).not.toContain('Vou comparecer');
-    }
+    expect(cards).toHaveLength(2);
+    expect(cards[0].textContent).not.toContain('Vou comparecer');
+    expect(cards[1].textContent).not.toContain('Vou comparecer');
+    expect(emitted.at(-1)?.id).toBe('g-far');
+  });
+
+  it('monta com activeTeamId restaurado antes do time: recarrega quando activeTeam mensal chega', async () => {
+    setup({ team: null, activeTeamId: 't1' });
+    fixture.detectChanges();
+    await settle();
+
+    // Sem objeto do time ainda, 1ª carga cai no fluxo diário sem projeções
+    httpMock
+      .expectOne((req) => req.url === '/api/teams/t1/games' && req.params.get('upcoming') === 'true')
+      .flush({ games: [] });
+    await settle();
+    expect(httpMock.match('/api/teams/t1/games/ensure-next')).toHaveLength(0);
+
+    activeTeamState.set(makeTeam({ id: 't1', paymentFrequency: 'mensal' }));
+    fixture.detectChanges();
+    await settle();
+
+    const req = httpMock.expectOne('/api/teams/t1/games/ensure-next');
+    expect(req.request.method).toBe('POST');
+    req.flush({ games: [makeGame('g1', 7), makeGame('g2', 14), makeGame('g3', 21)] });
+    await settle();
+
+    const cards = cardsEls();
+    expect(cards).toHaveLength(2);
+    expect(cards[0].textContent).toContain('Vou comparecer');
+    expect(cards[1].textContent).not.toContain('Vou comparecer');
+    expect(emitted.at(-1)?.id).toBe('g1');
+  });
+
+  it('trocar para racha B cuja carga falha emite null e não mantém gameId do racha A', async () => {
+    setup({ team: makeTeam({ id: 't1' }) });
+    await flushInitialMonthly([makeGame('gA', 7)]);
+    expect(emitted.at(-1)?.id).toBe('gA');
+
+    activeTeamState.set(makeTeam({ id: 't2', paymentFrequency: 'mensal' }));
+    activeTeamIdState.set('t2');
+    fixture.detectChanges();
+    await settle();
+
+    // Já limpa e emite null ao trocar de racha
+    expect(emitted.at(-1)).toBeNull();
+    httpMock
+      .expectOne('/api/teams/t2/games/ensure-next')
+      .flush('erro', { status: 500, statusText: 'Server Error' });
+    await settle();
+
+    expect(emitted.at(-1)).toBeNull();
+    expect(cardsEls()).toHaveLength(0);
+    expect(fixture.nativeElement.querySelector('[role="alert"]')).not.toBeNull();
   });
 
   it('troca de racha recarrega, ignora resposta antiga e limpa dados antigos; sem racha não faz HTTP', async () => {
