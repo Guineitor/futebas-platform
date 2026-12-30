@@ -3,6 +3,7 @@ import { HttpTestingController, provideHttpClientTesting } from '@angular/common
 import { ComponentFixture, TestBed } from '@angular/core/testing';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { STORAGE_KEYS } from '../../core/constants/storage-keys';
+import { AuthService, SESSION_EXPIRED_MESSAGE } from '../../core/auth/auth.service';
 import { Login } from './login';
 
 const MOCK_RESPONSE = {
@@ -90,5 +91,42 @@ describe('Login', () => {
     httpMock.expectNone('/auth/email/login');
     const fieldError = fixture.nativeElement.querySelector('.field-error') as HTMLElement | null;
     expect(fieldError?.textContent).toContain('8 caracteres');
+  });
+
+  it('exibe banner de sessão expirada com texto exato quando sessionNotice está setado', async () => {
+    const bannerSelector = '[data-testid="session-expired-banner"]';
+    expect(fixture.nativeElement.querySelector(bannerSelector)).toBeNull();
+
+    const auth = TestBed.inject(AuthService);
+    auth.expireSession();
+    await fixture.whenStable();
+    fixture.detectChanges();
+
+    const banner = fixture.nativeElement.querySelector(bannerSelector) as HTMLElement | null;
+    expect(banner).not.toBeNull();
+    expect(banner?.getAttribute('role')).toBe('status');
+    expect(banner?.textContent?.trim()).toBe(SESSION_EXPIRED_MESSAGE);
+  });
+
+  it('login bem-sucedido limpa sessionNotice e remove o banner', async () => {
+    const bannerSelector = '[data-testid="session-expired-banner"]';
+    const auth = TestBed.inject(AuthService);
+    auth.expireSession();
+    await fixture.whenStable();
+    fixture.detectChanges();
+    expect(fixture.nativeElement.querySelector(bannerSelector)).not.toBeNull();
+
+    fillInput('login-email', 'ana@example.com');
+    fillInput('login-password', 'senha12345');
+    await fixture.whenStable();
+    await submitForm();
+
+    const req = httpMock.expectOne('/auth/email/login');
+    req.flush(MOCK_RESPONSE);
+    await fixture.whenStable();
+    fixture.detectChanges();
+
+    expect(auth.sessionNotice()).toBe('');
+    expect(fixture.nativeElement.querySelector(bannerSelector)).toBeNull();
   });
 });

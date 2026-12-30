@@ -120,6 +120,16 @@ input:focus-visible {
   text-decoration: underline;
 }
 
+.session-notice {
+  margin: 0;
+  padding: 10px 12px;
+  border: 1px solid #f59e0b;
+  border-radius: 8px;
+  background: #fffbeb;
+  color: #92400e;
+  font-weight: 500;
+}
+
 .login-error {
   margin: 0;
   padding: 10px 12px;

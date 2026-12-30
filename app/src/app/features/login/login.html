@@ -1,5 +1,8 @@
 <main class="login-page">
   <section class="login-card" aria-labelledby="login-title">
+    @if (sessionNotice()) {
+      <p role="status" class="session-notice" data-testid="session-expired-banner">{{ sessionNotice() }}</p>
+    }
     <h1 id="login-title">Futebas</h1>
     <p class="login-subtitle">
       {{ mode() === 'login' ? 'Entre para continuar' : 'Crie sua conta para começar' }}

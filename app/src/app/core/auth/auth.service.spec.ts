@@ -6,7 +6,7 @@ import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { STORAGE_KEYS } from '../constants/storage-keys';
 import { AuthResponse } from './auth.model';
 import { authInterceptor } from './auth.interceptor';
-import { AuthService } from './auth.service';
+import { AuthService, SESSION_EXPIRED_MESSAGE } from './auth.service';
 
 const MOCK_RESPONSE: AuthResponse = {
   accessToken: 'access-1',
@@ -73,6 +73,39 @@ describe('AuthService', () => {
     expect(token1).toBe('access-2');
     expect(token2).toBe('access-2');
     expect(service.getAccessToken()).toBe('access-2');
+  });
+
+  it('expireSession limpa sessão sem POST /auth/logout e seta sessionNotice', () => {
+    const service = TestBed.inject(AuthService);
+    localStorage.setItem(
+      STORAGE_KEYS.authTokens,
+      JSON.stringify({ accessToken: 'old-access', refreshToken: 'refresh-1' })
+    );
+
+    service.expireSession();
+
+    expect(localStorage.getItem(STORAGE_KEYS.authTokens)).toBeNull();
+    expect(service.getAccessToken()).toBeNull();
+    expect(service.user()).toBeNull();
+    expect(service.isAuthenticated()).toBe(false);
+    expect(service.sessionNotice()).toBe(SESSION_EXPIRED_MESSAGE);
+    httpMock.expectNone('/auth/logout');
+  });
+
+  it('restauração inicial com refresh inválido falha em silêncio (sem sessionNotice)', async () => {
+    localStorage.setItem(
+      STORAGE_KEYS.authTokens,
+      JSON.stringify({ accessToken: 'old-access', refreshToken: 'expired-refresh' })
+    );
+    const service = TestBed.inject(AuthService);
+    expect(service.initializing()).toBe(true);
+
+    httpMock.expectOne('/auth/refresh').flush({}, { status: 401, statusText: 'Unauthorized' });
+    await new Promise((resolve) => setTimeout(resolve, 0));
+
+    expect(service.initializing()).toBe(false);
+    expect(service.isAuthenticated()).toBe(false);
+    expect(service.sessionNotice()).toBe('');
   });
 });
 

@@ -1,4 +1,4 @@
-import { Component, ElementRef, effect, inject, signal, viewChild } from '@angular/core';
+import { Component, ElementRef, computed, effect, inject, signal, viewChild } from '@angular/core';
 import { FormField, email, form, minLength, required, submit, validate } from '@angular/forms/signals';
 import { AUTH_CONFIG } from '../../core/auth/auth.config';
 import { AuthService } from '../../core/auth/auth.service';
@@ -30,6 +30,8 @@ export class Login {
 
   private readonly errorMessageState = signal<string | null>(null);
   readonly errorMessage = this.errorMessageState.asReadonly();
+  // Tolerante a mocks parciais de AuthService em specs fora desta feature.
+  readonly sessionNotice = computed(() => this.auth.sessionNotice?.() ?? '');
 
   protected readonly submitting = signal(false);
   private readonly googleButton = viewChild<ElementRef<HTMLDivElement>>('googleButton');
