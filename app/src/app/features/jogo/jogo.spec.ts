@@ -113,8 +113,8 @@ describe('Jogo — RSVP e acolhimento', () => {
     expect(content).toContain('R$ 200,00');
     expect(content).toContain('Faltam 3 para 8 confirmadas');
     expect(content).toContain('1 de primeira vez');
-    expect(content).toContain('Primeira vez jogando com a gente?');
-    expect(content).toContain('Bem-vinda ao racha!');
+    expect(content).not.toContain('Primeira vez jogando com a gente?');
+    expect((fixture.nativeElement as HTMLElement).querySelector('.welcome-block')).toBeNull();
     expect(content).toContain('Ana');
     expect(content).toContain('1ª vez');
   });

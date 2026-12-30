@@ -163,4 +163,60 @@ describe('Jogo — criação de jogo e reação ao time ativo', () => {
     expect(text(fixture)).toContain('Selecione ou crie um racha');
     httpMock.expectNone(() => true);
   });
+
+  it('racha mensal sem jogo mostra mensagem amigável e suprime criação e boas-vindas', async () => {
+    teamSignal.set(makeTeam({ paymentFrequency: 'mensal' }));
+    fixture = TestBed.createComponent(Jogo);
+    fixture.detectChanges();
+    httpMock.expectOne('/api/teams/team-1/games?upcoming=true').flush({ games: [] });
+    await fixture.whenStable();
+    fixture.detectChanges();
+
+    expect(text(fixture)).toContain('Nenhum jogo futuro agendado para este racha mensal no momento.');
+    expect(text(fixture)).not.toContain('Crie o jogo da semana para começar a lista de presença.');
+    expect(text(fixture)).not.toContain('Criar jogo da semana');
+    expect(text(fixture)).not.toContain('Nova data');
+    expect(text(fixture)).not.toContain('Primeira vez jogando com a gente');
+    expect((fixture.nativeElement as HTMLElement).querySelector('#create-game-title')).toBeNull();
+    httpMock.expectNone((r) => r.method === 'POST');
+  });
+
+  it('racha mensal com jogo preserva card/presença/convidadas e suprime Nova data mesmo com form já aberto', async () => {
+    fixture = TestBed.createComponent(Jogo);
+    fixture.detectChanges();
+    httpMock.expectOne('/api/teams/team-1/games?upcoming=true').flush({ games: [makeGame()] });
+    await fixture.whenStable();
+    fixture.detectChanges();
+    buttonWithText(fixture, 'Nova data').click();
+    await fixture.whenStable();
+    expect((fixture.nativeElement as HTMLElement).querySelector('#game-starts-at')).not.toBeNull();
+
+    teamSignal.set(makeTeam({ paymentFrequency: 'mensal' }));
+    fixture.detectChanges();
+    await fixture.whenStable();
+    fixture.detectChanges();
+
+    expect(text(fixture)).toContain('Sua presença');
+    expect(text(fixture)).toContain('Levar convidada (sem conta)');
+    expect(text(fixture)).not.toContain('Criar jogo da semana');
+    expect(text(fixture)).not.toContain('Nova data');
+    expect(text(fixture)).not.toContain('Primeira vez jogando com a gente');
+    expect((fixture.nativeElement as HTMLElement).querySelector('#create-game-title')).toBeNull();
+  });
+
+  it('racha diaria explícita mantém formulário de criação e botão Nova data sem boas-vindas', async () => {
+    teamSignal.set(makeTeam({ paymentFrequency: 'diaria' }));
+    fixture = TestBed.createComponent(Jogo);
+    fixture.detectChanges();
+    httpMock.expectOne('/api/teams/team-1/games?upcoming=true').flush({ games: [makeGame()] });
+    await fixture.whenStable();
+    fixture.detectChanges();
+
+    expect(text(fixture)).not.toContain('Primeira vez jogando com a gente');
+    buttonWithText(fixture, 'Nova data').click();
+    await fixture.whenStable();
+    fixture.detectChanges();
+    expect(text(fixture)).toContain('Criar jogo da semana');
+    expect((fixture.nativeElement as HTMLElement).querySelector('#game-starts-at')).not.toBeNull();
+  });
 });

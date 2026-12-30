@@ -33,9 +33,6 @@ form input[type='text'], form input[type='datetime-local'] { width: 100%; min-he
 .field-error, .alert-text { color: #8c241b; font-size: .9rem; }
 .alert-text { font-weight: 600; margin: 12px 0 0; }
 .new-date-btn { margin-bottom: 16px; }
-.welcome-block ul { padding-left: 20px; margin: 0; display: flex; flex-direction: column; gap: 8px; }
-.welcome-block li { line-height: 1.45; }
-.welcome-text { margin: 14px 0 0; padding: 12px 14px; border-radius: 12px; background: var(--surface-tint, #eef6f2); overflow-wrap: anywhere; }
 @media (max-width: 480px) {
   .jogo-page { padding: 16px 12px 36px; }
   .panel, .empty-state, .status-box { padding: 16px; border-radius: 16px; }

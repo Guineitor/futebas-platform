@@ -56,7 +56,7 @@ export class App {
 
   protected readonly tabs = [
     { id: 'rachas', label: 'Racha' },
-    { id: 'jogo', label: 'Jogo' },
+    { id: 'jogo', label: 'Jogos' },
     { id: 'caixa', label: 'Caixa' },
     { id: 'tarefas', label: 'Tarefas' }
   ] as const;
