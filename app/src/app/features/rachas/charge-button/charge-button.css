@@ -11,19 +11,37 @@
   max-width: 100%;
 }
 
+.charge-buttons-row {
+  display: flex;
+  justify-content: flex-end;
+  max-width: 100%;
+}
+
+.charge-buttons {
+  display: inline-flex;
+  flex-direction: row;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 8px;
+  flex-wrap: nowrap;
+  max-width: 100%;
+}
+
 .charge-btn,
 .copy-charge-btn {
   box-sizing: border-box;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 44px;
   min-height: 44px;
   max-width: 100%;
-  padding: 10px 14px;
+  padding: 10px;
   border-radius: 10px;
   font: inherit;
-  font-size: 0.9rem;
-  font-weight: 700;
-  line-height: 1.3;
+  line-height: 1;
   cursor: pointer;
-  overflow-wrap: anywhere;
+  flex-shrink: 0;
 }
 
 .charge-btn {

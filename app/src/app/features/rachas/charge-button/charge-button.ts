@@ -1,4 +1,5 @@
 import { afterNextRender, Component, computed, ElementRef, inject, Injector, input, signal } from '@angular/core';
+import { LucideCopy, LucideHandCoins } from '@lucide/angular';
 
 export interface ChargeMessageParams {
   memberName: string;
@@ -25,7 +26,7 @@ export function buildWhatsappUrl(message: string): string {
 
 @Component({
   selector: 'app-charge-button',
-  imports: [],
+  imports: [LucideHandCoins, LucideCopy],
   templateUrl: './charge-button.html',
   styleUrl: './charge-button.css',
 })
