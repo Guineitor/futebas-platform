@@ -15,9 +15,11 @@ const PUBLIC_AUTH_ROUTES = [
 
 export const authInterceptor: HttpInterceptorFn = (req, next) => {
   const path = req.url.split('?')[0];
-  const isProtectedAuthRoute = path.startsWith('/auth/') && !PUBLIC_AUTH_ROUTES.includes(path);
+  const isProtected =
+    path.startsWith('/api/') ||
+    (path.startsWith('/auth/') && !PUBLIC_AUTH_ROUTES.includes(path));
 
-  if (!isProtectedAuthRoute) {
+  if (!isProtected) {
     return next(req);
   }
 
@@ -35,11 +37,22 @@ export const authInterceptor: HttpInterceptorFn = (req, next) => {
         !req.context.get(RETRIED)
       ) {
         return from(auth.refresh()).pipe(
+          catchError((refreshErr: unknown) => {
+            auth.expireSession();
+            return throwError(() => refreshErr);
+          }),
           switchMap((token) =>
             next(
               req.clone({
                 context: req.context.set(RETRIED, true),
                 setHeaders: { Authorization: `Bearer ${token}` }
+              })
+            ).pipe(
+              catchError((retryErr: unknown) => {
+                if (retryErr instanceof HttpErrorResponse && retryErr.status === 401) {
+                  auth.expireSession();
+                }
+                return throwError(() => retryErr);
               })
             )
           )

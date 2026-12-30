@@ -4,6 +4,8 @@ import { firstValueFrom } from 'rxjs';
 import { STORAGE_KEYS } from '../constants/storage-keys';
 import { AuthResponse, AuthTokens, AuthUser } from './auth.model';
 
+export const SESSION_EXPIRED_MESSAGE = 'Sessão expirada. Faça login novamente.';
+
 @Service()
 export class AuthService {
   private readonly http = inject(HttpClient);
@@ -11,6 +13,9 @@ export class AuthService {
   private readonly userState = signal<AuthUser | null>(null);
   readonly user = this.userState.asReadonly();
   readonly isAuthenticated = computed(() => this.userState() !== null);
+
+  private readonly sessionNoticeState = signal('');
+  readonly sessionNotice = this.sessionNoticeState.asReadonly();
 
   private readonly initializingState = signal(false);
   readonly initializing = this.initializingState.asReadonly();
@@ -51,7 +56,14 @@ export class AuthService {
       // Logout local continua mesmo se o servidor estiver indisponível.
     } finally {
       this.clearSession();
+      this.sessionNoticeState.set('');
     }
+  }
+
+  /** Expiração involuntária: limpa sessão local sem POST /auth/logout e avisa no login. */
+  expireSession(): void {
+    this.clearSession();
+    this.sessionNoticeState.set(SESSION_EXPIRED_MESSAGE);
   }
 
   refresh(): Promise<string> {
@@ -82,6 +94,7 @@ export class AuthService {
     return this.refreshPromise;
   }
 
+  // Restauração inicial falha em silêncio (sem sessionNotice): o aviso só aparece em expiração durante sessão ativa.
   private restoreSession(): void {
     const tokens = this.getStoredTokens();
     if (!tokens?.refreshToken) return;
@@ -93,6 +106,7 @@ export class AuthService {
   }
 
   private postAuth(url: string, body: Record<string, string>): Promise<AuthResponse> {
+    this.sessionNoticeState.set('');
     return firstValueFrom(this.http.post<AuthResponse>(url, body))
       .then((res) => {
         this.saveTokens(res);
