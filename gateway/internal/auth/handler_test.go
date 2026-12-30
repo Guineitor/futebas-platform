@@ -199,7 +199,7 @@ func TestFullEmailFlow(t *testing.T) {
 		t.Fatalf("register status = %d, body = %s", rec.Code, rec.Body.String())
 	}
 	reg := decodeAuthResp(t, rec)
-	if reg.ExpiresIn != 900 || reg.User.Provider != "email" || reg.User.Email != "ana@example.com" {
+	if reg.ExpiresIn != 3600 || reg.User.Provider != "email" || reg.User.Email != "ana@example.com" {
 		t.Fatalf("register resposta inesperada: %+v", reg)
 	}
 

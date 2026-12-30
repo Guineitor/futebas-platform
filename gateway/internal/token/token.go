@@ -12,7 +12,7 @@ import (
 )
 
 const (
-	AccessTTL   = 15 * time.Minute
+	AccessTTL   = 1 * time.Hour
 	RefreshTTL  = 7 * 24 * time.Hour
 	TypeAccess  = "access"
 	TypeRefresh = "refresh"
