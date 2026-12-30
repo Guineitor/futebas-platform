@@ -22,18 +22,28 @@ type fakeRow struct {
 	gameID      string
 	userID      *string
 	guestName   *string
+	externalID  *string
 	status      string
 	isFirstTime bool
 	createdAt   time.Time
 }
 
+type fakeExternal struct {
+	id       string
+	nickname string
+	active   bool
+}
+
 type fakeRepo struct {
-	mu    sync.Mutex
-	roles map[string]map[string]string
-	venus map[string]string
-	games map[string]Game
-	rows  map[string]map[string]*fakeRow
-	seq   int
+	mu          sync.Mutex
+	roles       map[string]map[string]string
+	venus       map[string]string
+	schedules   map[string]TeamSchedule
+	externals   map[string][]fakeExternal
+	games       map[string]Game
+	rows        map[string]map[string]*fakeRow
+	seq         int
+	insertCount int
 }
 
 func newFakeRepo() *fakeRepo {
@@ -43,8 +53,110 @@ func newFakeRepo() *fakeRepo {
 			teamB: {userOut: "presidente"},
 		},
 		venus: map[string]string{teamA: teamAVen, teamB: "Arena B"},
-		games: make(map[string]Game),
-		rows:  make(map[string]map[string]*fakeRow),
+		schedules: map[string]TeamSchedule{
+			teamA: {PaymentFrequency: "mensal", Weekday: "quarta-feira", StartTime: "20:00", VenueName: teamAVen, RentAmountCents: 20000},
+			teamB: {PaymentFrequency: "diaria", Weekday: "", StartTime: "", VenueName: "Arena B", RentAmountCents: 10000},
+		},
+		externals: map[string][]fakeExternal{},
+		games:     make(map[string]Game),
+		rows:      make(map[string]map[string]*fakeRow),
+	}
+}
+
+func (f *fakeRepo) TeamSchedule(_ context.Context, teamID string) (TeamSchedule, error) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	s, ok := f.schedules[teamID]
+	if !ok {
+		return TeamSchedule{}, ErrTeamNotFound
+	}
+	return s, nil
+}
+
+func (f *fakeRepo) EnsureGames(ctx context.Context, teamID, userID string, starts []time.Time, sched TeamSchedule) ([]Game, error) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	out := make([]Game, 0, len(starts))
+	for _, st := range starts {
+		g := f.ensureGameLocked(teamID, userID, st, sched.VenueName, sched.RentAmountCents)
+		out = append(out, *g)
+	}
+	return out, nil
+}
+
+func (f *fakeRepo) ConfirmGameDate(_ context.Context, teamID, userID string, startsAt time.Time) (*Game, error) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	sched, ok := f.schedules[teamID]
+	if !ok {
+		return nil, ErrTeamNotFound
+	}
+	return f.ensureGameLocked(teamID, userID, startsAt, sched.VenueName, sched.RentAmountCents), nil
+}
+
+func (f *fakeRepo) ensureGameLocked(teamID, userID string, startsAt time.Time, venue string, rent int64) *Game {
+	startsAt = startsAt.UTC().Truncate(time.Second)
+	var found *Game
+	for id, g := range f.games {
+		if g.TeamID == teamID && g.StartsAt.Equal(startsAt) {
+			gCopy := g
+			found = &gCopy
+			found.ID = id
+			break
+		}
+	}
+	if found == nil {
+		f.insertCount++
+		g := Game{
+			ID: newUUID(), TeamID: teamID, StartsAt: startsAt,
+			ClosesAt: startsAt.Add(-listCloseWindow), VenueName: venue, RentAmountCents: rent,
+			CreatedBy: userID, CreatedAt: startsAt,
+		}
+		f.games[g.ID] = g
+		gCopy := g
+		found = &gCopy
+	}
+	f.ensureExternalRSVPsLocked(found.ID, teamID)
+	return f.getGameLocked(teamID, found.ID)
+}
+
+func (f *fakeRepo) ensureExternalRSVPsLocked(gameID, teamID string) {
+	if f.rows[gameID] == nil {
+		f.rows[gameID] = make(map[string]*fakeRow)
+	}
+	for _, ext := range f.externals[teamID] {
+		if !ext.active {
+			continue
+		}
+		extID := ext.id
+		exists := false
+		for _, r := range f.rows[gameID] {
+			if r.externalID != nil && *r.externalID == extID {
+				exists = true
+				break
+			}
+		}
+		if exists {
+			continue
+		}
+		linked := false
+		for _, r := range f.rows[gameID] {
+			if r.userID == nil && r.externalID == nil && r.guestName != nil && strings.EqualFold(*r.guestName, ext.nickname) {
+				r.externalID, r.status = &extID, StatusConfirmed
+				linked = true
+				break
+			}
+		}
+		if linked {
+			continue
+		}
+		f.seq++
+		name := ext.nickname
+		key := "e:" + extID
+		f.rows[gameID][key] = &fakeRow{
+			id: newTestUUID(f.seq), gameID: gameID, guestName: &name, externalID: &extID,
+			status: StatusConfirmed, createdAt: time.Unix(int64(f.seq), 0),
+		}
 	}
 }
 

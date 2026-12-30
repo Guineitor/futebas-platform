@@ -17,12 +17,14 @@ func NewHandler(repo Repository, opts ...Option) *Handler {
 	return &Handler{svc: NewService(repo, opts...)}
 }
 
-// RegisterRoutes registra as 4 rotas de booking em mux (padrão FUT-09: apiMux sob AuthMiddleware).
+// RegisterRoutes registra as rotas de booking em mux (padrão FUT-09: apiMux sob AuthMiddleware).
 func RegisterRoutes(mux *http.ServeMux, h *Handler) {
 	mux.HandleFunc("POST /api/teams/{teamId}/games", h.createGame)
 	mux.HandleFunc("GET /api/teams/{teamId}/games", h.listGames)
 	mux.HandleFunc("GET /api/teams/{teamId}/games/{gameId}", h.getGame)
 	mux.HandleFunc("POST /api/teams/{teamId}/games/{gameId}/rsvp", h.upsertRSVP)
+	mux.HandleFunc("POST /api/teams/{teamId}/games/ensure-next", h.ensureNext)
+	mux.HandleFunc("POST /api/teams/{teamId}/games/confirm-date", h.confirmDate)
 }
 
 // Routes devolve um http.Handler com as rotas de booking (também sem AuthMiddleware embutido).
@@ -95,6 +97,33 @@ func (h *Handler) upsertRSVP(w http.ResponseWriter, r *http.Request) {
 		IsFirstTime: body.IsFirstTime,
 		GuestName:   body.GuestName,
 	})
+	if err != nil {
+		writeServiceError(w, err)
+		return
+	}
+	writeJSON(w, http.StatusOK, g)
+}
+
+func (h *Handler) ensureNext(w http.ResponseWriter, r *http.Request) {
+	games, err := h.svc.EnsureNext(r.Context(), r.PathValue("teamId"))
+	if err != nil {
+		writeServiceError(w, err)
+		return
+	}
+	if games == nil {
+		games = []Game{}
+	}
+	writeJSON(w, http.StatusOK, map[string]any{"games": games})
+}
+
+func (h *Handler) confirmDate(w http.ResponseWriter, r *http.Request) {
+	var body struct {
+		StartsAt string `json:"startsAt"`
+	}
+	if !decodeBody(w, r, &body) {
+		return
+	}
+	g, err := h.svc.ConfirmDate(r.Context(), r.PathValue("teamId"), body.StartsAt)
 	if err != nil {
 		writeServiceError(w, err)
 		return
