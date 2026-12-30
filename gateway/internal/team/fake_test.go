@@ -28,14 +28,16 @@ type fakeMembership struct {
 }
 
 type fakeExternal struct {
-	teamID   string
-	nickname string
-	active   bool
+	teamID    string
+	nickname  string
+	active    bool
+	createdAt time.Time
 }
 
 type fakeRepo struct {
 	mu          sync.Mutex
 	seq         int
+	extSeq      int
 	teams       map[string]*Team
 	users       map[string]fakeUser
 	memberships map[string]map[string]fakeMembership
