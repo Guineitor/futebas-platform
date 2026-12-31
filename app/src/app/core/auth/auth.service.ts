@@ -1,4 +1,4 @@
-import { HttpClient } from '@angular/common/http';
+import { HttpClient, HttpErrorResponse } from '@angular/common/http';
 import { Service, computed, inject, signal } from '@angular/core';
 import { firstValueFrom } from 'rxjs';
 import { STORAGE_KEYS } from '../constants/storage-keys';
@@ -84,7 +84,9 @@ export class AuthService {
         return res.accessToken;
       })
       .catch((err: unknown) => {
-        this.clearSession();
+        if (err instanceof HttpErrorResponse && err.status === 401) {
+          this.clearSession();
+        }
         throw err;
       })
       .finally(() => {
