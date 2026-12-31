@@ -22,8 +22,11 @@ func (s *Service) EnsureNext(ctx context.Context, teamID string) ([]Game, error)
 	if sched.PaymentFrequency != "mensal" {
 		return []Game{}, nil
 	}
+	if sched.LockedAt != nil {
+		return nil, errTeamLocked()
+	}
 	now := s.now()
-	targets := monthlyWindowTargets(sched.Weekday, sched.StartTime, sched.PaymentDueDay, now)
+	targets := monthlyWindowTargetsMulti(sched.Weekdays, sched.Weekday, sched.StartTime, sched.PaymentDueDay, now)
 	if len(targets) == 0 {
 		return []Game{}, nil
 	}
@@ -70,6 +73,9 @@ func (s *Service) ConfirmDate(ctx context.Context, teamID, rawStartsAt string) (
 		return nil, &Error{http.StatusBadRequest, "VALIDATION_ERROR", "startsAt deve ser uma data futura."}
 	}
 	startsAt = startsAt.UTC().Truncate(time.Second)
+	if err := s.requireTeamUnlocked(ctx, teamID); err != nil {
+		return nil, err
+	}
 	g, err := s.repo.ConfirmGameDate(ctx, teamID, userID, startsAt)
 	if err != nil {
 		return nil, mapRepoError(err)

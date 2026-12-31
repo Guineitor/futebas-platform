@@ -12,14 +12,21 @@ import (
 func (r *PgRepository) TeamSchedule(ctx context.Context, teamID string) (TeamSchedule, error) {
 	var s TeamSchedule
 	err := r.pool.QueryRow(ctx,
-		`SELECT payment_frequency, payment_due_day, weekday, start_time, venue_name, rent_amount_cents
+		`SELECT payment_frequency, payment_due_day, weekday, start_time, venue_name, rent_amount_cents,
+		        COALESCE(weekdays, '{}'), locked_at
 		 FROM teams WHERE id = $1`,
 		teamID,
-	).Scan(&s.PaymentFrequency, &s.PaymentDueDay, &s.Weekday, &s.StartTime, &s.VenueName, &s.RentAmountCents)
+	).Scan(&s.PaymentFrequency, &s.PaymentDueDay, &s.Weekday, &s.StartTime, &s.VenueName, &s.RentAmountCents, &s.Weekdays, &s.LockedAt)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return TeamSchedule{}, ErrTeamNotFound
 	}
-	return s, err
+	if err != nil {
+		return TeamSchedule{}, err
+	}
+	if len(s.Weekdays) == 0 && s.Weekday != "" {
+		s.Weekdays = []string{s.Weekday}
+	}
+	return s, nil
 }
 
 // EnsureGames garante atomicamente os jogos nas datas alvo (reutiliza existentes sem sobrescrever).

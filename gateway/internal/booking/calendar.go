@@ -83,14 +83,19 @@ func NextOccurrences(weekday string, startTime string, count int, now time.Time)
 	return out
 }
 
+// lastDay devolve o último dia do mês m no ano y.
+func lastDay(y int, m time.Month) int {
+	return time.Date(y, m+1, 0, 0, 0, 0, 0, time.UTC).Day()
+}
+
 // nextDueDate retorna o próximo vencimento (00:00 America/Bahia do dia dueDay deste ou do próximo mês).
 func nextDueDate(dueDay *int, now time.Time) time.Time {
 	day := 1
-	if dueDay != nil && *dueDay >= 1 && *dueDay <= 28 {
+	if dueDay != nil && *dueDay >= 1 && *dueDay <= 31 {
 		day = *dueDay
 	}
 	nowLocal := now.In(bahiaLoc)
-	dueThisMonth := time.Date(nowLocal.Year(), nowLocal.Month(), day, 0, 0, 0, 0, bahiaLoc)
+	dueThisMonth := time.Date(nowLocal.Year(), nowLocal.Month(), min(day, lastDay(nowLocal.Year(), nowLocal.Month())), 0, 0, 0, 0, bahiaLoc)
 	if nowLocal.Before(dueThisMonth) {
 		return dueThisMonth
 	}

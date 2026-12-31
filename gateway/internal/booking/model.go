@@ -75,9 +75,15 @@ type TeamSchedule struct {
 	PaymentFrequency string
 	PaymentDueDay    *int
 	Weekday          string
+	Weekdays         []string
+	LockedAt         *time.Time
 	StartTime        string
 	VenueName        string
 	RentAmountCents  int64
+}
+
+func errTeamLocked() *Error {
+	return &Error{http.StatusConflict, "TEAM_LOCKED", "Este racha é histórico e está em somente leitura."}
 }
 
 // Repository abstrai persistência SQL (PgRepository) ou em memória para testes.
