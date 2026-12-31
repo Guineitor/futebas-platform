@@ -63,7 +63,7 @@ func newPgFeeEnv(t *testing.T) *pgFeeEnv {
 		bootstrap.Close()
 	})
 
-	for _, m := range []string{auth.MigrationSQL, team.MigrationSQL, team.PaymentMigrationSQL, team.Lote5MigrationSQL, team.LedgerBaixasMigrationSQL} {
+	for _, m := range []string{auth.MigrationSQL, team.MigrationSQL, team.PaymentMigrationSQL, team.Lote5MigrationSQL, team.LedgerBaixasMigrationSQL, team.MensalCutoffMigrationSQL, team.MensalConfigAuditMigrationSQL} {
 		if _, err := pool.Exec(ctx, m); err != nil {
 			t.Fatalf("aplicar migration: %v", err)
 		}
@@ -232,6 +232,61 @@ func TestPgExemploNumericoESemEscritaNoLedger(t *testing.T) {
 	_ = e.pool.QueryRow(context.Background(), `SELECT COUNT(*) FROM charges WHERE team_id = $1`, team4).Scan(&chargeCount)
 	if ledgerCount != 1 || ledgerSum != 20000 || chargeCount != 0 {
 		t.Fatalf("ledger inesperado após baixa: ledger=%d sum=%d charges=%d", ledgerCount, ledgerSum, chargeCount)
+	}
+}
+
+func TestPgBaixaRepetidaNaoDuplicaLedgerAposMigration007(t *testing.T) {
+	e := newPgFeeEnv(t)
+	day := 10
+	ts, _ := time.Parse(time.RFC3339, "2027-03-15T12:00:00Z")
+	h := e.handlerAt(ts)
+	teamID := e.newTeam(t, "mensal", "sábado", 80000, &day,
+		map[string]string{"pres": "presidente", "mem1": "membro"})
+
+	ctx := context.Background()
+	ledgerTotals := func() (int, int64) {
+		var n int
+		var sum int64
+		if err := e.pool.QueryRow(ctx, `SELECT COUNT(*), COALESCE(SUM(signed_amount_cents), 0) FROM ledger_entries WHERE team_id = $1`, teamID).Scan(&n, &sum); err != nil {
+			t.Fatalf("consultar ledger: %v", err)
+		}
+		return n, sum
+	}
+	_, _ = e.do(t, h, http.MethodGet, "/api/teams/"+teamID+"/monthly-fees?month=2027-03", "pres", "")
+
+	memURL := "/api/teams/" + teamID + "/monthly-fees/" + e.users["mem1"] + "/settle"
+	st, b1 := e.do(t, h, http.MethodPost, memURL, "pres", `{"month":"2027-03"}`)
+	if st != 200 {
+		t.Fatalf("settle membro status %d: %s", st, b1)
+	}
+	n1, sum1 := ledgerTotals()
+	for i := 0; i < 3; i++ {
+		st, b2 := e.do(t, h, http.MethodPost, memURL, "pres", `{"month":"2027-03"}`)
+		if st != 200 || string(b1) != string(b2) {
+			t.Fatalf("repeticao %d settle membro nao idempotente: st=%d b1=%s b2=%s", i, st, b1, b2)
+		}
+	}
+	n2, sum2 := ledgerTotals()
+	if n2 != n1 || sum2 != sum1 {
+		t.Fatalf("ledger duplicou em baixa repetida de membro: antes=(%d,%d) depois=(%d,%d)", n1, sum1, n2, sum2)
+	}
+
+	extID := e.newExternal(t, teamID, "Externo Idem", true)
+	extURL := "/api/teams/" + teamID + "/monthly-fees/externals/" + extID + "/settle"
+	st, be1 := e.do(t, h, http.MethodPost, extURL, "pres", `{"month":"2027-03"}`)
+	if st != 200 {
+		t.Fatalf("settle externo status %d: %s", st, be1)
+	}
+	n3, sum3 := ledgerTotals()
+	for i := 0; i < 3; i++ {
+		st, be2 := e.do(t, h, http.MethodPost, extURL, "pres", `{"month":"2027-03"}`)
+		if st != 200 || string(be1) != string(be2) {
+			t.Fatalf("repeticao %d settle externo nao idempotente: st=%d be1=%s be2=%s", i, st, be1, be2)
+		}
+	}
+	n4, sum4 := ledgerTotals()
+	if n4 != n3 || sum4 != sum3 {
+		t.Fatalf("ledger duplicou em baixa repetida de externo: antes=(%d,%d) depois=(%d,%d)", n3, sum3, n4, sum4)
 	}
 }
 

@@ -140,25 +140,35 @@ func (r *PgRepository) Settle(ctx context.Context, teamID, targetUserID, actorUs
 
 	var out SettleResponse
 	out.UserID, out.Month = targetUserID, refMonth.Format("2006-01")
-	err = tx.QueryRow(ctx, `WITH updated AS (
-    UPDATE monthly_fees
-    SET status = 'PAID', paid_at = COALESCE(paid_at, $4), paid_by = COALESCE(paid_by, $5)
-    WHERE team_id = $1 AND user_id = $2 AND reference_month = $3
-    RETURNING id, amount_cents, status, paid_at
-), ledger_insert AS (
-    INSERT INTO ledger_entries (id, team_id, kind, signed_amount_cents, note, created_by, monthly_fee_id)
-    SELECT gen_random_uuid(), $1, 'monthly_fee_payment', amount_cents, 'Baixa de mensalidade', $5, id
-    FROM updated
-    WHERE amount_cents > 0
-    ON CONFLICT DO NOTHING
-)
-SELECT amount_cents, status, paid_at FROM updated`,
-		teamID, targetUserID, refMonth, paidAt, actorUserID).Scan(&out.AmountCents, &out.Status, &out.PaidAt)
+	var feeID string
+	var storedPaidAt *time.Time
+	err = tx.QueryRow(ctx, `SELECT id, amount_cents, status, paid_at FROM monthly_fees
+WHERE team_id = $1 AND user_id = $2 AND reference_month = $3 FOR UPDATE`,
+		teamID, targetUserID, refMonth).Scan(&feeID, &out.AmountCents, &out.Status, &storedPaidAt)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return nil, feeNotFoundError()
 	}
 	if err != nil {
 		return nil, err
 	}
+	if out.Status == "PAID" {
+		if storedPaidAt != nil {
+			out.PaidAt = storedPaidAt.UTC()
+		}
+		return &out, tx.Commit(ctx)
+	}
+	if _, err := tx.Exec(ctx, `UPDATE monthly_fees SET status = 'PAID', paid_at = $2, paid_by = $3 WHERE id = $1`,
+		feeID, paidAt, actorUserID); err != nil {
+		return nil, err
+	}
+	if out.AmountCents > 0 {
+		if _, err := tx.Exec(ctx, `INSERT INTO ledger_entries (id, team_id, kind, signed_amount_cents, note, created_by, monthly_fee_id)
+VALUES (gen_random_uuid(), $1, 'monthly_fee_payment', $2, 'Baixa de mensalidade', $3, $4)`,
+			teamID, out.AmountCents, actorUserID, feeID); err != nil {
+			return nil, err
+		}
+	}
+	out.Status = "PAID"
+	out.PaidAt = paidAt
 	return &out, tx.Commit(ctx)
 }
