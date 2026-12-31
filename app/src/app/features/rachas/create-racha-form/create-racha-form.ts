@@ -1,10 +1,10 @@
 import { HttpErrorResponse } from '@angular/common/http';
-import { Component, inject, output, signal } from '@angular/core';
+import { Component, computed, inject, output, signal } from '@angular/core';
 import { FormField, form, maxLength, minLength, required, submit, validate } from '@angular/forms/signals';
 import { firstValueFrom } from 'rxjs';
 import { TeamApiService } from '../../../core/team/team-api.service';
 import { TeamContext } from '../../../core/team/team-context';
-import { CreateTeamRequest, PaymentFrequency, Team, TeamKind } from '../../../core/team/team.model';
+import { CreateTeamRequest, Modality, PaymentFrequency, Team, TeamKind } from '../../../core/team/team.model';
 
 export interface CreateRachaFormModel {
   name: string;
@@ -17,6 +17,10 @@ export interface CreateRachaFormModel {
   welcomeText: string;
   paymentFrequency: PaymentFrequency;
   paymentDueDay: string;
+  modality: Modality;
+  memberMonthlyFee: string;
+  expectedMembers: string;
+  weekdays: string[];
 }
 
 export const INITIAL_CREATE_MODEL: CreateRachaFormModel = {
@@ -28,9 +32,52 @@ export const INITIAL_CREATE_MODEL: CreateRachaFormModel = {
   rentAmount: '0,00',
   valorAvulso: '0,00',
   welcomeText: '',
-  paymentFrequency: 'diaria',
-  paymentDueDay: '10'
+  paymentFrequency: 'mensal',
+  paymentDueDay: '10',
+  modality: 'society',
+  memberMonthlyFee: '0,00',
+  expectedMembers: '10',
+  weekdays: []
 };
+
+export const WEEKDAY_OPTIONS = [
+  { value: 'segunda-feira', label: 'Segunda-feira', slug: 'segunda' },
+  { value: 'terça-feira', label: 'Terça-feira', slug: 'terca' },
+  { value: 'quarta-feira', label: 'Quarta-feira', slug: 'quarta' },
+  { value: 'quinta-feira', label: 'Quinta-feira', slug: 'quinta' },
+  { value: 'sexta-feira', label: 'Sexta-feira', slug: 'sexta' },
+  { value: 'sábado', label: 'Sábado', slug: 'sabado' },
+  { value: 'domingo', label: 'Domingo', slug: 'domingo' }
+] as const;
+
+function toLocalIso(year: number, month: number, day: number): string {
+  const mm = String(month + 1).padStart(2, '0');
+  const dd = String(day).padStart(2, '0');
+  return `${year}-${mm}-${dd}`;
+}
+
+export function firstDueDateIso(paymentDueDay: number, today: Date): string {
+  const y = today.getFullYear();
+  const m = today.getMonth();
+  const todayDay = today.getDate();
+  const lastDayOf = (year: number, month: number): number => new Date(year, month + 1, 0).getDate();
+
+  const dayClamped = Math.min(paymentDueDay, lastDayOf(y, m));
+  if (todayDay <= dayClamped) {
+    return toLocalIso(y, m, dayClamped);
+  }
+
+  const nextMonthIndex = m + 1;
+  const ny = nextMonthIndex > 11 ? y + 1 : y;
+  const nm = nextMonthIndex > 11 ? 0 : nextMonthIndex;
+  const nextDay = Math.min(paymentDueDay, lastDayOf(ny, nm));
+  return toLocalIso(ny, nm, nextDay);
+}
+
+export function formatIsoDateBr(iso: string): string {
+  const [year, month, day] = iso.split('-');
+  return `${day}/${month}/${year}`;
+}
 
 export function parseRentAmountToCents(value: string): number | null {
   const raw = value.trim();
@@ -68,6 +115,7 @@ export class CreateRachaForm {
 
   protected readonly createError = signal('');
   protected readonly creating = signal(false);
+  protected readonly weekdayOptions = WEEKDAY_OPTIONS;
 
   protected readonly createModel = signal<CreateRachaFormModel>({ ...INITIAL_CREATE_MODEL });
   protected readonly createForm = form(this.createModel, (path) => {
@@ -79,11 +127,17 @@ export class CreateRachaForm {
     maxLength(path.startTime, 10);
     maxLength(path.venueName, 120);
     maxLength(path.welcomeText, 500);
-    validate(path.rentAmount, ({ value }) =>
-      parseRentAmountToCents(value()) === null
-        ? { kind: 'rentAmount', message: 'Informe um valor de aluguel válido (R$ 0,00 ou mais).' }
-        : null
-    );
+    required(path.modality, { message: 'Informe a modalidade.' });
+    validate(path.rentAmount, ({ value, valueOf }) => {
+      const cents = parseRentAmountToCents(value());
+      if (cents === null) {
+        return { kind: 'rentAmount', message: 'Informe um valor de aluguel válido (R$ 0,00 ou mais).' };
+      }
+      if (valueOf(path.paymentFrequency) === 'mensal' && cents <= 0) {
+        return { kind: 'rentAmountMensal', message: 'Informe um valor mensal da quadra maior que zero.' };
+      }
+      return null;
+    });
     validate(path.valorAvulso, ({ value }) =>
       parseRentAmountToCents(value()) === null
         ? { kind: 'valorAvulso', message: 'Informe um valor de avulso válido (R$ 0,00 ou mais).' }
@@ -93,12 +147,51 @@ export class CreateRachaForm {
     validate(path.paymentDueDay, ({ value, valueOf }) => {
       if (valueOf(path.paymentFrequency) !== 'mensal') return null;
       const raw = value().trim();
-      const valid = /^\d{1,2}$/.test(raw) && Number(raw) >= 1 && Number(raw) <= 28;
+      const valid = /^\d{1,2}$/.test(raw) && Number(raw) >= 1 && Number(raw) <= 31;
       return valid
         ? null
-        : { kind: 'paymentDueDay', message: 'Informe um dia de vencimento entre 1 e 28.' };
+        : { kind: 'paymentDueDay', message: 'Informe um dia de vencimento entre 1 e 31.' };
+    });
+    validate(path.memberMonthlyFee, ({ value, valueOf }) => {
+      if (valueOf(path.paymentFrequency) !== 'mensal') return null;
+      const cents = parseRentAmountToCents(value());
+      return cents !== null && cents > 0
+        ? null
+        : { kind: 'memberMonthlyFee', message: 'Informe um valor mensal por mensalista maior que zero.' };
+    });
+    validate(path.expectedMembers, ({ value, valueOf }) => {
+      if (valueOf(path.paymentFrequency) !== 'mensal') return null;
+      const raw = value().trim();
+      const valid = /^\d+$/.test(raw) && Number(raw) >= 1;
+      return valid
+        ? null
+        : { kind: 'expectedMembers', message: 'Informe uma expectativa de mensalistas de pelo menos 1.' };
     });
   });
+
+  protected readonly isMensal = computed(() => this.createForm.paymentFrequency().value() === 'mensal');
+
+  protected readonly firstDuePreview = computed(() => {
+    const raw = this.createForm.paymentDueDay().value().trim();
+    const parsed = Number(raw);
+    const day = /^\d{1,2}$/.test(raw) && parsed >= 1 && parsed <= 31 ? parsed : 10;
+    return formatIsoDateBr(firstDueDateIso(day, new Date()));
+  });
+
+  protected isWeekdaySelected(day: string): boolean {
+    return this.createModel().weekdays.includes(day);
+  }
+
+  protected toggleWeekday(day: string, event: Event): void {
+    const checked = (event.target as HTMLInputElement).checked;
+    this.createModel.update((current) => {
+      const selected = new Set(current.weekdays);
+      if (checked) selected.add(day);
+      else selected.delete(day);
+      const ordered = WEEKDAY_OPTIONS.map((option) => option.value).filter((value) => selected.has(value));
+      return { ...current, weekdays: ordered };
+    });
+  }
 
   protected onCreateSubmit(event: Event): void {
     event.preventDefault();
@@ -106,6 +199,7 @@ export class CreateRachaForm {
     void submit(this.createForm, {
       action: async (field) => {
         const value = field().value();
+        const isMensal = value.paymentFrequency === 'mensal';
         const rentAmountCents = parseRentAmountToCents(value.rentAmount) ?? 0;
         this.creating.set(true);
         try {
@@ -119,11 +213,21 @@ export class CreateRachaForm {
             venueName: value.venueName.trim(),
             welcomeText: value.welcomeText.trim(),
             paymentFrequency: value.paymentFrequency,
-            paymentDueDay: value.paymentFrequency === 'mensal' ? Number(value.paymentDueDay.trim()) : null
+            paymentDueDay: isMensal ? Number(value.paymentDueDay.trim()) : null,
+            modality: value.modality
           };
+          if (isMensal) {
+            const weekdaysFinais = value.weekdays.length > 0
+              ? value.weekdays
+              : (value.weekday ? [value.weekday] : []);
+            body.weekdays = weekdaysFinais;
+            body.weekday = weekdaysFinais[0] ?? value.weekday;
+            body.memberMonthlyFeeCents = parseRentAmountToCents(value.memberMonthlyFee) ?? 0;
+            body.expectedMembers = Number(value.expectedMembers.trim());
+          }
           const team = await firstValueFrom(this.api.createTeam(body));
           this.teamContext.addTeam(team);
-          this.createModel.set({ ...INITIAL_CREATE_MODEL });
+          this.createModel.set({ ...INITIAL_CREATE_MODEL, weekdays: [] });
           this.createError.set('');
           this.created.emit(team);
         } catch (err) {

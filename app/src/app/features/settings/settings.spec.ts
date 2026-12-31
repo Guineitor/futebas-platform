@@ -103,6 +103,7 @@ describe('Settings', () => {
     await typeInto('#team-name', 'Racha Nova');
     await typeInto('#team-weekday', 'terça-feira');
     await typeInto('#team-rent', '150,00');
+    await typeInto('#team-member-monthly-fee', '160,00');
 
     root().querySelector<HTMLButtonElement>('app-create-racha-form button[type="submit"]')?.click();
     await fixture.whenStable();

@@ -244,6 +244,7 @@ describe('Rachas', () => {
     await typeInto(fixture, '#team-start-time', '19:30');
     await typeInto(fixture, '#team-venue', 'Quadra Norte');
     await typeInto(fixture, '#team-rent', '200,50');
+    await typeInto(fixture, '#team-member-monthly-fee', '160,00');
     el<HTMLButtonElement>(fixture, 'app-create-racha-form button[type="submit"]').click();
     await fixture.whenStable();
 
