@@ -22,6 +22,7 @@ func RegisterRoutes(mux *http.ServeMux, h *Handler) {
 	mux.HandleFunc("GET /api/teams", h.listTeams)
 	mux.HandleFunc("POST /api/teams/join", h.joinTeam)
 	mux.HandleFunc("GET /api/teams/{teamId}", h.getTeam)
+	mux.HandleFunc("PATCH /api/teams/{teamId}", h.updateTeamConfig)
 	mux.HandleFunc("GET /api/teams/{teamId}/members", h.listMembers)
 	mux.HandleFunc("PATCH /api/teams/{teamId}/members/{userId}/role", h.updateRole)
 	mux.HandleFunc("PATCH /api/teams/{teamId}/ball-holder", h.setBallHolder)

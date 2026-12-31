@@ -34,6 +34,15 @@ type fakeExternal struct {
 	createdAt time.Time
 }
 
+type fakeFinanceLog struct {
+	actorUserID    string
+	field          string
+	oldValue       *string
+	newValue       string
+	referenceMonth *string
+	appliedCurrent bool
+}
+
 type fakeRepo struct {
 	mu          sync.Mutex
 	seq         int
@@ -42,6 +51,7 @@ type fakeRepo struct {
 	users       map[string]fakeUser
 	memberships map[string]map[string]fakeMembership
 	externals   map[string]fakeExternal
+	financeLogs []fakeFinanceLog
 }
 
 func newFakeRepo() *fakeRepo {
@@ -259,4 +269,52 @@ func (e *testEnv) do(method, path, bearer, body string) *httptest.ResponseRecord
 	rec := httptest.NewRecorder()
 	e.handler.ServeHTTP(rec, req)
 	return rec
+}
+
+func (r *fakeRepo) UpdateTeamConfig(_ context.Context, teamID, userID string, in UpdateTeamConfigInput, now time.Time) (*Team, error) {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	t, ok := r.teams[teamID]
+	mem, isMember := r.memberships[teamID][userID]
+	if !ok || !isMember {
+		return nil, &Error{Status: http.StatusForbidden, Code: "FORBIDDEN", Message: "Você não é membra deste time."}
+	}
+	if t.LockedAt != nil {
+		return nil, teamLockedError()
+	}
+	updated := *t
+	updated.Role = mem.role
+	changes := diffTeamConfig(t, in, now.UTC())
+	for _, c := range changes {
+		switch c.field {
+		case "memberMonthlyFeeCents":
+			v := c.columnVal.(int64)
+			updated.MemberMonthlyFeeCents = &v
+		case "rentAmountCents":
+			updated.RentAmountCents = c.columnVal.(int64)
+		case "valorAvulsoCents":
+			updated.ValorAvulsoCents = c.columnVal.(int64)
+		case "expectedMembers":
+			v := c.columnVal.(int)
+			updated.ExpectedMembers = &v
+		case "paymentDueDay":
+			v := c.columnVal.(int)
+			updated.PaymentDueDay = &v
+		case "weekdays":
+			days := append([]string(nil), c.columnVal.([]string)...)
+			updated.Weekdays = days
+			updated.Weekday = days[0]
+		case "modality":
+			updated.Modality = c.newValue
+		}
+		r.financeLogs = append(r.financeLogs, fakeFinanceLog{
+			actorUserID: userID, field: c.field, oldValue: c.oldValue, newValue: c.newValue,
+			referenceMonth: c.refMonth, appliedCurrent: c.applyCurrent,
+		})
+	}
+	if len(changes) > 0 {
+		r.teams[teamID] = &updated
+	}
+	out := updated
+	return &out, nil
 }

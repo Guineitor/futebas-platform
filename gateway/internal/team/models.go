@@ -112,4 +112,5 @@ type Repository interface {
 	ListExternals(ctx context.Context, teamID string) ([]ExternalParticipant, error)
 	CreateExternal(ctx context.Context, teamID, nickname, createdBy string, now time.Time) (*ExternalParticipant, error)
 	DeleteExternal(ctx context.Context, teamID, externalID string, now time.Time) (bool, error)
+	UpdateTeamConfig(ctx context.Context, teamID, userID string, in UpdateTeamConfigInput, now time.Time) (*Team, error)
 }
