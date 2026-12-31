@@ -35,8 +35,12 @@ func (s *Service) ListExternals(ctx context.Context, teamID, userID string) ([]E
 
 // CreateExternal cadastra externo ativo e sincroniza presença nos jogos futuros.
 func (s *Service) CreateExternal(ctx context.Context, teamID, userID, nickname string) (*ExternalParticipant, error) {
-	if _, err := s.GetForMember(ctx, teamID, userID); err != nil {
+	t, err := s.GetForMember(ctx, teamID, userID)
+	if err != nil {
 		return nil, err
+	}
+	if t.LockedAt != nil {
+		return nil, teamLockedError()
 	}
 	nickname = strings.TrimSpace(nickname)
 	if n := utf8.RuneCountInString(nickname); n < 2 || n > 80 {
@@ -54,8 +58,12 @@ func (s *Service) CreateExternal(ctx context.Context, teamID, userID, nickname s
 
 // DeleteExternal faz soft-delete do externo ativo e ajusta presença e mensalidades futuras.
 func (s *Service) DeleteExternal(ctx context.Context, teamID, externalID, userID string) error {
-	if _, err := s.GetForMember(ctx, teamID, userID); err != nil {
+	t, err := s.GetForMember(ctx, teamID, userID)
+	if err != nil {
 		return err
+	}
+	if t.LockedAt != nil {
+		return teamLockedError()
 	}
 	removed, err := s.repo.DeleteExternal(ctx, teamID, externalID, s.now())
 	if err != nil {

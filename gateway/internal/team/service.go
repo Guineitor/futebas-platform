@@ -185,6 +185,9 @@ func (s *Service) UpdateRole(ctx context.Context, actorID, teamID, targetID, rol
 	if actorTeam.Role != RolePresidente {
 		return nil, &Error{Status: http.StatusForbidden, Code: "FORBIDDEN_ROLE", Message: "Somente a presidente pode alterar papéis."}
 	}
+	if actorTeam.LockedAt != nil {
+		return nil, teamLockedError()
+	}
 	m, err := s.repo.UpdateMemberRole(ctx, teamID, targetID, role)
 	if errors.Is(err, ErrLastPresidentRequired) {
 		return nil, &Error{Status: http.StatusConflict, Code: "LAST_PRESIDENT_REQUIRED", Message: "O racha precisa manter pelo menos um presidente. Promova outro membro antes de rebaixar este."}
@@ -206,6 +209,9 @@ func (s *Service) SetBallHolder(ctx context.Context, teamID, actorID string, use
 	}
 	if actorTeam.Role != RolePresidente && actorTeam.Role != RoleTesoureira {
 		return nil, &Error{Status: http.StatusForbidden, Code: "FORBIDDEN_ROLE", Message: "Somente presidente ou tesoureira podem definir quem está com a bola."}
+	}
+	if actorTeam.LockedAt != nil {
+		return nil, teamLockedError()
 	}
 	if userID != nil && externalID != nil {
 		return nil, validationError("Informe apenas userId ou externalId, nunca ambos.")
