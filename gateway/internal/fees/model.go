@@ -51,6 +51,16 @@ type ExternalSettleResponse struct {
 	PaidAt      time.Time `json:"paidAt"`
 }
 
+type ReverseResponse struct {
+	UserID      *string    `json:"userId"`
+	ExternalID  *string    `json:"externalId"`
+	IsExternal  bool       `json:"isExternal"`
+	Month       string     `json:"month"`
+	AmountCents int64      `json:"amountCents"`
+	Status      string     `json:"status"`
+	PaidAt      *time.Time `json:"paidAt"`
+}
+
 type Error struct {
 	Status  int
 	Code    string

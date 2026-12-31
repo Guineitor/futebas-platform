@@ -5,6 +5,7 @@ import (
 	"net/http"
 	"regexp"
 	"time"
+	"unicode/utf8"
 )
 
 var monthPattern = regexp.MustCompile(`^\d{4}-(0[1-9]|1[0-2])$`)
@@ -14,6 +15,8 @@ type Repository interface {
 	MonthlySummary(ctx context.Context, teamID string, refMonth time.Time) (*MonthlyFeesResponse, error)
 	Settle(ctx context.Context, teamID, targetUserID, actorUserID string, refMonth time.Time, paidAt time.Time) (*SettleResponse, error)
 	SettleExternal(ctx context.Context, teamID, externalID, actorUserID string, refMonth time.Time, paidAt time.Time) (*ExternalSettleResponse, error)
+	Reverse(ctx context.Context, teamID, targetUserID, actorUserID string, refMonth time.Time, reason string, now time.Time) (*ReverseResponse, error)
+	ReverseExternal(ctx context.Context, teamID, externalID, actorUserID string, refMonth time.Time, reason string, now time.Time) (*ReverseResponse, error)
 }
 
 type Service struct {
@@ -98,4 +101,33 @@ func (s *Service) SettleExternal(ctx context.Context, teamID, externalID, userID
 		return nil, err
 	}
 	return s.repo.SettleExternal(ctx, teamID, externalID, userID, ref, s.now().UTC())
+}
+
+func (s *Service) Reverse(ctx context.Context, teamID, targetUserID, userID, rawMonth, reason string) (*ReverseResponse, error) {
+	return s.reverse(ctx, teamID, targetUserID, userID, rawMonth, reason, false)
+}
+
+func (s *Service) ReverseExternal(ctx context.Context, teamID, externalID, userID, rawMonth, reason string) (*ReverseResponse, error) {
+	return s.reverse(ctx, teamID, externalID, userID, rawMonth, reason, true)
+}
+
+func (s *Service) reverse(ctx context.Context, teamID, targetID, userID, rawMonth, reason string, isExternal bool) (*ReverseResponse, error) {
+	role, err := s.memberRole(ctx, teamID, userID)
+	if err != nil {
+		return nil, err
+	}
+	if role != RolePresidente && role != RoleTesoureira {
+		return nil, domainError(http.StatusForbidden, "FORBIDDEN_ROLE", "Somente o presidente ou a tesoureira podem executar esta ação.")
+	}
+	if utf8.RuneCountInString(reason) > 200 {
+		return nil, domainError(http.StatusBadRequest, "VALIDATION_ERROR", "reason deve ter no máximo 200 caracteres.")
+	}
+	ref, err := s.referenceMonth(rawMonth)
+	if err != nil {
+		return nil, err
+	}
+	if isExternal {
+		return s.repo.ReverseExternal(ctx, teamID, targetID, userID, ref, reason, s.now().UTC())
+	}
+	return s.repo.Reverse(ctx, teamID, targetID, userID, ref, reason, s.now().UTC())
 }
