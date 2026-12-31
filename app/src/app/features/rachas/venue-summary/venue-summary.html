@@ -1,0 +1,55 @@
+@if (accountsResource.isLoading() && !accountsResource.hasValue()) {
+  <p role="status" class="loading-note">Carregando mensalidade da quadra...</p>
+}
+
+@if (accountsResource.error()) {
+  <p role="alert" class="alert-text">Não foi possível carregar a mensalidade da quadra.</p>
+}
+
+@let acc = account();
+@if (acc) {
+  <div
+    class="venue-account-card summary-card"
+    [attr.data-tone]="tone()"
+    [class.tone-red]="tone() === 'red'"
+    [class.tone-blue]="tone() === 'blue'"
+    [class.tone-green]="tone() === 'green'"
+  >
+    <span class="label-text">Mensalidade da quadra</span>
+    <span class="due-label">Vencimento: {{ dueDateLabel() }}</span>
+    <strong class="value-amount">{{ formatBrl(acc.amountCents) }}</strong>
+    <span class="status-badge">{{ statusLabel() }}</span>
+
+    @if (overdueCount() > 1) {
+      <p class="overdue-count" data-testid="overdue-count">
+        Há {{ overdueCount() }} mensalidades da quadra vencidas; mostrando a mais antiga.
+      </p>
+    }
+
+    @if (payError()) {
+      <p role="alert" class="alert-text">{{ payError() }}</p>
+    }
+
+    @if (canAct()) {
+      @if (acc.status === 'PENDING') {
+        <button
+          type="button"
+          class="btn-pay-venue primary-btn"
+          (click)="payVenue()"
+          [disabled]="busy()"
+        >
+          Pagar racha
+        </button>
+      } @else {
+        <button
+          type="button"
+          class="btn-reverse-venue secondary-btn"
+          (click)="reverseVenue()"
+          [disabled]="busy()"
+        >
+          Estornar
+        </button>
+      }
+    }
+  </div>
+}

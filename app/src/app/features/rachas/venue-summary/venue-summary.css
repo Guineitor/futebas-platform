@@ -1,0 +1,105 @@
+:host {
+  display: block;
+}
+
+.venue-account-card {
+  display: flex;
+  flex-direction: column;
+  gap: 0.5rem;
+  padding: 1rem;
+  border-radius: 0.75rem;
+  border: 2px solid transparent;
+  max-width: 100%;
+  box-sizing: border-box;
+}
+
+.tone-red {
+  border-color: #b42318;
+  background-color: #fef3f2;
+  color: #b42318;
+}
+
+.tone-blue {
+  border-color: #175cd3;
+  background-color: #eff8ff;
+  color: #175cd3;
+}
+
+.tone-green {
+  border-color: #067647;
+  background-color: #ecfdf3;
+  color: #067647;
+}
+
+.label-text {
+  font-weight: 600;
+  font-size: 0.95rem;
+}
+
+.due-label {
+  font-size: 0.875rem;
+}
+
+.value-amount {
+  font-size: 1.5rem;
+  line-height: 1.2;
+  color: inherit;
+}
+
+.status-badge {
+  align-self: flex-start;
+  font-weight: 700;
+  font-size: 0.8rem;
+  padding: 0.2rem 0.6rem;
+  border-radius: 999px;
+  border: 1px solid currentColor;
+}
+
+.overdue-count {
+  margin: 0;
+  font-size: 0.875rem;
+  font-weight: 600;
+}
+
+.alert-text {
+  margin: 0.25rem 0;
+  color: #b42318;
+  font-size: 0.875rem;
+}
+
+.loading-note {
+  margin: 0.5rem 0;
+  font-size: 0.875rem;
+}
+
+button {
+  min-height: 44px;
+  min-width: 44px;
+  padding: 0.5rem 1rem;
+  border-radius: 0.5rem;
+  font-weight: 600;
+  font-size: 0.95rem;
+  cursor: pointer;
+  border: 2px solid transparent;
+}
+
+button:disabled {
+  opacity: 0.6;
+  cursor: not-allowed;
+}
+
+button:focus-visible {
+  outline: 3px solid #101828;
+  outline-offset: 2px;
+}
+
+.primary-btn {
+  background-color: #175cd3;
+  color: #ffffff;
+}
+
+.secondary-btn {
+  background-color: #ffffff;
+  color: #175cd3;
+  border-color: #175cd3;
+}
