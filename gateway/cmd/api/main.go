@@ -118,6 +118,10 @@ func newPool(dbURL string) (*pgxpool.Pool, error) {
 		pool.Close()
 		return nil, fmt.Errorf("aplicar migration corte mensal lista: %w", err)
 	}
+	if _, err := pool.Exec(ctx, team.MensalConfigAuditMigrationSQL); err != nil {
+		pool.Close()
+		return nil, fmt.Errorf("aplicar migration lote 6 mensal: %w", err)
+	}
 	return pool, nil
 }
 

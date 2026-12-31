@@ -26,3 +26,8 @@ var LedgerBaixasMigrationSQL string
 //
 //go:embed migrations/006_mensal_cutoff_lista.sql
 var MensalCutoffMigrationSQL string
+
+// MensalConfigAuditMigrationSQL adiciona config mensal individual, multi-dia e logs financeiros do Lote 6.
+//
+//go:embed migrations/007_mensal_config_audit.sql
+var MensalConfigAuditMigrationSQL string

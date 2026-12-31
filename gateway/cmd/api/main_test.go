@@ -296,6 +296,7 @@ func (e *journeyEnv) authAndTeamA() {
 
 	rec = e.request(http.MethodPost, "/api/teams", e.tokenA, map[string]any{
 		"name": "Racha E2E", "kind": "racha_ancora", "rentAmountCents": 20000, "venueName": "Quadra Central",
+		"paymentFrequency": "diaria",
 	})
 	expectStatus(e.t, rec, http.StatusCreated)
 	var created team.Team
@@ -503,7 +504,7 @@ func (e *journeyEnv) crossTeam() {
 	d := e.register("d")
 	e.tokenD, e.userDID = d.AccessToken, d.User.ID
 	rec := e.request(http.MethodPost, "/api/teams", e.tokenD, map[string]any{
-		"name": "Time B2", "kind": "racha_ancora", "rentAmountCents": 15000,
+		"name": "Time B2", "kind": "racha_ancora", "rentAmountCents": 15000, "paymentFrequency": "diaria",
 	})
 	expectStatus(e.t, rec, http.StatusCreated)
 	var teamB2 team.Team

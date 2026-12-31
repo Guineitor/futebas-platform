@@ -31,16 +31,22 @@ func RegisterRoutes(mux *http.ServeMux, h *Handler) {
 }
 
 type createTeamRequest struct {
-	Name             string `json:"name"`
-	Kind             string `json:"kind"`
-	Weekday          string `json:"weekday"`
-	StartTime        string `json:"startTime"`
-	VenueName        string `json:"venueName"`
-	RentAmountCents  *int64 `json:"rentAmountCents"`
-	WelcomeText      string `json:"welcomeText"`
-	PaymentFrequency string `json:"paymentFrequency"`
-	PaymentDueDay    *int   `json:"paymentDueDay"`
-	ValorAvulsoCents int64  `json:"valorAvulsoCents"`
+	Name                  string          `json:"name"`
+	Kind                  string          `json:"kind"`
+	Weekday               string          `json:"weekday"`
+	Weekdays              []string        `json:"weekdays"`
+	StartTime             string          `json:"startTime"`
+	VenueName             string          `json:"venueName"`
+	RentAmountCents       *int64          `json:"rentAmountCents"`
+	WelcomeText           string          `json:"welcomeText"`
+	PaymentFrequency      string          `json:"paymentFrequency"`
+	PaymentDueDay         *int            `json:"paymentDueDay"`
+	Modality              string          `json:"modality"`
+	MemberMonthlyFeeCents *int64          `json:"memberMonthlyFeeCents"`
+	ExpectedMembers       *int            `json:"expectedMembers"`
+	OriginTeamID          json.RawMessage `json:"originTeamId"`
+	LockedAt              json.RawMessage `json:"lockedAt"`
+	ValorAvulsoCents      int64           `json:"valorAvulsoCents"`
 }
 
 type setBallHolderRequest struct {
@@ -112,10 +118,15 @@ func (h *Handler) createTeam(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusBadRequest, "VALIDATION_ERROR", "rentAmountCents é obrigatório.")
 		return
 	}
+	if body.OriginTeamID != nil || body.LockedAt != nil {
+		writeError(w, http.StatusBadRequest, "VALIDATION_ERROR", "originTeamId e lockedAt não são permitidos na criação.")
+		return
+	}
 	t, err := h.svc.Create(r.Context(), userID, CreateTeamInput{
-		Name: body.Name, Kind: body.Kind, Weekday: body.Weekday, StartTime: body.StartTime,
+		Name: body.Name, Kind: body.Kind, Weekday: body.Weekday, Weekdays: body.Weekdays, StartTime: body.StartTime,
 		VenueName: body.VenueName, RentAmountCents: *body.RentAmountCents, WelcomeText: body.WelcomeText,
 		PaymentFrequency: body.PaymentFrequency, PaymentDueDay: body.PaymentDueDay,
+		Modality: body.Modality, MemberMonthlyFeeCents: body.MemberMonthlyFeeCents, ExpectedMembers: body.ExpectedMembers,
 		ValorAvulsoCents: body.ValorAvulsoCents,
 	})
 	if err != nil {
