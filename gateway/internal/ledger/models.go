@@ -18,6 +18,7 @@ const (
 	KindReversal          = "reversal"
 	KindMonthlyFeePayment = "monthly_fee_payment"
 	KindAvulsoPayment     = "avulso_payment"
+	KindVenuePayment      = "venue_payment"
 
 	DefaultReversalNote = "Estorno de baixa manual"
 )

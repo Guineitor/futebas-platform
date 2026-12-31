@@ -23,6 +23,10 @@ func RegisterRoutes(mux *http.ServeMux, h *Handler) {
 	mux.HandleFunc("POST /api/teams/{teamId}/charges/{chargeId}/settle", h.settle)
 	mux.HandleFunc("POST /api/teams/{teamId}/charges/{chargeId}/reverse", h.reverse)
 	mux.HandleFunc("GET /api/teams/{teamId}/ledger", h.getLedger)
+	mux.HandleFunc("GET /api/teams/{teamId}/venue-accounts", h.getVenueAccounts)
+	mux.HandleFunc("POST /api/teams/{teamId}/venue-accounts/{venueAccountId}/settle", h.settleVenueAccount)
+	mux.HandleFunc("POST /api/teams/{teamId}/venue-accounts/{venueAccountId}/reverse", h.reverseVenueAccount)
+	mux.HandleFunc("GET /api/teams/{teamId}/finance-logs", h.listFinanceLogs)
 }
 
 func (h *Handler) Routes() http.Handler {
@@ -128,6 +132,85 @@ func (h *Handler) reverse(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	res, err := h.svc.Reverse(r.Context(), r.PathValue("teamId"), r.PathValue("chargeId"), userID, note)
+	if err != nil {
+		writeServiceError(w, err)
+		return
+	}
+	writeJSON(w, http.StatusOK, res)
+}
+
+func decodeOptionalReason(w http.ResponseWriter, r *http.Request) (string, bool) {
+	data, err := io.ReadAll(http.MaxBytesReader(w, r.Body, 1<<20))
+	if err != nil {
+		writeError(w, http.StatusBadRequest, "VALIDATION_ERROR", "Corpo da requisição inválido.")
+		return "", false
+	}
+	if len(data) == 0 {
+		return "", true
+	}
+	var body struct {
+		Reason string `json:"reason"`
+	}
+	if err := json.Unmarshal(data, &body); err != nil {
+		writeError(w, http.StatusBadRequest, "VALIDATION_ERROR", "Corpo da requisição inválido.")
+		return "", false
+	}
+	return body.Reason, true
+}
+
+func (h *Handler) getVenueAccounts(w http.ResponseWriter, r *http.Request) {
+	userID, ok := requestUserID(w, r)
+	if !ok {
+		return
+	}
+	res, err := h.svc.GetVenueAccounts(r.Context(), r.PathValue("teamId"), userID)
+	if err != nil {
+		writeServiceError(w, err)
+		return
+	}
+	writeJSON(w, http.StatusOK, res)
+}
+
+func (h *Handler) settleVenueAccount(w http.ResponseWriter, r *http.Request) {
+	userID, ok := requestUserID(w, r)
+	if !ok {
+		return
+	}
+	reason, ok := decodeOptionalReason(w, r)
+	if !ok {
+		return
+	}
+	res, err := h.svc.SettleVenueAccount(r.Context(), r.PathValue("teamId"), r.PathValue("venueAccountId"), userID, reason)
+	if err != nil {
+		writeServiceError(w, err)
+		return
+	}
+	writeJSON(w, http.StatusOK, res)
+}
+
+func (h *Handler) reverseVenueAccount(w http.ResponseWriter, r *http.Request) {
+	userID, ok := requestUserID(w, r)
+	if !ok {
+		return
+	}
+	reason, ok := decodeOptionalReason(w, r)
+	if !ok {
+		return
+	}
+	res, err := h.svc.ReverseVenueAccount(r.Context(), r.PathValue("teamId"), r.PathValue("venueAccountId"), userID, reason)
+	if err != nil {
+		writeServiceError(w, err)
+		return
+	}
+	writeJSON(w, http.StatusOK, res)
+}
+
+func (h *Handler) listFinanceLogs(w http.ResponseWriter, r *http.Request) {
+	userID, ok := requestUserID(w, r)
+	if !ok {
+		return
+	}
+	res, err := h.svc.ListFinanceLogs(r.Context(), r.PathValue("teamId"), userID)
 	if err != nil {
 		writeServiceError(w, err)
 		return

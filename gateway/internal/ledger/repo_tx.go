@@ -34,6 +34,9 @@ func (r *PgRepository) Settle(ctx context.Context, teamID, chargeID, userID stri
 	if err != nil {
 		return nil, err
 	}
+	if err := ensureTeamNotLocked(ctx, tx, teamID); err != nil {
+		return nil, err
+	}
 	if c.Status == StatusPaid {
 		return c, tx.Commit(ctx)
 	}
@@ -65,6 +68,9 @@ func (r *PgRepository) Reverse(ctx context.Context, teamID, chargeID, userID, no
 
 	c, err := r.lockCharge(ctx, tx, teamID, chargeID)
 	if err != nil {
+		return nil, err
+	}
+	if err := ensureTeamNotLocked(ctx, tx, teamID); err != nil {
 		return nil, err
 	}
 	if c.Status == StatusVoid {

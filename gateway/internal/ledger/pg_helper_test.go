@@ -43,6 +43,9 @@ func newPgEnv(t *testing.T) *pgEnv {
 	if _, err := pool.Exec(ctx, pgTestDDL); err != nil {
 		t.Fatalf("ddl ledger de teste: %v", err)
 	}
+	if _, err := pool.Exec(ctx, pgTestVenueDDL); err != nil {
+		t.Fatalf("ddl venue de teste: %v", err)
+	}
 
 	e := &pgEnv{pool: pool, users: make(map[string]string)}
 	for _, key := range []string{"treasA", "presA", "membA", "outA", "treasB"} {

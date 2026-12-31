@@ -4,6 +4,7 @@ import (
 	"context"
 	"net/http"
 	"strings"
+	"time"
 	"unicode/utf8"
 )
 
@@ -18,9 +19,33 @@ type Repository interface {
 
 type Service struct {
 	repo Repository
+	now  func() time.Time
 }
 
-func NewService(repo Repository) *Service { return &Service{repo: repo} }
+func NewService(repo Repository) *Service { return &Service{repo: repo, now: time.Now} }
+
+// WithClock permite injetar um relógio determinístico nos casos de uso com data/hora.
+func (s *Service) WithClock(now func() time.Time) *Service {
+	if now != nil {
+		s.now = now
+	}
+	return s
+}
+
+func (s *Service) clock() time.Time {
+	if s.now == nil {
+		return time.Now()
+	}
+	return s.now()
+}
+
+func (s *Service) venueRepo() (VenueRepository, error) {
+	repo, ok := s.repo.(VenueRepository)
+	if !ok {
+		return nil, domainError(http.StatusInternalServerError, "INTERNAL_ERROR", "Repositório sem suporte a contas da quadra.")
+	}
+	return repo, nil
+}
 
 func (s *Service) memberRole(ctx context.Context, teamID, userID string) (string, error) {
 	role, err := s.repo.MemberRole(ctx, teamID, userID)

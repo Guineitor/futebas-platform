@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"net/http"
+	"time"
 
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
@@ -85,6 +86,9 @@ FOR UPDATE OF gs`, gameID, teamID).Scan(&rentCents, &frequency)
 	if err != nil {
 		return nil, err
 	}
+	if err := ensureTeamNotLocked(ctx, tx, teamID); err != nil {
+		return nil, err
+	}
 	if frequency == "mensal" {
 		return nil, domainError(http.StatusUnprocessableEntity, "MONTHLY_USE_MONTHLY_FEES", "Racha mensal deve cobrar pela mensalidade mensal (monthly-fees), não por rateio de jogo.")
 	}
@@ -144,6 +148,21 @@ func confirmedRSVPIDs(ctx context.Context, tx pgx.Tx, gameID string) ([]string, 
 		ids = append(ids, id)
 	}
 	return ids, rows.Err()
+}
+
+func ensureTeamNotLocked(ctx context.Context, tx pgx.Tx, teamID string) error {
+	var lockedAt *time.Time
+	err := tx.QueryRow(ctx, `SELECT locked_at FROM teams WHERE id = $1`, teamID).Scan(&lockedAt)
+	if errors.Is(err, pgx.ErrNoRows) {
+		return domainError(http.StatusNotFound, "NOT_FOUND", "Racha não encontrado.")
+	}
+	if err != nil {
+		return err
+	}
+	if lockedAt != nil {
+		return domainError(http.StatusConflict, "TEAM_LOCKED", "Racha está travado para alterações financeiras.")
+	}
+	return nil
 }
 
 func (r *PgRepository) ListCharges(ctx context.Context, teamID, gameID string) (*ChargesResponse, error) {
