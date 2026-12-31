@@ -43,9 +43,23 @@ func (s *Service) requireMembership(ctx context.Context, teamID string) error {
 	return nil
 }
 
+func (s *Service) requireTeamUnlocked(ctx context.Context, teamID string) error {
+	sched, err := s.repo.TeamSchedule(ctx, teamID)
+	if err != nil {
+		return mapRepoError(err)
+	}
+	if sched.LockedAt != nil {
+		return errTeamLocked()
+	}
+	return nil
+}
+
 // CreateGame cria jogo com closes_at conforme payment_frequency do time (qualquer membra do time).
 func (s *Service) CreateGame(ctx context.Context, teamID string, in CreateGameInput) (*Game, error) {
 	if err := s.requireMembership(ctx, teamID); err != nil {
+		return nil, err
+	}
+	if err := s.requireTeamUnlocked(ctx, teamID); err != nil {
 		return nil, err
 	}
 	now := s.now()

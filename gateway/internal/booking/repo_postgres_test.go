@@ -65,7 +65,9 @@ CREATE UNIQUE INDEX IF NOT EXISTS game_rsvps_guest_uniq ON game_rsvps (game_id, 
 CREATE TABLE IF NOT EXISTS ledger_entries (
     id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
     team_id uuid NULL,
-    kind text NOT NULL
+    kind text NOT NULL,
+    monthly_fee_id uuid NULL,
+    created_at timestamptz NOT NULL DEFAULT now()
 );
 `
 
@@ -102,7 +104,7 @@ func TestPgRepositoryIntegration(t *testing.T) {
 	}
 	defer pool.Close()
 
-	if _, err := pool.Exec(ctx, auth.MigrationSQL+sliceTablesDDL+team.PaymentMigrationSQL+team.Lote5MigrationSQL+team.LedgerBaixasMigrationSQL+team.MensalCutoffMigrationSQL); err != nil {
+	if _, err := pool.Exec(ctx, auth.MigrationSQL+sliceTablesDDL+team.PaymentMigrationSQL+team.Lote5MigrationSQL+team.LedgerBaixasMigrationSQL+team.MensalCutoffMigrationSQL+team.MensalConfigAuditMigrationSQL); err != nil {
 		t.Fatalf("migrations no schema isolado: %v", err)
 	}
 
