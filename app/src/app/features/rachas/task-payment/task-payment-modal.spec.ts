@@ -299,4 +299,90 @@ describe('TaskPaymentModal e contrato de opções', () => {
     expect(savedItems).toHaveLength(0);
     expect(httpMock.match(() => true)).toHaveLength(0);
   });
+
+  describe('foco, Esc, focus trap e restauração', () => {
+    let trigger: HTMLButtonElement;
+
+    beforeEach(() => {
+      trigger = document.createElement('button');
+      trigger.type = 'button';
+      trigger.textContent = 'Abrir pagamento';
+      document.body.appendChild(trigger);
+    });
+
+    afterEach(() => {
+      trigger.remove();
+    });
+
+    it('move foco para dentro do diálogo ao abrir e Esc imediato emite closed uma única vez', async () => {
+      trigger.focus();
+      createModal();
+      await fixture.whenStable();
+
+      const dialog = fixture.nativeElement.querySelector('[role="dialog"]') as HTMLElement;
+      expect(dialog.contains(document.activeElement)).toBe(true);
+
+      const closedSpy = vi.fn();
+      fixture.componentInstance.closed.subscribe(closedSpy);
+      document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
+      await fixture.whenStable();
+
+      expect(closedSpy).toHaveBeenCalledTimes(1);
+      expect(closedCount).toBe(1);
+    });
+
+    it('Esc com open=false não emite closed e open alternando captura foco do acionador e restaura', async () => {
+      createModal({ open: false });
+      await fixture.whenStable();
+
+      document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
+      expect(closedCount).toBe(0);
+
+      trigger.focus();
+      fixture.componentRef.setInput('open', true);
+      fixture.detectChanges();
+      await fixture.whenStable();
+      const dialog = fixture.nativeElement.querySelector('[role="dialog"]') as HTMLElement;
+      expect(dialog.contains(document.activeElement)).toBe(true);
+
+      fixture.componentRef.setInput('open', false);
+      fixture.detectChanges();
+      await fixture.whenStable();
+      expect(document.activeElement).toBe(trigger);
+    });
+
+    it('Tab no último focável vai para o primeiro e Shift+Tab no primeiro vai para o último', async () => {
+      createModal();
+      await fixture.whenStable();
+      const dialog = fixture.nativeElement.querySelector('[role="dialog"]') as HTMLElement;
+      const focusables = Array.from(
+        dialog.querySelectorAll<HTMLElement>('button:not([disabled]), select:not([disabled]), textarea:not([disabled])')
+      );
+      const first = focusables[0];
+      const last = focusables[focusables.length - 1];
+
+      last.focus();
+      dialog.dispatchEvent(new KeyboardEvent('keydown', { key: 'Tab', bubbles: true, cancelable: true }));
+      expect(document.activeElement).toBe(first);
+
+      first.focus();
+      dialog.dispatchEvent(
+        new KeyboardEvent('keydown', { key: 'Tab', shiftKey: true, bubbles: true, cancelable: true })
+      );
+      expect(document.activeElement).toBe(last);
+    });
+
+    it('devolve foco ao botão acionador ao fechar pelo botão Fechar', async () => {
+      trigger.focus();
+      createModal();
+      await fixture.whenStable();
+      expect(document.activeElement).not.toBe(trigger);
+
+      const closeBtn = fixture.nativeElement.querySelector(
+        'button[aria-label="Fechar modal"]'
+      ) as HTMLButtonElement;
+      closeBtn.click();
+      expect(document.activeElement).toBe(trigger);
+    });
+  });
 });

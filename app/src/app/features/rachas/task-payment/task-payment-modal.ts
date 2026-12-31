@@ -1,5 +1,17 @@
 import { HttpErrorResponse } from '@angular/common/http';
-import { Component, computed, inject, input, output, signal } from '@angular/core';
+import {
+  AfterViewChecked,
+  Component,
+  DestroyRef,
+  ElementRef,
+  HostListener,
+  computed,
+  inject,
+  input,
+  output,
+  signal,
+  viewChild
+} from '@angular/core';
 import { FormField, form, required, submit, validate } from '@angular/forms/signals';
 import { firstValueFrom } from 'rxjs';
 import { PaymentTasksApiService } from './payment-tasks-api.service';
@@ -39,8 +51,9 @@ function apiErrorMessage(err: unknown): string {
   templateUrl: './task-payment-modal.html',
   styleUrl: './task-payment-modal.css'
 })
-export class TaskPaymentModal {
+export class TaskPaymentModal implements AfterViewChecked {
   private readonly api = inject(PaymentTasksApiService);
+  private readonly destroyRef = inject(DestroyRef);
 
   readonly open = input<boolean>(false);
   readonly teamId = input.required<string>();
@@ -52,6 +65,10 @@ export class TaskPaymentModal {
 
   readonly saved = output<PaymentTaskItem>();
   readonly closed = output<void>();
+
+  private readonly panel = viewChild<ElementRef<HTMLElement>>('panel');
+  private triggerElement: HTMLElement | null = null;
+  private dialogActive = false;
 
   protected readonly taskOptions = PAYMENT_TASK_OPTIONS;
   private readonly model = signal<TaskPaymentModel>({ taskKey: '', note: '' });
@@ -80,10 +97,73 @@ export class TaskPaymentModal {
     });
   });
 
+  constructor() {
+    this.destroyRef.onDestroy(() => {
+      if (this.dialogActive) {
+        this.dialogActive = false;
+        this.restoreFocus();
+      }
+    });
+  }
+
+  ngAfterViewChecked(): void {
+    if (this.open() && !this.dialogActive) {
+      this.triggerElement = document.activeElement instanceof HTMLElement ? document.activeElement : null;
+      this.dialogActive = true;
+      const panelEl = this.panel()?.nativeElement;
+      const target = panelEl?.querySelector<HTMLElement>('button[aria-label="Fechar modal"]');
+      (target ?? this.focusables()[0] ?? panelEl)?.focus();
+    } else if (!this.open() && this.dialogActive) {
+      this.dialogActive = false;
+      this.restoreFocus();
+    }
+  }
+
+  @HostListener('document:keydown.escape')
+  protected onEscape(): void {
+    if (this.open()) this.close();
+  }
+
+  @HostListener('document:keydown', ['$event'])
+  protected onTab(event: Event): void {
+    const keyEvent = event as KeyboardEvent;
+    if (keyEvent.key !== 'Tab' || !this.open() || !this.dialogActive) return;
+    const panelEl = this.panel()?.nativeElement;
+    const items = this.focusables();
+    if (!panelEl || items.length === 0) return;
+    const active = document.activeElement;
+    const first = items[0];
+    const last = items[items.length - 1];
+    if (keyEvent.shiftKey && (active === first || !panelEl.contains(active))) {
+      keyEvent.preventDefault();
+      last.focus();
+    } else if (!keyEvent.shiftKey && (active === last || !panelEl.contains(active))) {
+      event.preventDefault();
+      first.focus();
+    }
+  }
+
+  private focusables(): HTMLElement[] {
+    const panelEl = this.panel()?.nativeElement;
+    if (!panelEl) return [];
+    const selector =
+      'a[href], button:not([disabled]), input:not([disabled]), select:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex="-1"])';
+    return Array.from(panelEl.querySelectorAll<HTMLElement>(selector)).filter(
+      (el) => el.getAttribute('aria-hidden') !== 'true'
+    );
+  }
+
+  private restoreFocus(): void {
+    const trigger = this.triggerElement;
+    this.triggerElement = null;
+    if (trigger && document.contains(trigger)) trigger.focus();
+  }
+
   protected close(): void {
     if (this.submitting()) return;
     this.model.set({ taskKey: '', note: '' });
     this.errorMessage.set('');
+    this.restoreFocus();
     this.closed.emit();
   }
 

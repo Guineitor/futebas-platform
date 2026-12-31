@@ -1,4 +1,16 @@
-import { Component, DestroyRef, computed, effect, inject, input, signal, untracked } from '@angular/core';
+import {
+  AfterViewChecked,
+  Component,
+  DestroyRef,
+  ElementRef,
+  computed,
+  effect,
+  inject,
+  input,
+  signal,
+  untracked,
+  viewChild
+} from '@angular/core';
 import { FormField, form, validate } from '@angular/forms/signals';
 import { LucideShuffle } from '@lucide/angular';
 import { Subscription, forkJoin } from 'rxjs';
@@ -21,16 +33,20 @@ import { SortearTimesApiService } from './sortear-times-api.service';
   templateUrl: './sortear-times.html',
   styleUrl: './sortear-times.css',
   host: {
-    '(document:keydown.escape)': 'onEscape()'
+    '(document:keydown.escape)': 'onEscape()',
+    '(document:keydown)': 'onTabKeydown($event)'
   }
 })
-export class SortearTimes {
+export class SortearTimes implements AfterViewChecked {
   readonly gameId = input.required<string>();
 
   private readonly api = inject(SortearTimesApiService);
   private readonly teamContext = inject(TeamContext);
   private readonly destroyRef = inject(DestroyRef);
   private requestSub: Subscription | null = null;
+  private readonly panel = viewChild<ElementRef<HTMLElement>>('panel');
+  private triggerElement: HTMLElement | null = null;
+  private dialogActive = false;
 
   readonly modalOpen = signal(false);
   readonly loading = signal(false);
@@ -68,11 +84,35 @@ export class SortearTimes {
         untracked(() => this.loadParticipants());
       }
     });
-    this.destroyRef.onDestroy(() => this.requestSub?.unsubscribe());
+    this.destroyRef.onDestroy(() => {
+      this.requestSub?.unsubscribe();
+      if (this.dialogActive) {
+        this.dialogActive = false;
+        this.restoreFocus();
+      }
+    });
+  }
+
+  ngAfterViewChecked(): void {
+    if (this.modalOpen() && !this.dialogActive) {
+      if (!this.triggerElement) {
+        this.triggerElement =
+          document.activeElement instanceof HTMLElement ? document.activeElement : null;
+      }
+      this.dialogActive = true;
+      const panelEl = this.panel()?.nativeElement;
+      const target = panelEl?.querySelector<HTMLElement>('button') ?? this.focusables()[0] ?? panelEl;
+      target?.focus();
+    } else if (!this.modalOpen() && this.dialogActive) {
+      this.dialogActive = false;
+      this.restoreFocus();
+    }
   }
 
   openModal(): void {
     if (!this.modalOpen()) {
+      this.triggerElement =
+        document.activeElement instanceof HTMLElement ? document.activeElement : null;
       this.modalOpen.set(true);
     }
   }
@@ -82,12 +122,50 @@ export class SortearTimes {
     this.requestSub?.unsubscribe();
     this.requestSub = null;
     this.loading.set(false);
+    if (this.dialogActive) {
+      this.dialogActive = false;
+      this.restoreFocus();
+    }
   }
 
   onEscape(): void {
     if (this.modalOpen()) {
       this.closeModal();
     }
+  }
+
+  onTabKeydown(event: Event): void {
+    const keyEvent = event as KeyboardEvent;
+    if (keyEvent.key !== 'Tab' || !this.modalOpen() || !this.dialogActive) return;
+    const panelEl = this.panel()?.nativeElement;
+    const items = this.focusables();
+    if (!panelEl || items.length === 0) return;
+    const active = document.activeElement;
+    const first = items[0];
+    const last = items[items.length - 1];
+    if (keyEvent.shiftKey && (active === first || !panelEl.contains(active))) {
+      keyEvent.preventDefault();
+      last.focus();
+    } else if (!keyEvent.shiftKey && (active === last || !panelEl.contains(active))) {
+      event.preventDefault();
+      first.focus();
+    }
+  }
+
+  private focusables(): HTMLElement[] {
+    const panelEl = this.panel()?.nativeElement;
+    if (!panelEl) return [];
+    const selector =
+      'a[href], button:not([disabled]), input:not([disabled]), select:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex="-1"])';
+    return Array.from(panelEl.querySelectorAll<HTMLElement>(selector)).filter(
+      (el) => el.getAttribute('aria-hidden') !== 'true'
+    );
+  }
+
+  private restoreFocus(): void {
+    const trigger = this.triggerElement;
+    this.triggerElement = null;
+    if (trigger && document.contains(trigger)) trigger.focus();
   }
 
   loadParticipants(): void {
@@ -114,7 +192,7 @@ export class SortearTimes {
     }).subscribe({
       next: ({ game, avulsos }) => {
         this.participants.set([
-          ...game.confirmed.map((person) => person.name),
+          ...(game.confirmed ?? []).map((person) => person.name),
           ...avulsos.map((avulso) => avulso.name)
         ]);
         this.startsAt.set(game.startsAt);

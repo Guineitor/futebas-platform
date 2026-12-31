@@ -1,11 +1,11 @@
 @if (open()) {
   <div class="modal-overlay">
     <div
+      #panel
       class="modal-panel"
       role="dialog"
       aria-modal="true"
       aria-labelledby="task-payment-title"
-      (keydown.escape)="close()"
     >
       <header class="modal-header">
         <h2 id="task-payment-title">Pagamento por tarefa</h2>

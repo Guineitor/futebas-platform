@@ -314,4 +314,71 @@ describe('SortearTimes', () => {
     fixture.detectChanges();
     expect(root().querySelector('[role="dialog"]')).toBeNull();
   });
+
+  it('game.confirmed nulo/indefinido não lança erro e usa avulsos', async () => {
+    buttonByText(root(), 'Sortear times')?.click();
+    fixture.detectChanges();
+    await fixture.whenStable();
+
+    httpMock
+      .expectOne('/api/teams/team-1/games/game-1')
+      .flush({ startsAt: STARTS_AT, confirmed: null });
+    httpMock
+      .expectOne('/api/teams/team-1/games/game-1/avulsos')
+      .flush({ avulsos: [{ name: 'Avulsa' }] });
+    fixture.detectChanges();
+    await fixture.whenStable();
+
+    expect(root().querySelector('[role="alert"]')).toBeNull();
+    expect(fixture.componentInstance.participants()).toEqual(['Avulsa']);
+  });
+
+  describe('foco, Esc, focus trap e restauração', () => {
+    it('abre com foco dentro do diálogo, Esc imediato fecha uma vez e devolve foco ao acionador', async () => {
+      const triggerBtn = buttonByText(root(), 'Sortear times')!;
+      triggerBtn.focus();
+      triggerBtn.click();
+      fixture.detectChanges();
+      await fixture.whenStable();
+
+      const dialog = root().querySelector('[role="dialog"]') as HTMLElement;
+      expect(dialog).not.toBeNull();
+      expect(dialog.contains(document.activeElement)).toBe(true);
+
+      const escapeSpy = vi.spyOn(fixture.componentInstance, 'onEscape');
+      document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
+      fixture.detectChanges();
+      await fixture.whenStable();
+
+      expect(escapeSpy).toHaveBeenCalledTimes(1);
+      expect(root().querySelector('[role="dialog"]')).toBeNull();
+      expect(document.activeElement).toBe(triggerBtn);
+      httpMock.expectOne('/api/teams/team-1/games/game-1');
+      httpMock.expectOne('/api/teams/team-1/games/game-1/avulsos');
+    });
+
+    it('Tab no último focável vai para o primeiro e Shift+Tab no primeiro vai para o último', async () => {
+      await openAndFlush(['Ana', 'Bia'], []);
+      const dialog = root().querySelector('[role="dialog"]') as HTMLElement;
+      const focusables = Array.from(
+        dialog.querySelectorAll<HTMLElement>(
+          'button:not([disabled]), select:not([disabled]), textarea:not([disabled])'
+        )
+      );
+      const first = focusables[0];
+      const last = focusables[focusables.length - 1];
+
+      last.focus();
+      document.dispatchEvent(
+        new KeyboardEvent('keydown', { key: 'Tab', bubbles: true, cancelable: true })
+      );
+      expect(document.activeElement).toBe(first);
+
+      first.focus();
+      document.dispatchEvent(
+        new KeyboardEvent('keydown', { key: 'Tab', shiftKey: true, bubbles: true, cancelable: true })
+      );
+      expect(document.activeElement).toBe(last);
+    });
+  });
 });
