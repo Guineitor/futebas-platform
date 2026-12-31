@@ -29,6 +29,8 @@ func RegisterRoutes(mux *http.ServeMux, h *Handler) {
 	mux.HandleFunc("GET /api/teams/{teamId}/monthly-fees", h.getMonthlyFees)
 	mux.HandleFunc("POST /api/teams/{teamId}/monthly-fees/{userId}/settle", h.settle)
 	mux.HandleFunc("POST /api/teams/{teamId}/monthly-fees/externals/{externalId}/settle", h.settleExternal)
+	mux.HandleFunc("POST /api/teams/{teamId}/monthly-fees/{userId}/reverse", h.reverse)
+	mux.HandleFunc("POST /api/teams/{teamId}/monthly-fees/externals/{externalId}/reverse", h.reverseExternal)
 }
 
 func (h *Handler) Routes() http.Handler {
@@ -126,6 +128,60 @@ func (h *Handler) settleExternal(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	res, err := h.svc.SettleExternal(r.Context(), r.PathValue("teamId"), r.PathValue("externalId"), userID, month)
+	if err != nil {
+		writeServiceError(w, err)
+		return
+	}
+	writeJSON(w, http.StatusOK, res)
+}
+
+func decodeReverseBody(w http.ResponseWriter, r *http.Request) (month, reason string, ok bool) {
+	data, err := io.ReadAll(http.MaxBytesReader(w, r.Body, 1<<20))
+	if err != nil {
+		writeError(w, http.StatusBadRequest, "VALIDATION_ERROR", "Corpo da requisição inválido.")
+		return "", "", false
+	}
+	if len(strings.TrimSpace(string(data))) == 0 {
+		return "", "", true
+	}
+	var body struct {
+		Month  string `json:"month"`
+		Reason string `json:"reason"`
+	}
+	if err := json.Unmarshal(data, &body); err != nil {
+		writeError(w, http.StatusBadRequest, "VALIDATION_ERROR", "Corpo da requisição inválido.")
+		return "", "", false
+	}
+	return body.Month, body.Reason, true
+}
+
+func (h *Handler) reverse(w http.ResponseWriter, r *http.Request) {
+	userID, ok := requestUserID(w, r)
+	if !ok {
+		return
+	}
+	month, reason, ok := decodeReverseBody(w, r)
+	if !ok {
+		return
+	}
+	res, err := h.svc.Reverse(r.Context(), r.PathValue("teamId"), r.PathValue("userId"), userID, month, reason)
+	if err != nil {
+		writeServiceError(w, err)
+		return
+	}
+	writeJSON(w, http.StatusOK, res)
+}
+
+func (h *Handler) reverseExternal(w http.ResponseWriter, r *http.Request) {
+	userID, ok := requestUserID(w, r)
+	if !ok {
+		return
+	}
+	month, reason, ok := decodeReverseBody(w, r)
+	if !ok {
+		return
+	}
+	res, err := h.svc.ReverseExternal(r.Context(), r.PathValue("teamId"), r.PathValue("externalId"), userID, month, reason)
 	if err != nil {
 		writeServiceError(w, err)
 		return

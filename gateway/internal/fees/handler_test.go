@@ -34,7 +34,7 @@ func newTestEnv(t *testing.T) *testEnv {
 	t.Helper()
 	repo := newFakeRepo()
 	day := 10
-	repo.teams[teamA] = &fakeTeam{frequency: "mensal", rent: 80000, dueDay: &day, weekday: "sábado",
+	repo.teams[teamA] = &fakeTeam{frequency: "mensal", rent: 80000, memberMonthlyFee: int64Ptr(20000), dueDay: &day, weekday: "sábado",
 		members: map[string]fakeMember{
 			uPres:  {"Ana", "presidente"},
 			uTreas: {"Bia", "tesoureira"},
@@ -119,9 +119,9 @@ func TestMonthlyFeesRateioExatoIdempotenteENovoMembro(t *testing.T) {
 		t.Fatalf("dueDate/fees inválidos: %+v", first)
 	}
 
-	// Divisão com resto por 7 membros sobre valor cheio de 60000.
+	// Fallback legado (sem memberMonthlyFee): divisão com resto por 7 sobre 60000.
 	day := 5
-	e.repo.teams["team7"] = &fakeTeam{frequency: "mensal", rent: 60000, dueDay: &day, weekday: "sábado",
+	e.repo.teams["team7"] = &fakeTeam{frequency: "mensal", rent: 60000, memberMonthlyFee: nil, dueDay: &day, weekday: "sábado",
 		members: map[string]fakeMember{}}
 	ids := []string{"u-01", "u-02", "u-03", "u-04", "u-05", "u-06", "u-07"}
 	for i, id := range ids {
@@ -147,15 +147,15 @@ func TestMonthlyFeesRateioExatoIdempotenteENovoMembro(t *testing.T) {
 	if len(again.Fees) != 4 || again.Fees[2].AmountCents != 12345 {
 		t.Fatalf("2ª geração reescreveu ou duplicou linhas: %+v", again.Fees)
 	}
-	// Novo membro entra depois do lote: recebe baseAmountCents atual sem alterar antigas.
+	// Novo membro entra depois do lote: recebe memberMonthlyFee fixo sem alterar antigas.
 	e.repo.teams[teamA].members["00000000-0000-0000-0000-0000000000aa"] = fakeMember{"Bruno", "membro"}
 	afterJoin := decodeFees(t, e.call(http.MethodGet, path, uMem1, nil))
-	if len(afterJoin.Fees) != 5 {
-		t.Fatalf("novo membro não gerou 1 linha: %d", len(afterJoin.Fees))
+	if len(afterJoin.Fees) != 5 || afterJoin.BaseAmountCents != 20000 || afterJoin.MonthlyTargetCents != 100000 {
+		t.Fatalf("novo membro não gerou lote com valor fixo: %+v", afterJoin)
 	}
 	for _, f := range afterJoin.Fees {
-		if f.UserID != nil && *f.UserID == "00000000-0000-0000-0000-0000000000aa" && f.AmountCents != 16000 {
-			t.Fatalf("novo membro deveria receber base atual 16000 (80000/5), veio %d", f.AmountCents)
+		if f.UserID != nil && *f.UserID == "00000000-0000-0000-0000-0000000000aa" && f.AmountCents != 20000 {
+			t.Fatalf("novo membro deveria receber valor fixo 20000, veio %d", f.AmountCents)
 		}
 	}
 }

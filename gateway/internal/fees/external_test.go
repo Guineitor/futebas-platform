@@ -8,23 +8,25 @@ import (
 	"time"
 )
 
-func TestRateioComExternosRestoEOrdemDeterministica(t *testing.T) {
+func TestValorFixoIgualParaMembroEExternosSemResto(t *testing.T) {
 	e := newTestEnv(t)
 	day := 10
-	e.repo.teams["mix"] = &fakeTeam{frequency: "mensal", rent: 80002, dueDay: &day,
-		members: map[string]fakeMember{"u-1": {"Ana", "membro"}}, // n=3: membro + 2 externos
+	e.repo.teams["mix"] = &fakeTeam{frequency: "mensal", rent: 80002, memberMonthlyFee: int64Ptr(25000), dueDay: &day,
+		members: map[string]fakeMember{"u-1": {"Ana", "membro"}}, // membro + 2 externos ativos
 		externals: map[string]fakeExternal{
 			"e-1": {"Ext 1", true}, "e-2": {"Ext 2", true}, "e-off": {"Inativo", false},
 		}}
-	// Precisa de membership para consultar: u-1 já é membro.
 	res := decodeFees(t, e.call(http.MethodGet, "/api/teams/mix/monthly-fees?month=2027-01", "u-1", nil))
-	if res.MonthlyTargetCents != 80002 || res.BaseAmountCents != 26667 || len(res.Fees) != 3 {
-		t.Fatalf("resumo com externo incorreto: %+v", res)
+	if res.MonthlyTargetCents != 75000 || res.BaseAmountCents != 25000 || len(res.Fees) != 3 {
+		t.Fatalf("resumo com valor fixo e externo incorreto: %+v", res)
 	}
 	amounts := map[string]int64{}
 	var sum int64
 	for _, f := range res.Fees {
 		sum += f.AmountCents
+		if f.AmountCents != 25000 {
+			t.Fatalf("mensalidade deveria ser fixa 25000 sem resto: %+v", f)
+		}
 		if f.IsExternal {
 			if f.ExternalID == nil || f.UserID != nil || f.Role != nil {
 				t.Fatalf("item de externo mal formado: %+v", f)
@@ -37,13 +39,32 @@ func TestRateioComExternosRestoEOrdemDeterministica(t *testing.T) {
 			amounts["u-1"] = f.AmountCents
 		}
 	}
-	if amounts["u-1"] != 26668 || amounts["e-1"] != 26667 || amounts["e-2"] != 26667 || sum != 80002 {
-		t.Fatalf("resto fora da ordem membros->externos: %v sum=%d", amounts, sum)
+	if amounts["u-1"] != 25000 || amounts["e-1"] != 25000 || amounts["e-2"] != 25000 || sum != 75000 {
+		t.Fatalf("valor fixo divergente: %v sum=%d", amounts, sum)
 	}
 	for _, f := range res.Fees {
 		if f.IsExternal && *f.ExternalID == "e-off" {
 			t.Fatal("externo inativo recebeu linha")
 		}
+	}
+}
+
+func TestFallbackLegadoRateioComRestoEOrdemDeterministica(t *testing.T) {
+	e := newTestEnv(t)
+	day := 10
+	e.repo.teams["legacy"] = &fakeTeam{frequency: "mensal", rent: 80002, memberMonthlyFee: nil, dueDay: &day,
+		members: map[string]fakeMember{"u-1": {"Ana", "membro"}},
+		externals: map[string]fakeExternal{
+			"e-1": {"Ext 1", true}, "e-2": {"Ext 2", true},
+		}}
+	res := decodeFees(t, e.call(http.MethodGet, "/api/teams/legacy/monthly-fees?month=2027-01", "u-1", nil))
+	amounts := map[string]int64{}
+	for _, f := range res.Fees {
+		amounts[itemSortID(f)] = f.AmountCents
+	}
+	if res.MonthlyTargetCents != 80002 || res.BaseAmountCents != 26667 ||
+		amounts["u-1"] != 26668 || amounts["e-1"] != 26667 || amounts["e-2"] != 26667 {
+		t.Fatalf("fallback legado com resto incorreto: %+v amounts=%v", res, amounts)
 	}
 }
 
@@ -57,9 +78,9 @@ func TestMesGeradoPreservaAntigasENovoRecebeBaseAtualComExternos(t *testing.T) {
 	}
 	e.repo.teams[teamA].members["00000000-0000-0000-0000-0000000000aa"] = fakeMember{"Novo", "membro"}
 	after := decodeFees(t, e.call(http.MethodGet, base, uPres, nil))
-	// n atual = 5 membros + 1 externo ativo = 6 -> base 13333; antigas seguem 20000.
-	if after.BaseAmountCents != 13333 || len(after.Fees) != 6 {
-		t.Fatalf("base atual/n esperados 13333/6: %+v", after)
+	// Valor fixo 20000: todos recebem 20000 e meta = 6 participantes atuais * 20000.
+	if after.BaseAmountCents != 20000 || after.MonthlyTargetCents != 120000 || len(after.Fees) != 6 {
+		t.Fatalf("base fixa/meta esperados 20000/120000: %+v", after)
 	}
 	amounts := map[string]int64{}
 	for _, f := range after.Fees {
@@ -70,14 +91,14 @@ func TestMesGeradoPreservaAntigasENovoRecebeBaseAtualComExternos(t *testing.T) {
 			t.Fatalf("linha antiga foi alterada: %+v", amounts)
 		}
 	}
-	if amounts["00000000-0000-0000-0000-0000000000e1"] != 13333 || amounts["00000000-0000-0000-0000-0000000000e2"] != 0 {
+	if amounts["00000000-0000-0000-0000-0000000000e1"] != 20000 || amounts["00000000-0000-0000-0000-0000000000e2"] != 0 {
 		t.Fatalf("linhas de novos externos incorretas: %+v", amounts)
 	}
 }
 
 func TestPaidCentsPreservaExMembroEExternoInativo(t *testing.T) {
 	e := newTestEnv(t)
-	e.repo.teams[teamA].rent = 125000 // 4 membros + 1 externo = 5 parcelas de 25000
+	e.repo.teams[teamA].memberMonthlyFee = int64Ptr(25000)
 	e.repo.teams[teamA].externals = map[string]fakeExternal{"ext-1": {"Zeca", true}}
 	base := "/api/teams/" + teamA + "/monthly-fees?month=2027-02"
 	decodeFees(t, e.call(http.MethodGet, base, uTreas, nil))
@@ -96,7 +117,8 @@ func TestPaidCentsPreservaExMembroEExternoInativo(t *testing.T) {
 	e.repo.teams[teamA].externals["ext-1"] = ext
 
 	res := decodeFees(t, e.call(http.MethodGet, base, uTreas, nil))
-	if res.MonthlyTargetCents != 125000 || res.PaidCents != 50000 || res.RemainingCents != 75000 || len(res.Fees) != 5 {
+	// Universo atual após saída: 3 membros e 0 externos ativos -> meta 75000; PAID histórico continua 50000.
+	if res.MonthlyTargetCents != 75000 || res.PaidCents != 50000 || res.RemainingCents != 25000 || len(res.Fees) != 5 {
 		t.Fatalf("P3-02: paidCents/histórico perdidos: %+v", res)
 	}
 	var foundExMember, foundExt bool
