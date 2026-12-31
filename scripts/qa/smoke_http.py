@@ -239,7 +239,8 @@ class Suite:
         st_m, tm, _ = self.req("POST", "/api/teams", {
             "name": "Racha Mensal QA", "kind": "racha_ancora", "rentAmountCents": 80000,
             "valorAvulsoCents": 2500, "weekday": "quarta-feira", "startTime": "20:00",
-            "venueName": "Arena QA", "welcomeText": "Bem-vindos", "paymentFrequency": "mensal", "paymentDueDay": 10
+            "venueName": "Arena QA", "welcomeText": "Bem-vindos", "paymentFrequency": "mensal", "paymentDueDay": 10,
+            "memberMonthlyFeeCents": 16000, "expectedMembers": 5
         }, token=P)
         T1 = tm["id"]
         inv = tm["inviteCode"]

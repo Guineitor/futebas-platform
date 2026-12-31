@@ -340,10 +340,25 @@ async function main() {
     const avulsoInputValue = await page.inputValue('#team-avulso-amount');
     const rentInputValue = await page.inputValue('#team-rent');
 
+    // Transição Lote 6 L1: antes do merge da FUT-44 (L2) o form ainda nao tem os inputs de
+    // memberMonthlyFeeCents/expectedMembers exigidos pelo backend FUT-37. Injeta no proxy de rota.
+    const hasMonthlyFeeInput = (await page.locator('#team-member-monthly-fee').count()) > 0;
+    if (!hasMonthlyFeeInput) {
+      await page.route('**/api/teams', async (route) => {
+        const req = route.request();
+        if (req.method() === 'POST') {
+          const body = req.postDataJSON() || {};
+          await route.continue({ postData: JSON.stringify({ ...body, memberMonthlyFeeCents: 16000, expectedMembers: 5 }) });
+        } else {
+          await route.continue();
+        }
+      });
+    }
     const [createResp] = await Promise.all([
       page.waitForResponse((r) => r.request().method() === 'POST' && r.url().endsWith('/api/teams'), { timeout: 20000 }),
       page.locator('app-create-racha-form button[type="submit"]').click(),
     ]);
+    if (!hasMonthlyFeeInput) await page.unroute('**/api/teams');
     const createdTeam = await createResp.json();
     T1 = createdTeam.id;
     monthlyInvite = createdTeam.inviteCode;
