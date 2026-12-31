@@ -316,6 +316,7 @@ describe('App shell MVP', () => {
     };
     await setField('#team-name', 'Racha Criado na Ajuste');
     await setField('#team-rent', '200,50');
+    await setField('#team-member-monthly-fee', '160,00');
 
     el(fixture).querySelector<HTMLButtonElement>('app-create-racha-form button[type="submit"]')?.click();
     await fixture.whenStable();

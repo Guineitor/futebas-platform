@@ -13,18 +13,43 @@
       <option value="coletivo">Coletivo</option>
     </select>
 
-    <label for="team-payment-frequency">Periodicidade do pagamento</label>
-    <select id="team-payment-frequency" [formField]="createForm.paymentFrequency">
-      <option value="diaria">Por pelada (diária)</option>
-      <option value="mensal">Mensal</option>
+    <label for="team-modality">Modalidade</label>
+    <select id="team-modality" [formField]="createForm.modality">
+      <option value="society">Society</option>
+      <option value="futsal">Futsal</option>
+      <option value="varzea">Várzea</option>
+      <option value="outros">Outros</option>
     </select>
 
-    @if (createModel().paymentFrequency === 'mensal') {
+    <label for="team-payment-frequency">Periodicidade do pagamento</label>
+    <select id="team-payment-frequency" [formField]="createForm.paymentFrequency">
+      <option value="mensal">Mensal</option>
+      <option value="diaria">Por pelada (diária)</option>
+    </select>
+
+    @if (createForm.paymentFrequency().value() === 'mensal') {
       <label for="team-payment-due-day">Dia de vencimento</label>
       <input id="team-payment-due-day" type="text" inputmode="numeric" placeholder="Ex.: 10" [formField]="createForm.paymentDueDay">
       @if (createForm.paymentDueDay().touched() && createForm.paymentDueDay().invalid()) {
         <p class="field-error">{{ createForm.paymentDueDay().errors()[0]?.message }}</p>
       }
+      <p class="due-preview" data-testid="first-due-preview">Primeiro vencimento: {{ firstDuePreview() }}</p>
+
+      <fieldset class="weekdays-fieldset">
+        <legend>Dias da semana do racha</legend>
+        <div class="weekdays-grid">
+          @for (dia of weekdayOptions; track dia.value) {
+            <label class="weekday-check" [for]="'weekday-' + dia.slug">
+              <input
+                [id]="'weekday-' + dia.slug"
+                type="checkbox"
+                [checked]="isWeekdaySelected(dia.value)"
+                (change)="toggleWeekday(dia.value, $event)">
+              <span>{{ dia.label }}</span>
+            </label>
+          }
+        </div>
+      </fieldset>
     }
 
     <div class="two-cols">
@@ -50,10 +75,26 @@
     <label for="team-venue">Quadra / local</label>
     <input id="team-venue" type="text" [formField]="createForm.venueName" placeholder="Ex.: Arena Central">
 
-    <label for="team-rent">Aluguel (R$)</label>
+    <label for="team-rent">{{ isMensal() ? 'Valor mensal da quadra (R$)' : 'Aluguel (R$)' }}</label>
     <input id="team-rent" type="text" inputmode="decimal" [formField]="createForm.rentAmount">
     @if (createForm.rentAmount().touched() && createForm.rentAmount().invalid()) {
       <p class="field-error">{{ createForm.rentAmount().errors()[0]?.message }}</p>
+    }
+
+    @if (createForm.paymentFrequency().value() === 'mensal') {
+      <label for="team-member-monthly-fee">Mensalidade por mensalista (R$)</label>
+      <input id="team-member-monthly-fee" type="text" inputmode="decimal" placeholder="0,00" [formField]="createForm.memberMonthlyFee">
+      <small class="field-hint">Mensalidade única por pessoa, igual para todas (inclusive mensalistas externas), e cobre todos os dias escolhidos.</small>
+      @if (createForm.memberMonthlyFee().touched() && createForm.memberMonthlyFee().invalid()) {
+        <p class="field-error">{{ createForm.memberMonthlyFee().errors()[0]?.message }}</p>
+      }
+
+      <label for="team-expected-members">Expectativa de mensalistas</label>
+      <input id="team-expected-members" type="text" inputmode="numeric" [formField]="createForm.expectedMembers">
+      <small class="field-hint">Referência de planejamento do grupo; não altera o valor individual por pessoa.</small>
+      @if (createForm.expectedMembers().touched() && createForm.expectedMembers().invalid()) {
+        <p class="field-error">{{ createForm.expectedMembers().errors()[0]?.message }}</p>
+      }
     }
 
     <label for="team-avulso-amount">Valor de avulso (R$)</label>
