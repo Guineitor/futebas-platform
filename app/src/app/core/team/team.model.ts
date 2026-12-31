@@ -4,6 +4,8 @@ export type TeamKind = 'racha_ancora' | 'coletivo';
 
 export type PaymentFrequency = 'diaria' | 'mensal';
 
+export type Modality = 'society' | 'futsal' | 'varzea' | 'outros';
+
 export interface Team {
   id: string;
   name: string;
@@ -20,6 +22,12 @@ export interface Team {
   paymentFrequency?: PaymentFrequency;
   paymentDueDay?: number | null;
   valorAvulsoCents?: number;
+  modality?: Modality;
+  weekdays?: string[];
+  memberMonthlyFeeCents?: number | null;
+  expectedMembers?: number | null;
+  originTeamId?: string | null;
+  lockedAt?: string | null;
 }
 
 export interface Member {
@@ -41,6 +49,34 @@ export interface CreateTeamRequest {
   paymentFrequency?: PaymentFrequency;
   paymentDueDay?: number | null;
   valorAvulsoCents?: number;
+  memberMonthlyFeeCents?: number;
+  expectedMembers?: number;
+  modality?: Modality;
+  weekdays?: string[];
+}
+
+export interface UpdateTeamConfigRequest {
+  memberMonthlyFeeCents?: number;
+  rentAmountCents?: number;
+  valorAvulsoCents?: number;
+  expectedMembers?: number;
+  paymentDueDay?: number;
+  weekdays?: string[];
+  modality?: Modality;
+  applyToCurrentMonth?: boolean;
+}
+
+export interface SwitchFrequencyRequest {
+  paymentFrequency: PaymentFrequency;
+  rentAmountCents?: number;
+  memberMonthlyFeeCents?: number;
+  expectedMembers?: number;
+  paymentDueDay?: number;
+  weekdays?: string[];
+  weekday?: string;
+  startTime?: string;
+  valorAvulsoCents?: number;
+  modality?: Modality;
 }
 
 export interface JoinTeamRequest {

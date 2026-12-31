@@ -8,9 +8,11 @@ import {
   Member,
   MembersResponse,
   Role,
+  SwitchFrequencyRequest,
   Team,
   TeamsResponse,
-  UpdateRoleRequest
+  UpdateRoleRequest,
+  UpdateTeamConfigRequest
 } from './team.model';
 
 @Service()
@@ -53,6 +55,18 @@ export class TeamApiService {
     const body: UpdateRoleRequest = { role };
     return this.http.patch<Member>(
       `${this.baseUrl}/${teamId}/members/${userId}/role`,
+      body,
+      { headers: this.headers() }
+    );
+  }
+
+  updateTeamConfig(teamId: string, body: UpdateTeamConfigRequest): Observable<Team> {
+    return this.http.patch<Team>(`${this.baseUrl}/${teamId}`, body, { headers: this.headers() });
+  }
+
+  switchTeamFrequency(teamId: string, body: SwitchFrequencyRequest): Observable<Team> {
+    return this.http.post<Team>(
+      `${this.baseUrl}/${teamId}/switch-frequency`,
       body,
       { headers: this.headers() }
     );
