@@ -121,7 +121,7 @@ async function api(method, urlPath, body, token) {
 
 async function registerApi(localName) {
   const email = `${localName}.${Date.now()}.${Math.floor(Math.random() * 9999)}@example.com`;
-  const r = await api('POST', '/auth/email/register', { email, password: PASSWORD, name: 'Nome Via API' });
+  const r = await api('POST', '/auth/email/register', { email, password: PASSWORD, name: localName });
   if (r.status !== 200 || !r.body?.accessToken) throw new Error(`registerApi falhou: ${r.status} ${JSON.stringify(r.body)}`);
   return { ...r.body, email };
 }
