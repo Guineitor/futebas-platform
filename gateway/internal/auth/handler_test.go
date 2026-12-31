@@ -11,6 +11,7 @@ import (
 	"math/big"
 	"net/http"
 	"net/http/httptest"
+	"strings"
 	"sync"
 	"testing"
 	"time"
@@ -352,6 +353,77 @@ func TestAuthErrorRules(t *testing.T) {
 	againUser := decodeAuthResp(t, oauthLoginAgain)
 	if againUser.User.ID != oauthUser.User.ID {
 		t.Fatalf("usuário OAuth recorrente deveria manter ID: %s != %s", againUser.User.ID, oauthUser.User.ID)
+	}
+}
+
+func TestRegisterName(t *testing.T) {
+	h := newTestHandler(t, OAuthConfig{}, "")
+
+	rec := doRequest(h, "POST", "/auth/email/register", "", []byte(`{"email":"gui@example.com","password":"senha12345","name":"  Guilherme Teste  "}`))
+	if rec.Code != http.StatusOK {
+		t.Fatalf("register com name status = %d, body = %s", rec.Code, rec.Body.String())
+	}
+	reg := decodeAuthResp(t, rec)
+	if reg.User.Name != "Guilherme Teste" {
+		t.Fatalf("name trim esperado %q, veio %q", "Guilherme Teste", reg.User.Name)
+	}
+	me := doRequest(h, "GET", "/auth/me", reg.AccessToken, nil)
+	if me.Code != http.StatusOK {
+		t.Fatalf("me status = %d, body = %s", me.Code, me.Body.String())
+	}
+	var meBody struct {
+		User struct {
+			Name string `json:"name"`
+		} `json:"user"`
+	}
+	if err := json.Unmarshal(me.Body.Bytes(), &meBody); err != nil || meBody.User.Name != "Guilherme Teste" {
+		t.Fatalf("me name inesperado: %s", me.Body.String())
+	}
+
+	for email, payload := range map[string]string{
+		"semname@example.com": `{"email":"semname@example.com","password":"senha12345"}`,
+		"vazio@example.com":   `{"email":"vazio@example.com","password":"senha12345","name":"   "}`,
+		"utf8@example.com":    `{"email":"utf8@example.com","password":"senha12345","name":"` + strings.Repeat("é", 40) + `"}`,
+	} {
+		rec := doRequest(h, "POST", "/auth/email/register", "", []byte(payload))
+		if rec.Code != http.StatusOK {
+			t.Fatalf("register %s status = %d, body = %s", email, rec.Code, rec.Body.String())
+		}
+		got := decodeAuthResp(t, rec).User.Name
+		want := strings.Split(email, "@")[0]
+		if email == "utf8@example.com" {
+			want = strings.Repeat("é", 40)
+		}
+		if got != want {
+			t.Fatalf("register %s name = %q, esperado %q", email, got, want)
+		}
+	}
+
+	for _, tc := range []struct {
+		email string
+		name  string
+	}{
+		{"umchar@example.com", "A"},
+		{"umchartrim@example.com", " A "},
+		{"oitum@example.com", strings.Repeat("a", 81)},
+	} {
+		payload, _ := json.Marshal(map[string]string{"email": tc.email, "password": "senha12345", "name": tc.name})
+		bad := doRequest(h, "POST", "/auth/email/register", "", payload)
+		if bad.Code != http.StatusBadRequest {
+			t.Fatalf("name inválido (%q) status = %d, esperado 400", tc.name, bad.Code)
+		}
+		if code, _ := decodeErrorCode(t, bad); code != "VALIDATION_ERROR" {
+			t.Fatalf("name inválido code = %s, esperado VALIDATION_ERROR", code)
+		}
+		login := doRequest(h, "POST", "/auth/email/login", "", []byte(fmt.Sprintf(`{"email":%q,"password":"senha12345"}`, tc.email)))
+		if login.Code != http.StatusUnauthorized {
+			t.Fatalf("usuário com name inválido não deveria ter sido persistido, login status = %d", login.Code)
+		}
+	}
+
+	boundary, _ := json.Marshal(map[string]string{"email": "max80@example.com", "password": "senha12345", "name": strings.Repeat("a", 80)})
+	if rec := doRequest(h, "POST", "/auth/email/register", "", boundary); rec.Code != http.StatusOK {
+		t.Fatalf("name com 80 runas deveria ser aceito, status = %d", rec.Code)
 	}
 }
 

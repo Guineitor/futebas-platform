@@ -41,6 +41,11 @@ paths:
               properties:
                 email: { type: string, format: email }
                 password: { type: string, minLength: 8 }
+                name:
+                  type: string
+                  minLength: 2
+                  maxLength: 80
+                  description: "Opcional. Aparada (trim) antes de validar e salvar (2 a 80 caracteres). Quando omitida ou vazia após trim, usa como fallback o prefixo do e-mail antes do '@'."
       responses:
         "200":
           description: Par de tokens emitido
