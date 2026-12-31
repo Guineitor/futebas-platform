@@ -1,7 +1,7 @@
 # Issue CORR3-FE — `AuthService.refresh()` só limpa sessão quando refresh é inválido (401/400), preservando em erro de rede/5xx
 
 - **ID:** `CORR3-FE` (executa `P3-10`)
-- **Status:** Pronta para execução
+- **Status:** Concluída (mergeada na `main` em 2026-12-31)
 - **Severidade:** P3 (perda de sessão válida de 7 dias em instabilidade/restart do gateway)
 - **Agente responsável:** `frontend-angular`
 - **Origem:** `docs/arch/issues/p3-10-refresh-limpa-sessao-em-erro-de-rede.md` — evidência **estática** por leitura (`app/src/app/core/auth/auth.service.ts:86-89` chama `clearSession()` em qualquer erro). Exige prova por teste unitário nesta correção.

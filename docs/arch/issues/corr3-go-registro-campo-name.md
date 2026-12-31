@@ -1,7 +1,7 @@
 # Issue CORR3-GO — Registro por e-mail persiste e devolve `name` enviado no formulário
 
 - **ID:** `CORR3-GO` (executa `P3-09`)
-- **Status:** Pronta para execução
+- **Status:** Concluída (mergeada na `main` em 2026-12-31)
 - **Severidade:** P3
 - **Agente responsável:** `go-developer`
 - **Origem:** `docs/arch/issues/p3-09-registro-ignora-campo-name.md` (reproduzido em HTTP direto, proxy Angular e navegador real: UI envia `"name": "Guilherme Teste"`, backend salva prefixo do e-mail).

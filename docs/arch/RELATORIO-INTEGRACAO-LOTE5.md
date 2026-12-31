@@ -159,3 +159,22 @@ Antes de mandar implementar, responda só as decisões de produto da seção 6 (
 - **Lote Corr-2 (P2 — reservas e RSVP):** `P2-04` (`ensure-next` com lista aberta) + `P2-01` (RSVP diário alinhado ao `nextGameChange`) — tocam fluxos de reserva/acoplamento de Jogos.
 - **Lote Corr-3 (P2 — externos):** `P2-02` + `P2-03` (backend `team/externals`, histórico e re-vínculo de RSVP) + eventual decisão B5 diário.
 - **Lote Corr-4 (P3 — qualidade):** `P3-09` (`name` registro), `P3-08` (foco/Esc modais, já tem issue e evidência), `P3-10` (refresh 5xx), `P3-07` (lock `CreateGame`), mais notas menores já registradas (`note > 200` spec, mensagens `membersResource.error`).
+
+---
+
+## 10. Adendo factual — encerramento das correções (2026-12-31)
+
+As 3 levas de correção derivadas dos problemas confirmados foram implementadas, revisadas por QA isolado (parecer `APROVADO` em cada lane) e mergeadas localmente na `main` (sem push):
+
+- **Lote Corr-1 (P1 e RBAC financeiro):** merges `44c94eb`, `8aa54bd`, `0fc2777`. Entregues: UI para presidente promover/rebaixar tesoureira e baixa mensal por presidente (`P1-01`); rateio por jogo bloqueado no mensal com `422 MONTHLY_USE_MONTHLY_FEES` e Caixa filtrado em `upcoming=true` com orientação mensal (`P1-02`); baixas creditando saldo do ledger; proteção do último presidente (`409 LAST_PRESIDENT_REQUIRED`).
+- **Lote Corr-2 (P2 reservas, externos e RSVP):** merges `99bb82a`, `c893b31`, `5ecb093`. Entregues: exclusão de externo preservando `PENDING` passados (`P2-02`); recriação de externo com mesmo apelido re-vinculando RSVP futuro confirmado (`P2-03`); `ensure-next` mensal alinhado à janela de vencimento em America/Bahia e corte da lista do mensal em `starts_at` (diária mantida em 48h) (`P2-04` + decisões PO, migration `006`); RSVP exibido no primeiro jogo persistido alvo (`nextTargetGameId`/`isNextTarget`) e textos de `LIST_CLOSED`/fechamento por frequência (`P2-01`).
+- **Lote Corr-3 (P3 qualidade):** merges `5297f31`, `5b23d1e`, `fba2af1` (mais `a783429` ajustando o helper `registerApi` do E2E para enviar `name` único, já que o backend passou a persistir `name`). Entregues: `name` opcional no registro por e-mail com trim, 2..80 runas, fallback prefixo do e-mail e OpenAPI atualizado (`P3-09`); `AuthService.refresh()` limpando sessão apenas em HTTP 401, preservando tokens em erro de rede (`status 0`) e `5xx` (`P3-10`); foco inicial dentro de `[role="dialog"]`, `Esc` imediato, focus trap Tab/Shift+Tab, restauração de foco e `game.confirmed ?? []` nos modais `TaskPaymentModal` e `SortearTimes` (`P3-08`).
+- Ajuste de harness registrado em `76e88c1` (`waitFor` ao abrir "Nova data") e `a783429` (nomes únicos em `registerApi`).
+
+### Verificação final na `main` local (commit base `fba2af1`, antes apenas do commit documental)
+- **Go (Postgres 16 real descartável):** `gofmt`, `go vet`, `go build` OK; `go test -p 1 ./... -count=1` exit 0, **0 FAIL, 0 SKIP**.
+- **Angular:** `npm run test:run` **288/288 testes passaram** (39 arquivos); `npm run build` concluído (somente warnings pré-existentes de budget).
+- **Integração completa (`scripts/qa-integration.sh`):** **`total: 120, passed: 120, bug_reproduced: 0, failed: 0, failed_infra: 0, skipped: 0`**, `infraFailed: false`, `ALLOWLIST_RESULT: PASS`. JSON: `/tmp/futebas-it-main-corr3/results.json`.
+
+### Mantidos fora de escopo por decisão de produto (PO)
+Avulso no diário (`422 AVULSO_ONLY_MONTHLY` mantido), recálculo A1 de cotas no meio do mês, múltiplas tarefas A4 (upsert mantido), logout forçado em 1h (refresh 7d mantido), `P3-06` e `P3-07`. OAuth Google/Apple real e Stripe/webhook não foram testados.

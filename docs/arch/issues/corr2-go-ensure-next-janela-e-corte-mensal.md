@@ -1,7 +1,7 @@
 # Issue CORR2-GO — `ensure-next` mensal alinhado à janela de vencimento e lista do mensal aberta até o início do jogo
 
 - **ID:** `CORR2-GO` (executa `P2-04` + decisão PO de janela de vencimento e corte mensal em `starts_at`)
-- **Status:** Pronta para execução
+- **Status:** Concluída (mergeada na `main` em 2026-12-31)
 - **Severidade:** P1/P2 (P2-04 é P2; janela/corte impactam reserva principal do mensal)
 - **Agente responsável:** `go-developer`
 - **Origem:** `docs/arch/issues/p2-04-ensure-next-gera-jogo-com-corte-48h-vencido.md` e decisões PO de 2026-12-30 (lote Corr-1 já entrou na `main` com migration `005`; esta issue usa migration `006`).

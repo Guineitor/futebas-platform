@@ -1,7 +1,7 @@
 # Issue CORR1-GO — RBAC financeiro presidente+tesoureira, bloqueio de rateio por jogo no mensal e saldo do ledger nas baixas
 
 - **ID:** `CORR1-GO` (absorve escopo BE de `P1-02`, parte BE/RBAC de `P1-01` e decisão de PO de saldo do Caixa)
-- **Status:** Pronta para execução
+- **Status:** Concluída (mergeada na `main` em 2026-12-31)
 - **Severidade:** P1
 - **Agente responsável:** `go-developer`
 - **Origem:** `docs/arch/RELATORIO-INTEGRACAO-LOTE5.md` §4/§6 e decisões de PO de 2026-12-30. Runbook obrigatório: `docs/arch/QA-INTEGRACAO.md`.

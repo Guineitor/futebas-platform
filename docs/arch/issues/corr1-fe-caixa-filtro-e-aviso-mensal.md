@@ -1,7 +1,7 @@
 # Issue CORR1-FE-CAIXA — Caixa sem rateio por jogo no mensal, seletor upcoming=true e RBAC presidente+tesoureira
 
 - **ID:** `CORR1-FE-CAIXA` (parte FE de `P1-02` + alinhamento RBAC Caixa)
-- **Status:** Pronta para execução
+- **Status:** Concluída (mergeada na `main` em 2026-12-31)
 - **Severidade:** P1
 - **Agente responsável:** `frontend-angular`
 - **Origem:** `docs/arch/issues/p1-02-caixa-cobra-aluguel-mensal-por-jogo.md` (Caixa chamava `GET /games` sem `upcoming=true`, selecionava `games[0]` que pode ser jogo passado e permitia "Gerar rateio" no mensal) + decisão PO: backend bloqueia `GenerateCharges` no mensal com `422 MONTHLY_USE_MONTHLY_FEES` e passa a aceitar `presidente` OU `tesoureira` nas ações do ledger.

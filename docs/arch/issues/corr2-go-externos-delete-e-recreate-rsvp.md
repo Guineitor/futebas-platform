@@ -1,7 +1,7 @@
 # Issue CORR2-GO-EXT — Excluir externo preserva PENDING passado e recriar mesmo apelido re-vincula RSVP futuro confirmado
 
 - **ID:** `CORR2-GO-EXT` (executa `P2-02` + `P2-03` juntos, pois ambos vivem em `externals_repo.go`)
-- **Status:** Pronta para execução
+- **Status:** Concluída (mergeada na `main` em 2026-12-31)
 - **Severidade:** P2
 - **Agente responsável:** `go-developer`
 - **Origem:** `docs/arch/issues/p2-02-delete-externo-apaga-pending-meses-passados.md` e `docs/arch/issues/p2-03-recriar-externo-mesmo-nickname-rsvp-declined.md` (ambos reproduzidos via HTTP/SQL real).

@@ -1,7 +1,7 @@
 # Issue CORR3-FE-MODAIS — Foco inicial, focus trap, Esc imediato e restauração de foco nos modais `TaskPaymentModal` e `SortearTimes`
 
 - **ID:** `CORR3-FE-MODAIS` (executa `P3-08`)
-- **Status:** Pronta para execução
+- **Status:** Concluída (mergeada na `main` em 2026-12-31)
 - **Severidade:** P3 (acessibilidade de teclado exigida por `app/AGENTS.md`: "modais fecháveis com Esc")
 - **Agente responsável:** `frontend-angular`
 - **Origem:** `docs/arch/issues/p3-08-foco-inicial-modais-tarefa-sorteio.md` + evidência E2E em Chromium real: após abrir `TaskPaymentModal`, `activeElement` ficou no botão acionador (`focusInsideDialogOnOpen: false`) e Escape imediato não fechou (`modalClosedByImmediateEscape: false`) porque `(keydown.escape)` está em `div.modal-panel` (`task-payment-modal.html:8`).

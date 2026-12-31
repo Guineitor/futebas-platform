@@ -1,7 +1,7 @@
 # Issue CORR1-FE-ROLE — UI para presidente gerenciar papel de membros (promover tesoureira) e baixa por presidente na Home Racha
 
 - **ID:** `CORR1-FE-ROLE` (executa parte FE de `P1-01` e alinha `canSettleMonthly` à decisão PO)
-- **Status:** Pronta para execução
+- **Status:** Concluída (mergeada na `main` em 2026-12-31)
 - **Severidade:** P1
 - **Agente responsável:** `frontend-angular`
 - **Origem:** `docs/arch/issues/p1-01-sem-ui-promover-tesoureira.md` (reproduzido em E2E real) + decisão PO de 2026-12-30: backend `fees`/`ledger` passa a aceitar `presidente` OU `tesoureira`, e `UpdateRole` rejeita rebaixar o último presidente com `409 LAST_PRESIDENT_REQUIRED`.

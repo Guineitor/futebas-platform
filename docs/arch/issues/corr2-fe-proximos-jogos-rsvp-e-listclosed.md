@@ -1,7 +1,7 @@
 # Issue CORR2-FE — `ProximosJogos` mostra RSVP no alvo real (`nextGameChange`) e textos de fechamento coerentes por frequência
 
 - **ID:** `CORR2-FE` (executa `P2-01` + alinhamento de rótulos ao corte mensal decidido pelo PO)
-- **Status:** Pronta para execução
+- **Status:** Concluída (mergeada na `main` em 2026-12-31)
 - **Severidade:** P2
 - **Agente responsável:** `frontend-angular`
 - **Origem:** `docs/arch/issues/p2-01-rsvp-diario-sumiu-projecao-antes-persistido.md` (reproduzido em Chromium real com `attendButtonsPerCard: [0, 0]`) e decisão PO: mensal fecha lista em `startsAt`, diária mantém 48h.
