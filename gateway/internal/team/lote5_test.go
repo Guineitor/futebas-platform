@@ -11,7 +11,7 @@ func TestValorAvulsoCentsDefaultCustomizadoENegativo(t *testing.T) {
 	env := newTestEnv(t)
 	owner := env.newUser("Ana")
 
-	rec := env.do(http.MethodPost, "/api/teams", owner.token, `{"name":"Racha Default","kind":"coletivo","rentAmountCents":10000}`)
+	rec := env.do(http.MethodPost, "/api/teams", owner.token, `{"name":"Racha Default","kind":"coletivo","rentAmountCents":10000,"paymentFrequency":"diaria"}`)
 	if rec.Code != http.StatusCreated {
 		t.Fatalf("criar default: %d %s", rec.Code, rec.Body.String())
 	}
@@ -25,7 +25,7 @@ func TestValorAvulsoCentsDefaultCustomizadoENegativo(t *testing.T) {
 		t.Fatalf("campos novos devem aparecer no JSON: %s", rec.Body.String())
 	}
 
-	rec = env.do(http.MethodPost, "/api/teams", owner.token, `{"name":"Racha Avulso","kind":"racha_ancora","rentAmountCents":80000,"valorAvulsoCents":2500}`)
+	rec = env.do(http.MethodPost, "/api/teams", owner.token, `{"name":"Racha Avulso","kind":"racha_ancora","rentAmountCents":80000,"valorAvulsoCents":2500,"paymentFrequency":"diaria"}`)
 	if rec.Code != http.StatusCreated || decodeTeam(t, rec.Body.String()).ValorAvulsoCents != 2500 {
 		t.Fatalf("valorAvulsoCents=2500 não persistiu: %d %s", rec.Code, rec.Body.String())
 	}

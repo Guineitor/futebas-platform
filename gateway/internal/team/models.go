@@ -16,6 +16,11 @@ const (
 
 	PaymentFrequencyDiaria = "diaria"
 	PaymentFrequencyMensal = "mensal"
+
+	ModalitySociety = "society"
+	ModalityFutsal  = "futsal"
+	ModalityVarzea  = "varzea"
+	ModalityOutros  = "outros"
 )
 
 var ErrInviteCodeTaken = errors.New("invite_code já existe")
@@ -31,22 +36,28 @@ func (e *Error) Error() string { return e.Code + ": " + e.Message }
 
 // Team corresponde ao schema Team do OpenAPI; Role é o papel da usuária autenticada.
 type Team struct {
-	ID               string          `json:"id"`
-	Name             string          `json:"name"`
-	Kind             string          `json:"kind"`
-	Weekday          string          `json:"weekday"`
-	StartTime        string          `json:"startTime"`
-	VenueName        string          `json:"venueName"`
-	RentAmountCents  int64           `json:"rentAmountCents"`
-	WelcomeText      string          `json:"welcomeText"`
-	InviteCode       string          `json:"inviteCode"`
-	PaymentFrequency string          `json:"paymentFrequency"`
-	PaymentDueDay    *int            `json:"paymentDueDay"`
-	ValorAvulsoCents int64           `json:"valorAvulsoCents"`
-	BallHolder       *BallHolderInfo `json:"ballHolder"`
-	Role             string          `json:"role"`
-	CreatedBy        string          `json:"createdBy"`
-	CreatedAt        time.Time       `json:"createdAt"`
+	ID                    string          `json:"id"`
+	Name                  string          `json:"name"`
+	Kind                  string          `json:"kind"`
+	Weekday               string          `json:"weekday"`
+	StartTime             string          `json:"startTime"`
+	VenueName             string          `json:"venueName"`
+	RentAmountCents       int64           `json:"rentAmountCents"`
+	WelcomeText           string          `json:"welcomeText"`
+	InviteCode            string          `json:"inviteCode"`
+	PaymentFrequency      string          `json:"paymentFrequency"`
+	PaymentDueDay         *int            `json:"paymentDueDay"`
+	Modality              string          `json:"modality"`
+	Weekdays              []string        `json:"weekdays"`
+	MemberMonthlyFeeCents *int64          `json:"memberMonthlyFeeCents"`
+	ExpectedMembers       *int            `json:"expectedMembers"`
+	OriginTeamID          *string         `json:"originTeamId"`
+	LockedAt              *time.Time      `json:"lockedAt"`
+	ValorAvulsoCents      int64           `json:"valorAvulsoCents"`
+	BallHolder            *BallHolderInfo `json:"ballHolder"`
+	Role                  string          `json:"role"`
+	CreatedBy             string          `json:"createdBy"`
+	CreatedAt             time.Time       `json:"createdAt"`
 }
 
 // BallHolderInfo identifica o membro ou externo responsável atual pela bola.
@@ -67,16 +78,20 @@ type Member struct {
 
 // CreateTeamInput carrega dados já validados para criação do time.
 type CreateTeamInput struct {
-	Name             string
-	Kind             string
-	Weekday          string
-	StartTime        string
-	VenueName        string
-	RentAmountCents  int64
-	WelcomeText      string
-	PaymentFrequency string
-	PaymentDueDay    *int
-	ValorAvulsoCents int64 `json:"valorAvulsoCents"`
+	Name                  string
+	Kind                  string
+	Weekday               string
+	StartTime             string
+	VenueName             string
+	RentAmountCents       int64
+	WelcomeText           string
+	PaymentFrequency      string
+	PaymentDueDay         *int
+	Modality              string
+	Weekdays              []string
+	MemberMonthlyFeeCents *int64
+	ExpectedMembers       *int
+	ValorAvulsoCents      int64 `json:"valorAvulsoCents"`
 }
 
 var ErrBallHolderTargetNotInTeam = errors.New("responsável pela bola não pertence ao time")

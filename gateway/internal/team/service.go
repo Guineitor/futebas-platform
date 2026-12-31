@@ -70,11 +70,9 @@ func (s *Service) Create(ctx context.Context, userID string, in CreateTeamInput)
 		return nil, validationError("welcomeText deve ter no máximo 500 caracteres.")
 	}
 
-	freq, dueDay, err := normalizePaymentPeriodicity(in.PaymentFrequency, in.PaymentDueDay)
-	if err != nil {
+	if err := normalizeCreateConfig(&in); err != nil {
 		return nil, err
 	}
-	in.PaymentFrequency, in.PaymentDueDay = freq, dueDay
 
 	for range 3 {
 		code, err := newInviteCode()
@@ -86,6 +84,8 @@ func (s *Service) Create(ctx context.Context, userID string, in CreateTeamInput)
 			VenueName: in.VenueName, RentAmountCents: in.RentAmountCents, WelcomeText: in.WelcomeText,
 			InviteCode: code, CreatedBy: userID,
 			PaymentFrequency: in.PaymentFrequency, PaymentDueDay: in.PaymentDueDay,
+			Modality: in.Modality, Weekdays: in.Weekdays,
+			MemberMonthlyFeeCents: in.MemberMonthlyFeeCents, ExpectedMembers: in.ExpectedMembers,
 			ValorAvulsoCents: in.ValorAvulsoCents,
 		})
 		if errors.Is(err, ErrInviteCodeTaken) {
@@ -102,13 +102,13 @@ func (s *Service) Create(ctx context.Context, userID string, in CreateTeamInput)
 
 func normalizePaymentPeriodicity(freq string, dueDay *int) (string, *int, error) {
 	if freq == "" {
-		freq = PaymentFrequencyDiaria
+		freq = PaymentFrequencyMensal
 	}
 	if freq != PaymentFrequencyDiaria && freq != PaymentFrequencyMensal {
 		return "", nil, validationError("paymentFrequency deve ser diaria ou mensal.")
 	}
-	if dueDay != nil && (*dueDay < 1 || *dueDay > 28) {
-		return "", nil, validationError("paymentDueDay deve estar entre 1 e 28.")
+	if dueDay != nil && (*dueDay < 1 || *dueDay > 31) {
+		return "", nil, validationError("paymentDueDay deve estar entre 1 e 31.")
 	}
 	if freq == PaymentFrequencyMensal {
 		if dueDay == nil {
@@ -124,6 +124,9 @@ func (s *Service) ListByUser(ctx context.Context, userID string) ([]Team, error)
 	if teams == nil && err == nil {
 		teams = []Team{}
 	}
+	for i := range teams {
+		ensureTeamDefaults(&teams[i])
+	}
 	return teams, err
 }
 
@@ -135,6 +138,7 @@ func (s *Service) GetForMember(ctx context.Context, teamID, userID string) (*Tea
 	if t == nil {
 		return nil, &Error{Status: http.StatusForbidden, Code: "FORBIDDEN", Message: "Você não é membra deste time."}
 	}
+	ensureTeamDefaults(t)
 	return t, nil
 }
 
@@ -155,6 +159,7 @@ func (s *Service) Join(ctx context.Context, userID, inviteCode string) (*Team, e
 		return nil, err
 	}
 	t.Role = role
+	ensureTeamDefaults(t)
 	return t, nil
 }
 

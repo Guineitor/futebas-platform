@@ -121,9 +121,15 @@ func TestLote5Migration004IntegracaoPostgres(t *testing.T) {
 	}
 
 	// CRUD/repositório Go: todas as leituras e o PATCH hidratam valorAvulsoCents e ballHolder.
+	for _, m := range []struct{ name, ddl string }{{"005", LedgerBaixasMigrationSQL}, {"007", MensalConfigAuditMigrationSQL}} {
+		if _, err := pool.Exec(ctx, m.ddl); err != nil {
+			t.Fatalf("executar %s: %v", m.name, err)
+		}
+	}
 	repo := NewPgRepository(pool)
 	svc := NewService(repo)
-	created, err := svc.Create(ctx, userID, CreateTeamInput{Name: "Mensal Novo", Kind: KindRachaAncora, RentAmountCents: 80000, PaymentFrequency: PaymentFrequencyMensal, PaymentDueDay: ptrInt(10), ValorAvulsoCents: 2500})
+	memberFee := int64(10000)
+	created, err := svc.Create(ctx, userID, CreateTeamInput{Name: "Mensal Novo", Kind: KindRachaAncora, RentAmountCents: 80000, PaymentFrequency: PaymentFrequencyMensal, PaymentDueDay: ptrInt(10), MemberMonthlyFeeCents: &memberFee, ExpectedMembers: ptrInt(8), ValorAvulsoCents: 2500})
 	if err != nil || created.ValorAvulsoCents != 2500 || created.BallHolder != nil {
 		t.Fatalf("CreateTeam repo valorAvulso: %+v err=%v", created, err)
 	}

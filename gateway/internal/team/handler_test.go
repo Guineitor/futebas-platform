@@ -43,7 +43,7 @@ func errorCode(body string) string {
 
 func createTeamViaAPI(t *testing.T, env *testEnv, bearer, name string) Team {
 	t.Helper()
-	body := fmt.Sprintf(`{"name":%q,"kind":"racha_ancora","rentAmountCents":20000}`, name)
+	body := fmt.Sprintf(`{"name":%q,"kind":"racha_ancora","rentAmountCents":20000,"paymentDueDay":10,"memberMonthlyFeeCents":5000,"expectedMembers":8}`, name)
 	rec := env.do(http.MethodPost, "/api/teams", bearer, body)
 	if rec.Code != http.StatusCreated {
 		t.Fatalf("criar time status = %d, corpo = %s", rec.Code, rec.Body.String())

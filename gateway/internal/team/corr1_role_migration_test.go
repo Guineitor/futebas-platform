@@ -126,6 +126,9 @@ VALUES ($1, 'charge_payment', 5000, 'anterior', $2) RETURNING id`, teamID, presI
 		t.Fatal(err)
 	}
 
+	if _, err := pool.Exec(ctx, MensalConfigAuditMigrationSQL); err != nil {
+		t.Fatalf("executar 007: %v", err)
+	}
 	svc := NewService(NewPgRepository(pool))
 	// Rebaixar o único presidente retorna 409 LAST_PRESIDENT_REQUIRED e não altera papel.
 	_, err = svc.UpdateRole(ctx, presID, teamID, presID, RoleTesoureira)
