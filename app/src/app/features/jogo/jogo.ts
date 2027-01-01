@@ -45,6 +45,11 @@ export function formatBRL(cents: number): string {
     .replace(/\u00A0/g, ' ');
 }
 
+function formatWeekdayLabel(value: string): string {
+  const trimmed = value.trim();
+  return trimmed ? trimmed.charAt(0).toUpperCase() + trimmed.slice(1) : '';
+}
+
 function isFutureDate(value: string): boolean {
   const time = new Date(value).getTime();
   return Boolean(value) && Number.isFinite(time) && time > Date.now();
@@ -76,6 +81,21 @@ export class Jogo {
   protected readonly nextPersistedGame = signal<{ id: string; startsAt: string } | null>(null);
   protected readonly isMonthly = computed(
     () => this.teamContext.activeTeam()?.paymentFrequency === 'mensal'
+  );
+
+  protected readonly fixedWeekdaysLabel = computed<string | null>(() => {
+    const team = this.teamContext.activeTeam();
+    if (!team || team.paymentFrequency !== 'mensal') return null;
+    if (team.weekdays && team.weekdays.length > 0) {
+      const labels = team.weekdays.map(formatWeekdayLabel).filter(Boolean);
+      return labels.length > 0 ? labels.join(', ') : null;
+    }
+    const fallback = team.weekday ? formatWeekdayLabel(team.weekday) : '';
+    return fallback || null;
+  });
+
+  protected readonly hasMultipleFixedDays = computed(
+    () => (this.teamContext.activeTeam()?.weekdays?.length ?? 0) > 1
   );
 
   protected readonly showCreateForm = signal(false);

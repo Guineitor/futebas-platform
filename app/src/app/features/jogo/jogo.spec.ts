@@ -102,8 +102,12 @@ describe('Jogo — guia Jogos integrada', () => {
     fixture.detectChanges();
   }
 
-  async function mount(frequency: PaymentFrequency, games: Game[]): Promise<void> {
-    teamState.set(makeTeam({ paymentFrequency: frequency }));
+  async function mount(
+    frequency: PaymentFrequency,
+    games: Game[],
+    overrides: Partial<Team> = {}
+  ): Promise<void> {
+    teamState.set(makeTeam({ paymentFrequency: frequency, ...overrides }));
     fixture = TestBed.createComponent(Jogo);
     fixture.detectChanges();
     await flushSchedule(games, frequency);
@@ -254,6 +258,82 @@ describe('Jogo — guia Jogos integrada', () => {
       }
     }
   );
+
+  it('mensal com múltiplos weekdays exibe dias fixos e nota de mensalidade sem HTTP extra nem rateio', async () => {
+    await mount('mensal', [makeGame()], {
+      weekday: 'terça-feira',
+      weekdays: ['terça-feira', 'quinta-feira']
+    });
+
+    const block = el().querySelector<HTMLElement>('[data-testid="fixed-weekdays"]');
+    expect(block).not.toBeNull();
+    expect(block?.textContent).toContain('Dias fixos');
+    expect(block?.textContent).toContain('Terça-feira');
+    expect(block?.textContent).toContain('Quinta-feira');
+    expect(block?.textContent).toContain('A mensalidade mensal cobre todos os dias selecionados, sem custo adicional.');
+    expect(text()).not.toContain('Gerar rateio');
+    expect(text()).not.toContain('Rateio de aluguel');
+    expect(el().querySelector('#game-rent')).toBeNull();
+    expect(httpMock.match(() => true)).toHaveLength(0);
+  });
+
+  it('mensal com weekday único em weekdays exibe o dia sem nota de múltiplos dias', async () => {
+    await mount('mensal', [], { weekday: 'quinta-feira', weekdays: ['quinta-feira'] });
+
+    const block = el().querySelector<HTMLElement>('[data-testid="fixed-weekdays"]');
+    expect(block).not.toBeNull();
+    expect(block?.textContent).toContain('Dias fixos');
+    expect(block?.textContent).toContain('Quinta-feira');
+    expect(block?.textContent).not.toContain('sem custo adicional');
+  });
+
+  it('mensal sem weekdays usa fallback do weekday legado formatado sem nota de múltiplos dias', async () => {
+    await mount('mensal', [], { weekday: 'sábado', weekdays: [] });
+
+    const block = el().querySelector<HTMLElement>('[data-testid="fixed-weekdays"]');
+    expect(block).not.toBeNull();
+    expect(block?.textContent).toContain('Sábado');
+    expect(block?.textContent).not.toContain('sem custo adicional');
+  });
+
+  it('mensal renderiza jogos de terça e quinta vindos do backend sem filtrar pelo weekday legado', async () => {
+    const nextWeekdayAt20 = (day: number): string => {
+      const d = new Date();
+      d.setHours(20, 0, 0, 0);
+      for (let offset = 1; offset <= 7; offset++) {
+        const candidate = new Date(d.getTime() + offset * 24 * 60 * 60 * 1000);
+        if (candidate.getDay() === day) return candidate.toISOString();
+      }
+      return d.toISOString();
+    };
+    const terca = makeGame({
+      id: 'game-terca', venueName: 'Quadra Terça',
+      startsAt: nextWeekdayAt20(2), closesAt: futureIso(5)
+    });
+    const quinta = makeGame({
+      id: 'game-quinta', venueName: 'Quadra Quinta',
+      startsAt: nextWeekdayAt20(4), closesAt: futureIso(6)
+    });
+
+    await mount('mensal', [terca, quinta], {
+      weekday: 'terça-feira',
+      weekdays: ['terça-feira', 'quinta-feira']
+    });
+
+    expect(text()).toContain('Quadra Terça');
+    expect(text()).toContain('Quadra Quinta');
+    expect(text()).not.toContain('Gerar rateio');
+    expect(httpMock.match(() => true)).toHaveLength(0);
+  });
+
+  it('diária não exibe bloco de dias fixos e mantém layout e ações diárias', async () => {
+    await mount('diaria', [makeGame()], { weekday: 'sábado', weekdays: ['sábado'] });
+
+    expect(el().querySelector('[data-testid="fixed-weekdays"]')).toBeNull();
+    expect(text()).not.toContain('Dias fixos');
+    expect(text()).toContain('Nova data');
+    expect(el().querySelector('.guest-form')).not.toBeNull();
+  });
 
   it('sem activeTeamId orienta escolher racha e não renderiza ProximosJogos nem HTTP próprio', async () => {
     teamState.set(null);
