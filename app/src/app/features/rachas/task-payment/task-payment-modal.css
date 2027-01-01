@@ -116,6 +116,12 @@ textarea:focus-visible {
   color: #991b1b;
 }
 
+.task-settle-note {
+  margin: 0.5rem 0 0;
+  color: #374151;
+  font-size: 0.875rem;
+}
+
 .info-note {
   margin: 0 0 1rem;
   color: #4b5563;

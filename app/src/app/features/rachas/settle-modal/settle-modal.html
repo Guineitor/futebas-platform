@@ -1,0 +1,60 @@
+@if (open()) {
+  <div class="settle-backdrop" (click)="onBackdropClick($event)">
+    <div
+      class="settle-card"
+      role="dialog"
+      aria-modal="true"
+      aria-labelledby="settle-confirm-title"
+    >
+      <header class="settle-header">
+        <h2 id="settle-confirm-title">Confirmar baixa</h2>
+        <button
+          type="button"
+          class="settle-close-btn"
+          aria-label="Fechar"
+          [disabled]="busy()"
+          (click)="onClose()"
+        >
+          Fechar
+        </button>
+      </header>
+
+      <p class="settle-body">
+        Confirmar recebimento da mensalidade de <strong>{{ memberName() }}</strong> no valor de
+        <strong class="settle-amount">{{ formatBrl(amountCents()) }}</strong>
+      </p>
+      @if (monthLabel()) {
+        <span class="settle-month">Referência: {{ monthLabel() }}</span>
+      }
+
+      <div class="settle-actions">
+        <button
+          type="button"
+          class="settle-primary-btn"
+          [disabled]="busy()"
+          (click)="confirmMoney.emit()"
+        >
+          Confirmar baixa
+        </button>
+        @if (canUseTask()) {
+          <button
+            type="button"
+            class="settle-task-btn"
+            [disabled]="busy()"
+            (click)="chooseTask.emit()"
+          >
+            Dar baixa com tarefa
+          </button>
+        }
+        <button
+          type="button"
+          class="settle-cancel-btn"
+          [disabled]="busy()"
+          (click)="onClose()"
+        >
+          Cancelar
+        </button>
+      </div>
+    </div>
+  </div>
+}
