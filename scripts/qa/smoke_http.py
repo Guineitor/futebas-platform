@@ -361,13 +361,13 @@ class Suite:
         smf0, mf0, _ = self.req("GET", mpath, token=P)
         fees0 = mf0.get("fees", []) if isinstance(mf0, dict) else []
         n0 = len(fees0)
-        expected_base = 80000 // n0 if n0 else 0
-        initial_ok = (smf0 == 200 and mf0.get("monthlyTargetCents") == 80000
+        expected_base = 16000
+        initial_ok = (smf0 == 200 and mf0.get("monthlyTargetCents") == n0 * expected_base
                       and mf0.get("paymentFrequency") == "mensal" and n0 == 5
                       and sum(x["amountCents"] for x in fees0) == 80000
                       and all(x["amountCents"] == expected_base for x in fees0)
                       and mf0.get("baseAmountCents") == expected_base)
-        self.add("A1_TARGET_FULL_AND_DIVISOR", "A1", "Meta mensal = valor cheio (sem ×4) e divisor = membros + externos ativos",
+        self.add("A1_TARGET_FULL_AND_DIVISOR", "A1/FUT-40", "Meta mensal = N × mensalidade individual fixa e cota idêntica para todos",
                  "regressao", {"target": 80000, "participants": 5, "base": expected_base, "sumFees": 80000},
                  {"http": smf0, "target": mf0.get("monthlyTargetCents"), "participants": n0,
                   "base": mf0.get("baseAmountCents"), "sumFees": sum(x["amountCents"] for x in fees0)},
@@ -390,11 +390,12 @@ class Suite:
         t_ext_settle, bt_ext, _ = self.req("POST", f"/api/teams/{T1}/monthly-fees/externals/{EXT1}/settle", {"month": self.current_month}, token=T)
         _, mf_paid, _ = self.req("GET", mpath, token=T)
         paid_expected = (bt.get("amountCents") or 0) + (bt_ext.get("amountCents") or 0)
+        target_after_ps = mf_paid.get("monthlyTargetCents") or 0
         ok_ps = (pres_ext_settle == 200 and t_ext_settle == 200 and bt_ext.get("externalId") == EXT1
                  and bt_ext.get("status") == "PAID" and mf_paid.get("paidCents") == paid_expected
-                 and mf_paid.get("remainingCents") == 80000 - paid_expected)
+                 and target_after_ps == 80000 and mf_paid.get("remainingCents") == max(0, target_after_ps - paid_expected))
         self.add("A1_SETTLE_EXTERNAL_AND_PAID_REMAINING", "A1", "Baixa de externo por pres/tes e paidCents/remainingCents recalculados",
-                 "regressao", {"presExternalSettle": 200, "treasurerExternalSettle": 200, "paidCents": paid_expected, "remainingCents": 80000 - paid_expected},
+                 "regressao", {"presExternalSettle": 200, "treasurerExternalSettle": 200, "paidCents": paid_expected, "remainingCents": max(0, target_after_ps - paid_expected)},
                  {"presExternalSettle": pres_ext_settle, "treasurerExternalSettle": t_ext_settle,
                   "responseExternalId": bt_ext.get("externalId"), "paidCents": mf_paid.get("paidCents"),
                   "remainingCents": mf_paid.get("remainingCents")},
@@ -428,29 +429,33 @@ class Suite:
         def a1_divergence():
             _, before, _ = self.req("GET", mpath, token=P)
             old_amounts = {(f.get("userId") or f.get("externalId")): f["amountCents"] for f in before["fees"]}
+            target_before = before["monthlyTargetCents"]
             _, ext_new, _ = self.req("POST", f"/api/teams/{T1}/externals", {"nickname": "Externo MeioMes QA"}, token=P)
             ext_new_id = ext_new["id"]
             _, after_add, _ = self.req("GET", mpath, token=P)
             new_fee = next((f for f in after_add["fees"] if f.get("externalId") == ext_new_id), None)
             old_preserved = all(next((x["amountCents"] for x in after_add["fees"] if (x.get("userId") or x.get("externalId")) == k), None) == v for k, v in old_amounts.items())
-            expected_new_amt = after_add["baseAmountCents"]
+            expected_new_amt = 16000
             sum_after = sum(f["amountCents"] for f in after_add["fees"])
             self.req("DELETE", f"/api/teams/{T1}/externals/{ext_new_id}", token=P)
             _, after_del, _ = self.req("GET", mpath, token=P)
-            sum_after_del = sum(f["amountCents"] for f in after_del["fees"])
-            expected_rule = (new_fee and new_fee["amountCents"] == expected_new_amt and old_preserved)
-            divergence_observed = (sum_after != after_add["monthlyTargetCents"] or sum_after_del != after_del["monthlyTargetCents"])
-            return bool(expected_rule and divergence_observed), {
+            fixed_rule_ok = (new_fee is not None and new_fee["amountCents"] == expected_new_amt and old_preserved
+                             and after_add["baseAmountCents"] == 16000
+                             and after_add["monthlyTargetCents"] == target_before + 16000
+                             and after_add["remainingCents"] == max(0, after_add["monthlyTargetCents"] - after_add["paidCents"])
+                             and after_del["baseAmountCents"] == 16000
+                             and after_del["monthlyTargetCents"] == target_before)
+            return bool(fixed_rule_ok), {
                 "baseAfterAdd": after_add["baseAmountCents"], "newExternalAmount": new_fee["amountCents"] if new_fee else None,
                 "oldRowsPreserved": old_preserved, "sumAfterAdd": sum_after, "targetAfterAdd": after_add["monthlyTargetCents"],
-                "sumAfterRemove": sum_after_del, "targetAfterRemove": after_del["monthlyTargetCents"],
-                "remainingCentsAfterAdd": after_add["remainingCents"], "divergenceObserved": divergence_observed,
+                "targetBefore": target_before, "targetAfterRemove": after_del["monthlyTargetCents"],
+                "remainingCentsAfterAdd": after_add["remainingCents"], "fixedFeeRuleOk": fixed_rule_ok,
             }, {"feesAfterAddCount": len(after_add["fees"]), "feesAfterRemoveCount": len(after_del["fees"]),
-                "specRef": "FUT-24 linha 28 / PLANO A3: linhas existentes não mudam; novo recebe floor(meta/n atual)"}
-        self.check("A1_MID_MONTH_SUM_DIVERGENCE_DOCUMENTED", "A1", "Externo entrando/saindo após geração diverge SUM(fees) vs meta (regra A3 documentada)",
-                   "scope_question", "Preservar valores antigos, novo com base atual, e expor divergência de soma quando composição muda",
+                "specRef": "FUT-40: mensalidade fixa memberMonthlyFeeCents; target = nUniversoAtual * memberMonthlyFeeCents; remaining = max(0, target - paidCents)"}
+        self.check("A1_MID_MONTH_SUM_DIVERGENCE_DOCUMENTED", "A1/FUT-40", "Externo entrando/saindo recebe cota fixa, preserva antigas e recalcula meta por N",
+                   "regressao", "Novo externo com 16000, linhas antigas preservadas, target acompanha nUniverso*16000 e remaining=max(0,target-paid)",
                    a1_divergence,
-                   notes="A divergência de soma é consequência da decisão A3 (FUT-24): remainingCents usa meta - paidCents, não soma de PENDING. Marcado scope_question para revisão de produto.")
+                   notes="ID mantido para compatibilidade histórica do relatório; no mundo FUT-40 a meta acompanha o universo ativo com valor individual fixo.")
 
         # Delete PENDING mês passado
         _, ext_past, _ = self.req("POST", f"/api/teams/{T1}/externals", {"nickname": "Externo Passado QA"}, token=P)

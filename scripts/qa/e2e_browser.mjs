@@ -340,10 +340,15 @@ async function main() {
     const avulsoInputValue = await page.inputValue('#team-avulso-amount');
     const rentInputValue = await page.inputValue('#team-rent');
 
-    // Transição Lote 6 L1: antes do merge da FUT-44 (L2) o form ainda nao tem os inputs de
-    // memberMonthlyFeeCents/expectedMembers exigidos pelo backend FUT-37. Injeta no proxy de rota.
+    // FUT-44 (mergeado no L2): inputs mensais existem e memberMonthlyFee default '0,00' bloqueia submit.
+    // Shim de rota so permanece como fallback caso o input nao exista no DOM.
     const hasMonthlyFeeInput = (await page.locator('#team-member-monthly-fee').count()) > 0;
-    if (!hasMonthlyFeeInput) {
+    if (hasMonthlyFeeInput) {
+      await page.fill('#team-member-monthly-fee', '160,00');
+      await page.fill('#team-expected-members', '5');
+      await page.locator('#team-expected-members').press('Tab');
+      await sleep(150);
+    } else {
       await page.route('**/api/teams', async (route) => {
         const req = route.request();
         if (req.method() === 'POST') {
@@ -463,7 +468,7 @@ async function main() {
           actual: { initial: start, afterOpenExpanded: afterOpen, afterCloseExpanded: afterClose }, evidence: { ariaControls: await toggle.getAttribute('aria-controls') } };
       });
 
-    await runCase('A3', 'Adicionar externo pela UI (FUT-34) mostra linha no resumo e recalcula cota', page,
+    await runCase('A3', 'Adicionar externo pela UI (FUT-34/FUT-40) mostra linha no resumo com mensalidade individual fixa', page,
       { externalCreated: 201, appearsInSummaryRow: true, participantCountIncreased: true, uiBaseLabelUpdated: true }, async () => {
         const before = (await pageApi(page, 'GET', `/api/teams/${T1}/monthly-fees`)).body;
         const toggle = page.locator('.detail-toggle');
@@ -485,7 +490,7 @@ async function main() {
         const baseUiMatchesApi = perMemberUi.replace(/\s/g, ' ') === fmtBrl(after.baseAmountCents);
         const extItem = after.fees.find((f) => f.isExternal && f.name === nick);
         presExtId = extItem?.externalId || null;
-        const ok = resp.status() === 201 && after.fees.length === before.fees.length + 1 && !!row && !!extItem && baseUiMatchesApi && after.baseAmountCents !== before.baseAmountCents;
+        const ok = resp.status() === 201 && after.fees.length === before.fees.length + 1 && !!row && !!extItem && baseUiMatchesApi && after.baseAmountCents === before.baseAmountCents && extItem.amountCents === after.baseAmountCents;
         return { ok, actual: { createHttp: resp.status(), beforeCount: before.fees.length, afterCount: after.fees.length, rowText, perMemberUi, baseAmountCentsApi: after.baseAmountCents },
           evidence: { feeForExternal: extItem, externalId: presExtId, baseBefore: before.baseAmountCents, baseAfter: after.baseAmountCents, baseUiMatchesApi } };
       });
