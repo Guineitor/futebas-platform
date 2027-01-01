@@ -1,0 +1,201 @@
+@if (rows().length === 0) {
+  <p class="empty-state">Nenhum membro encontrado neste racha.</p>
+} @else {
+  <table class="members-table" aria-label="Membros do racha">
+    <caption class="sr-only">Membros do racha</caption>
+    <thead>
+      <tr>
+        <th scope="col">Nome</th>
+        <th scope="col">Mensalidade</th>
+        <th scope="col">Status</th>
+        <th scope="col"><span class="sr-only">Ações</span></th>
+      </tr>
+    </thead>
+    <tbody>
+      @for (row of visibleRows(); track row.rowKey) {
+        <tr class="member-row" data-testid="member-row">
+          <td class="name-cell">
+            <div class="member-name-line">
+              <span class="member-name">{{ row.name }}</span>
+              @if (canEditBall() && !locked()) {
+                <button
+                  type="button"
+                  class="ball-btn"
+                  [class.is-active]="row.hasBall"
+                  [class.ball-active]="row.hasBall"
+                  [attr.aria-pressed]="row.hasBall"
+                  [attr.title]="row.hasBall ? 'Tirar bola' : 'Dar bola'"
+                  [attr.aria-label]="(row.hasBall ? 'Remover bola de ' : 'Dar bola a ') + row.name"
+                  [disabled]="busyRowKey() === row.rowKey"
+                  (click)="toggleBallRequested.emit(row)"
+                >
+                  <svg lucideVolleyball [size]="16" aria-hidden="true"></svg>
+                </button>
+              } @else if (row.hasBall) {
+                <span class="ball-indicator" title="Está com a bola">
+                  <svg lucideVolleyball [size]="16" aria-hidden="true"></svg>
+                  <span class="sr-only">Está com a bola</span>
+                </span>
+              }
+              @if (row.isExternal) {
+                <span class="external-tag">Externo</span>
+              }
+            </div>
+            @if (row.roleLabel) {
+              <small class="role-label">{{ row.roleLabel }}</small>
+            }
+            @if (canManageRoles() && !locked() && !row.isExternal) {
+              <select
+                class="role-select"
+                [attr.aria-label]="'Papel de ' + row.name"
+                [disabled]="busyRowKey() === row.rowKey"
+                (change)="onRoleSelect(row, $event)"
+              >
+                <option value="presidente" [selected]="row.roleValue === 'presidente'">Presidente</option>
+                <option value="tesoureira" [selected]="row.roleValue === 'tesoureira'">Tesoureira</option>
+                <option value="membro" [selected]="row.roleValue === 'membro' || !row.roleValue">Membro</option>
+              </select>
+            }
+          </td>
+          <td class="amount-cell">{{ formatAmount(row.amountCents) }}</td>
+          <td class="status-cell">
+            @if (row.paymentStatus) {
+              <span
+                class="status-badge"
+                [class.paid]="row.paymentStatus === 'PAID'"
+                [class.pending]="row.paymentStatus === 'PENDING'"
+              >{{ statusLabel(row.paymentStatus) }}</span>
+            }
+            @if (row.taskLabel) {
+              <small class="task-hint">{{ row.taskLabel }}</small>
+            }
+            @if (row.note) {
+              <small class="task-note">{{ row.note }}</small>
+            }
+          </td>
+          <td class="actions-cell">
+            <div class="row-actions-line">
+              <div class="desktop-row-actions">
+                @for (action of desktopActionsFor(row); track action.id) {
+                  <button
+                    type="button"
+                    class="action-icon-btn"
+                    [attr.data-action]="action.id"
+                    [attr.title]="action.label"
+                    [attr.aria-label]="action.ariaLabel"
+                    [disabled]="busyRowKey() === row.rowKey"
+                    (click)="runAction(action.id, row)"
+                  >
+                    @switch (action.id) {
+                      @case ('settle') {
+                        <svg lucideCircleCheck [size]="18" aria-hidden="true"></svg>
+                      }
+                      @case ('reverse') {
+                        <svg lucideRotateCcw [size]="18" aria-hidden="true"></svg>
+                      }
+                      @case ('invite-external') {
+                        <svg lucideUserPlus [size]="18" aria-hidden="true"></svg>
+                      }
+                      @case ('remove-external') {
+                        <svg lucideX [size]="18" aria-hidden="true"></svg>
+                      }
+                    }
+                  </button>
+                }
+              </div>
+              @if (canManage() && !locked() && row.paymentStatus === 'PENDING') {
+                <div class="charge-slot">
+                  <app-charge-button
+                    [memberName]="row.name"
+                    [amountCents]="row.amountCents ?? 0"
+                    [referenceDate]="referenceDate()"
+                  />
+                </div>
+              }
+              <div class="mobile-row-actions">
+                <button
+                  type="button"
+                  class="kebab-btn"
+                  [attr.aria-label]="'Ações de ' + row.name"
+                  [attr.aria-expanded]="openMenuRowKey() === row.rowKey"
+                  aria-haspopup="dialog"
+                  (click)="openRowMenu(row, $event)"
+                >
+                  <svg lucideEllipsisVertical [size]="20" aria-hidden="true"></svg>
+                </button>
+              </div>
+            </div>
+          </td>
+        </tr>
+      }
+    </tbody>
+  </table>
+
+  @if (hasMore()) {
+    <div #sentinel class="scroll-sentinel" aria-hidden="true"></div>
+    <button
+      type="button"
+      class="load-more-fallback"
+      data-testid="load-more-members"
+      (click)="loadMore()"
+    >Carregar mais</button>
+  }
+  <p class="list-count" aria-live="polite">{{ visibleRows().length }} de {{ rows().length }} pessoas</p>
+}
+
+@if (openMenuRow(); as menuRow) {
+  <button
+    type="button"
+    class="sheet-backdrop"
+    aria-label="Fechar menu"
+    (click)="closeRowMenu()"
+  ></button>
+  <section
+    #sheetPanel
+    class="bottom-sheet"
+    role="dialog"
+    aria-modal="true"
+    aria-labelledby="row-sheet-title"
+  >
+    <div class="sheet-header">
+      <h3 id="row-sheet-title">{{ menuRow.name }}</h3>
+      <button
+        type="button"
+        class="sheet-close-btn"
+        aria-label="Fechar ações"
+        (click)="closeRowMenu()"
+      >
+        <svg lucideX [size]="20" aria-hidden="true"></svg>
+      </button>
+    </div>
+    <div class="sheet-actions">
+      @for (action of actionsFor(menuRow); track action.id) {
+        <button
+          type="button"
+          class="sheet-action-btn"
+          [attr.data-action]="action.id"
+          (click)="runMenuAction(action.id, menuRow)"
+        >
+          @switch (action.id) {
+            @case ('settle') {
+              <svg lucideCircleCheck [size]="20" aria-hidden="true"></svg>
+            }
+            @case ('reverse') {
+              <svg lucideRotateCcw [size]="20" aria-hidden="true"></svg>
+            }
+            @case ('toggle-ball') {
+              <svg lucideVolleyball [size]="20" aria-hidden="true"></svg>
+            }
+            @case ('invite-external') {
+              <svg lucideUserPlus [size]="20" aria-hidden="true"></svg>
+            }
+            @case ('remove-external') {
+              <svg lucideX [size]="20" aria-hidden="true"></svg>
+            }
+          }
+          <span>{{ action.label }}</span>
+        </button>
+      }
+    </div>
+  </section>
+}
