@@ -69,6 +69,8 @@ func newPgEnv(t *testing.T) *pgEnv {
 		"../team/migrations/002_mvp_slice.sql",
 		"../team/migrations/003_payment_periodicity.sql",
 		"../team/migrations/004_lote5_home_racha_jogos.sql",
+		"../team/migrations/005_saldo_baixas_ledger.sql",
+		"../team/migrations/007_mensal_config_audit.sql",
 	}
 	for _, f := range migrationFiles {
 		sql, err := os.ReadFile(f)
@@ -118,7 +120,7 @@ VALUES ($1, $2, $3, $4) RETURNING id`, teamA, s.nick, s.active, e.ids["pres"]).S
 	// Dados contábeis pré-existentes (baixa em monthly_fees, charge PAID e lançamento no ledger).
 	var feeID, rsvpID, chargeID string
 	if err := pool.QueryRow(ctx, `INSERT INTO monthly_fees (team_id, reference_month, user_id, amount_cents, status, paid_at, paid_by)
-VALUES ($1, '2027-03-01', $2, 5000, 'PAID', now(), $3) RETURNING id::text`,
+VALUES ($1, '2027-04-01', $2, 5000, 'PAID', now(), $3) RETURNING id::text`,
 		teamA, e.ids["mem"], e.ids["treas"]).Scan(&feeID); err != nil {
 		t.Fatalf("inserir monthly_fee: %v", err)
 	}

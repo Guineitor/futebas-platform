@@ -141,6 +141,11 @@ func (r *PgRepository) Upsert(ctx context.Context, in UpsertInput) (PaymentTaskI
 	if _, err := tx.Exec(ctx, `SELECT pg_advisory_xact_lock(hashtext($1))`, lockKey); err != nil {
 		return PaymentTaskItem{}, fmt.Errorf("adquirir lock da quitação: %w", err)
 	}
+	if in.GameID == nil && in.ReferenceMonth != nil {
+		if err := revertTaskSettledFeeTx(ctx, tx, in.TeamID, *in.ReferenceMonth, userArg, externalArg, in.ConfirmedBy); err != nil {
+			return PaymentTaskItem{}, err
+		}
+	}
 	if _, err := tx.Exec(ctx, `
 DELETE FROM payment_task_settlements
 WHERE team_id = $1
@@ -178,11 +183,80 @@ RETURNING id::text, created_at`,
 	return item, nil
 }
 
+// revertTaskSettledFeeTx reverte para PENDING apenas mensalidade baixada por tarefa
+// (PAID sem entrada vigente no ledger), na mesma transação e antes de mexer na tarefa.
+func revertTaskSettledFeeTx(ctx context.Context, tx pgx.Tx, teamID string, refMonth time.Time, userArg, externalArg any, actorID string) error {
+	if _, err := tx.Exec(ctx, `
+WITH reverted AS (
+    UPDATE monthly_fees mf
+    SET status = 'PENDING', paid_at = NULL, paid_by = NULL, payment_entry_id = NULL
+    WHERE mf.team_id = $1
+      AND mf.reference_month = $2
+      AND mf.user_id IS NOT DISTINCT FROM $3
+      AND mf.external_id IS NOT DISTINCT FROM $4
+      AND mf.status = 'PAID'
+      AND mf.payment_entry_id IS NULL
+      AND NOT EXISTS (
+          SELECT 1 FROM ledger_entries le
+          WHERE le.monthly_fee_id = mf.id AND le.kind = 'monthly_fee_payment'
+            AND NOT EXISTS (
+                SELECT 1 FROM ledger_entries r WHERE r.kind = 'reversal' AND r.reverses_entry_id = le.id
+            )
+      )
+    RETURNING mf.external_id
+)
+INSERT INTO team_finance_logs
+    (team_id, actor_user_id, actor_username, action, field, old_value, new_value, reference_month, applied_current_competence, note)
+SELECT $1, $5::uuid,
+       COALESCE((SELECT COALESCE(NULLIF(u.name, ''), u.email) FROM users u WHERE u.id = $5::uuid), ''),
+       'fee.reverse_task',
+       CASE WHEN r.external_id IS NOT NULL THEN 'externalMonthlyFeePayment' ELSE 'monthlyFeePayment' END,
+       'PAID', 'PENDING', to_char($2::date, 'YYYY-MM'), false,
+       'Baixa por tarefa removida ou substituída via payment-tasks'
+FROM reverted r`, teamID, refMonth, userArg, externalArg, actorID); err != nil {
+		return fmt.Errorf("reverter mensalidade da baixa por tarefa: %w", err)
+	}
+	return nil
+}
+
 func (r *PgRepository) Delete(ctx context.Context, teamID, paymentTaskID string) error {
-	if _, err := r.pool.Exec(ctx,
+	tx, err := r.pool.Begin(ctx)
+	if err != nil {
+		return fmt.Errorf("iniciar transação de remoção: %w", err)
+	}
+	defer func() { _ = tx.Rollback(ctx) }()
+
+	var refMonth *time.Time
+	var gameID, targetUserID, targetExternalID *string
+	var actorID string
+	err = tx.QueryRow(ctx, `SELECT reference_month, game_id, target_user_id, target_external_id, confirmed_by::text
+FROM payment_task_settlements WHERE id = $1 AND team_id = $2`, paymentTaskID, teamID).
+		Scan(&refMonth, &gameID, &targetUserID, &targetExternalID, &actorID)
+	if errors.Is(err, pgx.ErrNoRows) {
+		return tx.Commit(ctx)
+	}
+	if err != nil {
+		return fmt.Errorf("consultar quitação por tarefa a remover: %w", err)
+	}
+	if gameID == nil && refMonth != nil {
+		var userArg, externalArg any
+		if targetUserID != nil {
+			userArg = *targetUserID
+		}
+		if targetExternalID != nil {
+			externalArg = *targetExternalID
+		}
+		if err := revertTaskSettledFeeTx(ctx, tx, teamID, *refMonth, userArg, externalArg, actorID); err != nil {
+			return err
+		}
+	}
+	if _, err := tx.Exec(ctx,
 		`DELETE FROM payment_task_settlements WHERE id = $1 AND team_id = $2`,
 		paymentTaskID, teamID); err != nil {
 		return fmt.Errorf("remover quitação por tarefa: %w", err)
+	}
+	if err := tx.Commit(ctx); err != nil {
+		return fmt.Errorf("commit da remoção de quitação: %w", err)
 	}
 	return nil
 }
