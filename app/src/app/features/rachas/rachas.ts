@@ -16,6 +16,7 @@ import { paymentTaskForRow, rowHasMoneyPaid } from './summary/task-overlay';
 import { PaymentTasksApiService } from './task-payment/payment-tasks-api.service';
 import { TaskPaymentModal } from './task-payment/task-payment-modal';
 import { PaymentTaskItem } from './task-payment/task-payment.model';
+import { VenueSummaryCard } from './venue-summary/venue-summary';
 import {
   computeDailyPerMember,
   computeRemainingDailyCents,
@@ -67,7 +68,7 @@ function statusForUser(userId: string, charges: GameChargeItem[]): PaymentStatus
 
 @Component({
   selector: 'app-rachas',
-  imports: [FormField, CreateRachaForm, ChargeButton, RachaDetail, LucideUserPlus, TaskPaymentModal],
+  imports: [FormField, CreateRachaForm, ChargeButton, RachaDetail, LucideUserPlus, TaskPaymentModal, VenueSummaryCard],
   templateUrl: './rachas.html',
   styleUrl: './rachas.css'
 })
@@ -124,6 +125,7 @@ export class Rachas implements OnInit {
     const role = this.teamContext.activeRole();
     return role === 'presidente' || role === 'tesoureira';
   });
+  protected readonly isLockedTeam = computed(() => Boolean(this.teamContext.activeTeam()?.lockedAt));
   protected readonly canEditBall = computed(() => {
     const role = this.teamContext.activeRole();
     return role === 'presidente' || role === 'tesoureira';
@@ -195,6 +197,10 @@ export class Rachas implements OnInit {
     this.summaryResource.reload();
   }
 
+  protected onVenueAccountChanged(): void {
+    this.summaryResource.reload();
+  }
+
   protected overlayTaskForRow(row: RachaMemberSummary): PaymentTaskItem | null {
     if (rowHasMoneyPaid(row)) return null;
     return paymentTaskForRow(row, this.paymentTasks());
@@ -257,7 +263,7 @@ export class Rachas implements OnInit {
   }
 
   async settleMonthly(memberOrId: string | RachaMemberSummary): Promise<void> {
-    if (this.settlingUserId() !== null) return;
+    if (this.settlingUserId() !== null || this.isLockedTeam()) return;
     const teamId = this.teamContext.activeTeamId();
     const current = this.summary();
     if (!teamId || current?.mode !== 'mensal') return;
@@ -281,6 +287,43 @@ export class Rachas implements OnInit {
     } finally {
       this.settlingUserIdState.set(null);
     }
+  }
+
+  async reverseMonthlyRow(member: RachaMemberSummary): Promise<void> {
+    if (this.settlingUserId() !== null || this.isLockedTeam()) return;
+    const teamId = this.teamContext.activeTeamId();
+    const current = this.summary();
+    if (!teamId || current?.mode !== 'mensal' || member.paymentStatus !== 'PAID') return;
+    const isExternal = member.isExternal === true || member.targetType === 'external';
+    const externalId = member.externalId || member.userId;
+    if (isExternal && !externalId) return;
+    const lockKey = isExternal ? `ext:${externalId}` : member.userId;
+    this.settlingUserIdState.set(lockKey);
+    this.settleErrorState.set('');
+    try {
+      const month = current.month ?? undefined;
+      const request = isExternal
+        ? this.summaryApi.reverseExternalMonthlyFee(teamId, externalId, month)
+        : this.summaryApi.reverseMonthlyFee(teamId, member.userId, month);
+      await firstValueFrom(request);
+      const monthly = await firstValueFrom(this.summaryApi.getMonthlyFees(teamId, month));
+      this.summaryResource.set(this.mapMonthlySummary(monthly));
+      this.startPaymentTasksLoad(teamId, { month: monthly.month });
+    } catch (err) {
+      this.settleErrorState.set(this.reverseErrorMessage(err));
+    } finally {
+      this.settlingUserIdState.set(null);
+    }
+  }
+
+  private reverseErrorMessage(err: unknown): string {
+    if (err instanceof HttpErrorResponse) {
+      if (err.status === 403) return 'Sem permissão para estornar mensalidade.';
+      if (err.status === 409) {
+        return 'Não foi possível estornar: verifique se a mensalidade está paga ou já foi estornada.';
+      }
+    }
+    return apiErrorMessage(err, 'Não foi possível estornar a mensalidade. Tente novamente.');
   }
 
   protected async onRoleChange(member: RachaMemberSummary, event: Event): Promise<void> {

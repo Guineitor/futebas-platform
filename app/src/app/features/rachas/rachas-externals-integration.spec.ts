@@ -118,6 +118,9 @@ describe('Rachas — integração com RachaDetail e externos fixos (FUT-34)', ()
   });
 
   afterEach(() => {
+    for (const req of httpMock.match((r) => r.method === 'GET' && r.url.endsWith('/venue-accounts'))) {
+      if (!req.cancelled) req.flush({ accounts: [], highlight: null, overdueCount: 0 });
+    }
     httpMock.verify();
     localStorage.clear();
     vi.restoreAllMocks();
@@ -136,6 +139,8 @@ describe('Rachas — integração com RachaDetail e externos fixos (FUT-34)', ()
       } else if (url.endsWith('/externals')) {
         getCounts.externals++;
         req.flush({ externals: data.externals ?? [] });
+      } else if (url.endsWith('/venue-accounts')) {
+        req.flush({ accounts: [], highlight: null, overdueCount: 0 });
       } else if (url.includes('/games/') && url.endsWith('/charges')) {
         req.flush({ gameId: 'game-1', rentAmountCents: 20000, charges: data.charges ?? [] });
       } else if (url.endsWith('/games')) {

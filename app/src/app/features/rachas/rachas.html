@@ -32,6 +32,10 @@
           }
         </header>
 
+        @if (isLockedTeam()) {
+          <p class="locked-team-note" role="status">Racha antigo — somente leitura. Os registros históricos estão preservados.</p>
+        }
+
         @if (summaryResource.isLoading()) {
           <p role="status" class="loading-note">Carregando resumo do racha...</p>
         }
@@ -47,23 +51,22 @@
                 <strong>Sem jogo futuro</strong>
               }
             </div>
-          } @else if (current.dueLabel) {
-            <div class="summary-card">
-              <span class="label-text">Vencimento: </span>
-              <strong>{{ current.dueLabel }}</strong>
-            </div>
+          } @else if (current.mode === 'mensal') {
+            <app-venue-summary (changed)="onVenueAccountChanged()" />
           }
 
-          <div class="summary-card per-member-card">
-            <span class="label-text">Valor por membro</span>
-            <strong class="value-amount">{{ current.perMemberLabel ?? '—' }}</strong>
-            @if (current.perMemberIsEstimate) {
-              <span class="estimate-badge">Estimativa</span>
-            }
-            @if (current.perMemberNote) {
-              <small class="member-note">{{ current.perMemberNote }}</small>
-            }
-          </div>
+          @if (current.mode === 'diaria') {
+            <div class="summary-card per-member-card">
+              <span class="label-text">Valor por membro</span>
+              <strong class="value-amount">{{ current.perMemberLabel ?? '—' }}</strong>
+              @if (current.perMemberIsEstimate) {
+                <span class="estimate-badge">Estimativa</span>
+              }
+              @if (current.perMemberNote) {
+                <small class="member-note">{{ current.perMemberNote }}</small>
+              }
+            </div>
+          }
 
           <div class="summary-card remaining-card">
             <span class="label-text">Quanto falta para pagar a quadra</span>
@@ -137,7 +140,7 @@
                   </div>
                   <div class="member-badges">
                     <span class="role-badge">{{ member.isExternal ? 'Externo' : roleLabel(member.role) }}</span>
-                    @if (teamContext.activeRole() === 'presidente' && !member.isExternal) {
+                    @if (teamContext.activeRole() === 'presidente' && !member.isExternal && !isLockedTeam()) {
                       <select
                         class="member-role-select"
                         [attr.aria-label]="'Papel de ' + member.name"
@@ -177,7 +180,7 @@
                           [referenceDate]="current.chargeReferenceDate ?? ''"
                         />
                       }
-                      @if (current.mode === 'mensal' && canSettleMonthly() && member.paymentStatus === 'PENDING') {
+                      @if (current.mode === 'mensal' && canSettleMonthly() && !isLockedTeam() && member.paymentStatus === 'PENDING') {
                         <button
                           type="button"
                           class="page-btn settle-monthly-btn"
@@ -185,6 +188,15 @@
                           [attr.aria-label]="'Dar baixa na mensalidade de ' + member.name"
                           (click)="settleMonthly(member)"
                         >Dar baixa</button>
+                      }
+                      @if (current.mode === 'mensal' && canSettleMonthly() && !isLockedTeam() && member.paymentStatus === 'PAID') {
+                        <button
+                          type="button"
+                          class="page-btn reverse-monthly-btn"
+                          [disabled]="settlingUserId() !== null"
+                          [attr.aria-label]="'Estornar mensalidade de ' + member.name"
+                          (click)="reverseMonthlyRow(member)"
+                        >Estornar</button>
                       }
                       @if (canCharge() && !rowHasMoneyPaid(member) && (current.mode === 'mensal' || taskGameId())) {
                         <button

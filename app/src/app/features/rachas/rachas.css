@@ -15,6 +15,8 @@
 .remaining-value { color: #2a6662; }
 .estimate-badge { font-size: .75rem; font-weight: 700; padding: 3px 9px; border-radius: 999px; background: #f6d56b; color: #163e3b; }
 .member-note { font-size: .8rem; }
+.locked-team-note { margin: 8px 0 16px; padding: 10px 14px; border-radius: 10px; background: #fff4d6; color: #6b4d00; font-weight: 600; }
+.reverse-monthly-btn { min-height: 44px; }
 .loading-note, .empty-game { margin: 8px 0 16px; color: var(--text-muted, #486663); }
 .members-block { margin-top: 18px; }
 .members-block h3 { font-size: 1.08rem; margin-bottom: 12px; }

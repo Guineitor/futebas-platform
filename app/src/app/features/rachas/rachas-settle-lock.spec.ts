@@ -74,6 +74,9 @@ describe('Rachas — trava de baixa durante recarga mensal (P3-05)', () => {
     for (const req of httpMock.match((r) => r.method === 'GET' && r.url.includes('/payment-tasks'))) {
       if (!req.cancelled) req.flush({ items: [] });
     }
+    for (const req of httpMock.match((r) => r.method === 'GET' && r.url.endsWith('/venue-accounts'))) {
+      if (!req.cancelled) req.flush({ accounts: [], highlight: null, overdueCount: 0 });
+    }
     httpMock.verify();
     localStorage.clear();
   });
@@ -100,6 +103,7 @@ describe('Rachas — trava de baixa durante recarga mensal (P3-05)', () => {
       for (const req of httpMock.match((r) => r.method === 'GET')) {
         if (req.request.url.endsWith('/api/teams')) req.flush({ teams: [makeTeam()] });
         else if (req.request.url.includes('/monthly-fees')) req.flush(monthlyResponse(initialFees));
+        else if (req.request.url.endsWith('/venue-accounts')) req.flush({ accounts: [], highlight: null, overdueCount: 0 });
         else if (req.request.url.includes('/payment-tasks')) req.flush({ items: [] });
         else req.flush({});
       }

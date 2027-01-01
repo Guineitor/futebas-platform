@@ -132,6 +132,8 @@ describe('Rachas — pagamento por tarefa (FUT-35)', () => {
         req.flush({ teams: config.teams });
       } else if (url.endsWith('/monthly-fees')) {
         req.flush(config.monthlyByTeam?.[teamId] ?? monthly());
+      } else if (url.endsWith('/venue-accounts')) {
+        req.flush({ accounts: [], highlight: null, overdueCount: 0 });
       } else if (url.endsWith('/externals')) {
         req.flush({ externals: [] });
       } else if (url.includes('/payment-tasks')) {

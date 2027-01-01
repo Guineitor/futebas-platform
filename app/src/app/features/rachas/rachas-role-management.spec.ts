@@ -86,6 +86,7 @@ describe('Rachas — gestão de papel e baixa mensal (CORR1-FE-ROLE)', () => {
       else if (url.includes('/payment-tasks')) req.flush({ items: [] });
       else if (url.endsWith('/games')) req.flush({ games: [] });
       else if (url.endsWith('/members')) req.flush({ members: baseMembers });
+      else if (url.endsWith('/venue-accounts')) req.flush({ accounts: [], highlight: null, overdueCount: 0 });
       else req.flush({ externals: [] });
     }
   }
