@@ -60,10 +60,23 @@ type fakeFinanceLog struct {
 	note          string
 }
 
+type fakeTask struct {
+	id          string
+	targetType  string
+	targetID    string
+	targetName  string
+	taskKey     string
+	taskLabel   string
+	note        string
+	confirmedBy string
+	createdAt   time.Time
+}
+
 type fakeRepo struct {
 	mu        sync.Mutex
 	teams     map[string]*fakeTeam
 	fees      map[string]map[string]map[string]*fakeFee
+	tasks     map[string]map[string]*fakeTask
 	ledger    []fakeLedgerEntry
 	logs      []fakeFinanceLog
 	userNames map[string]string
@@ -73,9 +86,12 @@ func newFakeRepo() *fakeRepo {
 	return &fakeRepo{
 		teams:     map[string]*fakeTeam{},
 		fees:      map[string]map[string]map[string]*fakeFee{},
+		tasks:     map[string]map[string]*fakeTask{},
 		userNames: map[string]string{},
 	}
 }
+
+func taskMapKey(month, targetID string) string { return month + "/" + targetID }
 
 func int64Ptr(v int64) *int64 { return &v }
 
@@ -303,6 +319,64 @@ func (r *fakeRepo) SettleExternal(_ context.Context, teamID, externalID, actorUs
 	return &ExternalSettleResponse{ExternalID: externalID, Month: ref.Format("2006-01"), AmountCents: amount, Status: status, PaidAt: *f.paidAt}, nil
 }
 
+func (r *fakeRepo) SettleTask(_ context.Context, teamID, actorUserID string, in TaskSettleInput, ref time.Time, paidAt time.Time) (*TaskSettleItem, error) {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	cfg, ok := r.teams[teamID]
+	if !ok {
+		return nil, domainError(404, "NOT_FOUND", "Racha não encontrado.")
+	}
+	if cfg.lockedAt != nil {
+		return nil, domainError(409, "TEAM_LOCKED", "Racha encerrado não permite alterações.")
+	}
+	if cfg.frequency != "mensal" {
+		return nil, domainError(400, "VALIDATION_ERROR", "Baixa por tarefa mensal exige racha com frequência mensal.")
+	}
+	isExternal := in.TargetType == "external"
+	targetName := cfg.members[in.TargetID].name
+	if isExternal {
+		ext, exists := cfg.externals[in.TargetID]
+		if !exists || !ext.active {
+			return nil, domainError(422, "TARGET_NOT_IN_TEAM", "O alvo não pertence a este time.")
+		}
+		targetName = ext.nickname
+	} else if _, exists := cfg.members[in.TargetID]; !exists {
+		return nil, domainError(422, "TARGET_NOT_IN_TEAM", "O alvo não pertence a este time.")
+	}
+	month := ref.Format("2006-01")
+	monthFees := r.monthFeesLocked(teamID, month)
+	ensureFakeFees(cfg, monthFees, cfg.rent)
+	f, ok := monthFees[in.TargetID]
+	if !ok {
+		return nil, feeNotFoundError()
+	}
+	if f.status == StatusPaid && f.paymentEntryID != "" {
+		return nil, domainError(409, "MONTHLY_FEE_ALREADY_PAID", "Mensalidade já paga em dinheiro.")
+	}
+	oldStatus := f.status
+	t := paidAt
+	f.status, f.paidAt, f.paidBy, f.paymentEntryID = StatusPaid, &t, actorUserID, ""
+	if r.tasks[teamID] == nil {
+		r.tasks[teamID] = map[string]*fakeTask{}
+	}
+	key := taskMapKey(month, in.TargetID)
+	task, exists := r.tasks[teamID][key]
+	if !exists {
+		task = &fakeTask{id: fmt.Sprintf("task-%d", len(r.tasks[teamID])+1), createdAt: paidAt}
+		r.tasks[teamID][key] = task
+	}
+	task.targetType, task.targetID, task.targetName = in.TargetType, in.TargetID, targetName
+	task.taskKey, task.taskLabel, task.note, task.confirmedBy = in.TaskKey, taskLabels[in.TaskKey], in.Note, actorUserID
+	logNote := task.taskLabel
+	if in.Note != "" {
+		logNote += ": " + in.Note
+	}
+	r.logs = append(r.logs, fakeFinanceLog{teamID: teamID, actorUsername: r.actorUsernameLocked(teamID, actorUserID), action: "fee.settle_task", field: "monthlyFee",
+		oldValue: oldStatus, newValue: StatusPaid, month: month, note: logNote})
+	return &TaskSettleItem{ID: task.id, TargetType: task.targetType, TargetID: task.targetID, TargetName: task.targetName,
+		TaskKey: task.taskKey, TaskLabel: task.taskLabel, Note: task.note, ConfirmedBy: task.confirmedBy, CreatedAt: task.createdAt}, nil
+}
+
 func (r *fakeRepo) reverseFake(teamID, targetID, actorID string, ref time.Time, reason string, isExternal bool) (*ReverseResponse, error) {
 	cfg, ok := r.teams[teamID]
 	if !ok {
@@ -319,13 +393,25 @@ func (r *fakeRepo) reverseFake(teamID, targetID, actorID string, ref time.Time, 
 	if f.status != StatusPaid {
 		return nil, domainError(409, "MONTHLY_FEE_NOT_PAID", "Mensalidade ainda não está paga.")
 	}
+	origActive := f.paymentEntryID != ""
+	_, taskExists := r.tasks[teamID][taskMapKey(month, targetID)]
+	if !origActive && !taskExists {
+		return nil, domainError(409, "ALREADY_REVERSED", "Lançamento original não encontrado para estorno.")
+	}
 	note := effectiveReverseReason(reason)
-	r.ledger = append(r.ledger, fakeLedgerEntry{
-		id: fmt.Sprintf("entry-%d", len(r.ledger)+1), teamID: teamID, feeKey: targetID,
-		kind: "reversal", amount: -f.amount, note: note, reversesID: f.paymentEntryID,
-	})
+	if origActive {
+		r.ledger = append(r.ledger, fakeLedgerEntry{
+			id: fmt.Sprintf("entry-%d", len(r.ledger)+1), teamID: teamID, feeKey: targetID,
+			kind: "reversal", amount: -f.amount, note: note, reversesID: f.paymentEntryID,
+		})
+	}
 	f.status, f.paidAt, f.paidBy, f.paymentEntryID = StatusPending, nil, "", ""
+	delete(r.tasks[teamID], taskMapKey(month, targetID))
 	_, actionReverse, field := feeFieldAndActions(isExternal)
+	if !origActive {
+		actionReverse = "fee.reverse_task"
+		note += " (reversão de baixa por tarefa)"
+	}
 	r.logs = append(r.logs, fakeFinanceLog{teamID: teamID, actorUsername: r.actorUsernameLocked(teamID, actorID), action: actionReverse, field: field,
 		oldValue: StatusPaid, newValue: StatusPending, month: month, note: note})
 	out := &ReverseResponse{IsExternal: isExternal, Month: month, AmountCents: f.amount, Status: StatusPending}
