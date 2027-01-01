@@ -39,6 +39,7 @@ import { SortearTimesApiService } from './sortear-times-api.service';
 })
 export class SortearTimes implements AfterViewChecked {
   readonly gameId = input.required<string>();
+  readonly triggerLabel = input<string>('Sortear times');
 
   private readonly api = inject(SortearTimesApiService);
   private readonly teamContext = inject(TeamContext);

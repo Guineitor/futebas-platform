@@ -1,6 +1,6 @@
 <button type="button" class="draw-trigger" (click)="openModal()">
   <svg lucideShuffle [size]="20" aria-hidden="true"></svg>
-  <span>Sortear times</span>
+  <span>{{ triggerLabel() }}</span>
 </button>
 
 @if (modalOpen()) {

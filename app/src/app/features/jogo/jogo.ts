@@ -1,6 +1,7 @@
 import { HttpErrorResponse } from '@angular/common/http';
 import { Component, computed, inject, signal, viewChild } from '@angular/core';
 import { FormField, form, maxLength, minLength, required, submit, validate } from '@angular/forms/signals';
+import { LucideUserPlus } from '@lucide/angular';
 import { firstValueFrom } from 'rxjs';
 import { TeamContext } from '../../core/team/team-context';
 import { JogoApiService } from './jogo-api.service';
@@ -69,7 +70,7 @@ function isListClosedError(err: unknown): boolean {
 
 @Component({
   selector: 'app-jogo',
-  imports: [FormField, ProximosJogos, SortearTimes, JogoAvulsos],
+  imports: [FormField, LucideUserPlus, ProximosJogos, SortearTimes, JogoAvulsos],
   templateUrl: './jogo.html',
   styleUrl: './jogo.css'
 })
@@ -77,6 +78,7 @@ export class Jogo {
   protected readonly teamContext = inject(TeamContext);
   private readonly api = inject(JogoApiService);
   private readonly proximosJogos = viewChild(ProximosJogos);
+  private readonly avulsosPanel = viewChild(JogoAvulsos);
 
   protected readonly nextPersistedGame = signal<{ id: string; startsAt: string } | null>(null);
   protected readonly isMonthly = computed(
@@ -132,6 +134,10 @@ export class Jogo {
 
   protected onNextGameChange(game: { id: string; startsAt: string } | null): void {
     this.nextPersistedGame.set(game ? { id: game.id, startsAt: game.startsAt } : null);
+  }
+
+  protected openNextAvulsoModal(): void {
+    this.avulsosPanel()?.openModal();
   }
 
   protected formatDateOnlyBr(iso: string): string {

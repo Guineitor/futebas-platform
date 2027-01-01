@@ -335,6 +335,122 @@ describe('Jogo — guia Jogos integrada', () => {
     expect(el().querySelector('.guest-form')).not.toBeNull();
   });
 
+  it('mensal renderiza Sortear e Adicionar avulso dentro do card do próximo jogo sem duplicatas', async () => {
+    await mount('mensal', [makeGame()]);
+
+    const card = el().querySelector<HTMLElement>('article.game-card');
+    expect(card).not.toBeNull();
+    const trigger = card?.querySelector<HTMLButtonElement>('.game-card-inline-actions .draw-trigger');
+    expect(trigger?.textContent?.replace(/\s+/g, ' ').trim()).toBe('Sortear');
+
+    const addBtn = card?.querySelector<HTMLButtonElement>('[data-testid="card-add-avulso"]');
+    expect(addBtn?.textContent?.trim()).toBe('Adicionar avulso');
+    expect(addBtn?.querySelector('svg')).not.toBeNull();
+
+    const sortearHosts = Array.from(el().querySelectorAll('app-sortear-times'));
+    expect(sortearHosts).toHaveLength(1);
+    expect(card?.contains(sortearHosts[0])).toBe(true);
+    expect(el().querySelector('app-jogo-avulsos .add-avulso-btn')).toBeNull();
+    expect(el().querySelector('app-jogo-avulsos .avulsos-panel')).not.toBeNull();
+    expect(el().querySelector('.game-card-inline-actions')?.contains(addBtn ?? null)).toBe(true);
+  });
+
+  it('mensal abre modal existente de avulso pelo botão do card e posta para next.id', async () => {
+    await mount('mensal', [makeGame()]);
+    const card = el().querySelector('article.game-card')!;
+    card.querySelector<HTMLButtonElement>('[data-testid="card-add-avulso"]')!.click();
+    await fixture.whenStable();
+    fixture.detectChanges();
+
+    const dialog = el().querySelector<HTMLElement>('app-jogo-avulsos [role="dialog"]');
+    expect(dialog?.getAttribute('aria-labelledby')).toBe('avulso-modal-title');
+    expect(dialog?.querySelector('#avulso-name')).not.toBeNull();
+    expect(dialog?.querySelector('#avulso-first-time')).not.toBeNull();
+
+    const nameInput = dialog!.querySelector<HTMLInputElement>('#avulso-name')!;
+    nameInput.value = 'Marina';
+    nameInput.dispatchEvent(new Event('input', { bubbles: true }));
+    dialog!.querySelector<HTMLInputElement>('#avulso-first-time')!.click();
+    await fixture.whenStable();
+
+    const submitBtn = Array.from(dialog!.querySelectorAll('button'))
+      .find((b) => b.textContent?.trim() === 'Adicionar')!;
+    submitBtn.click();
+    await fixture.whenStable();
+
+    const post = httpMock.expectOne(
+      (r) => r.method === 'POST' && r.url === '/api/teams/team-1/games/game-1/avulsos'
+    );
+    expect(post.request.body).toEqual({ name: 'Marina', isFirstTime: true });
+    post.flush(
+      { id: 'av-1', gameId: 'game-1', name: 'Marina', isFirstTime: true, amountCents: 3550, status: 'PENDING' },
+      { status: 201, statusText: 'Created' }
+    );
+    await fixture.whenStable();
+    httpMock.expectOne(
+      (r) => r.method === 'GET' && r.url === '/api/teams/team-1/games/game-1/avulsos'
+    ).flush({
+      avulsos: [
+        { id: 'av-1', gameId: 'game-1', name: 'Marina', isFirstTime: true, amountCents: 3550, status: 'PENDING' }
+      ]
+    });
+    await fixture.whenStable();
+    fixture.detectChanges();
+
+    expect(el().querySelector('app-jogo-avulsos [role="dialog"]')).toBeNull();
+    expect(el().querySelector('app-jogo-avulsos .avulsos-list')?.textContent).toContain('Marina');
+  });
+
+  it('mensal abre modal de sorteio pelo botão Sortear do card e carrega participantes', async () => {
+    await mount('mensal', [makeGame()]);
+    const card = el().querySelector('article.game-card')!;
+    card.querySelector<HTMLButtonElement>('.draw-trigger')!.click();
+    await fixture.whenStable();
+    fixture.detectChanges();
+
+    const dialog = card.querySelector('[role="dialog"]');
+    expect(dialog?.querySelector('#sortear-times-title')?.textContent).toBe('Sortear times');
+    httpMock.expectOne(
+      (r) => r.method === 'GET' && r.url === '/api/teams/team-1/games/game-1'
+    ).flush({ startsAt: makeGame().startsAt, confirmed: [{ name: 'Ana' }] });
+    httpMock.expectOne(
+      (r) => r.method === 'GET' && r.url === '/api/teams/team-1/games/game-1/avulsos'
+    ).flush({ avulsos: [{ name: 'Bia' }] });
+    await fixture.whenStable();
+    fixture.detectChanges();
+
+    expect(dialog?.textContent).toContain('Participantes: 2');
+    Array.from(dialog!.querySelectorAll('button'))
+      .find((b) => b.textContent?.trim() === 'Fechar')!.click();
+    fixture.detectChanges();
+    expect(el().querySelector('[role="dialog"]')).toBeNull();
+  });
+
+  it('Racha diária mantém o comportamento atual: Sortear times externo, Convidadas e presença diária', async () => {
+    await mount('diaria', [makeGame()]);
+
+    const article = Array.from(el().querySelectorAll<HTMLElement>('article.game-card'))
+      .find((cardEl) => cardEl.querySelector('.attend-button'));
+    const drawHost = el().querySelector<HTMLElement>('app-sortear-times');
+    const guestPanel = el().querySelector<HTMLElement>('.guest-panel');
+    expect(article).not.toBeNull();
+    expect(drawHost).not.toBeNull();
+    expect(guestPanel).not.toBeNull();
+    expect(article!.contains(drawHost)).toBe(false);
+    expect(drawHost!.querySelector('.draw-trigger')?.textContent?.replace(/\s+/g, ' ').trim())
+      .toBe('Sortear times');
+    expect(el().querySelector('[gameCardActions]')).toBeNull();
+    expect(el().querySelector('app-jogo-avulsos')).toBeNull();
+    expect(guestPanel?.textContent).toContain('Convidadas');
+    expect(guestPanel?.querySelector('#guest-name')).not.toBeNull();
+    expect(article?.textContent).toContain('Vou comparecer');
+    expect(article?.textContent).toContain('Não vou');
+    expect(article?.textContent).not.toContain('Não vou comparecer');
+    expect(
+      drawHost!.compareDocumentPosition(guestPanel!) & Node.DOCUMENT_POSITION_FOLLOWING
+    ).not.toBe(0);
+  });
+
   it('sem activeTeamId orienta escolher racha e não renderiza ProximosJogos nem HTTP próprio', async () => {
     teamState.set(null);
     fixture = TestBed.createComponent(Jogo);

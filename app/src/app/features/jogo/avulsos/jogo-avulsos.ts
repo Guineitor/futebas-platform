@@ -38,6 +38,7 @@ export class JogoAvulsos {
   readonly gameId = input.required<string>();
   /** Data do jogo já formatada em dd/MM/yyyy, usada na mensagem de cobrança. */
   readonly referenceDate = input.required<string>();
+  readonly hideAddButton = input<boolean>(false);
 
   protected readonly teamContext = inject(TeamContext);
   private readonly api = inject(AvulsosApiService);
@@ -121,7 +122,7 @@ export class JogoAvulsos {
     return BRL_FORMAT.format(cents / 100).replace(/\u00A0/g, ' ');
   }
 
-  protected openModal(): void {
+  public openModal(): void {
     this.avulsoModel.set({ ...EMPTY_AVULSO });
     this.createError.set('');
     this.modalOpen.set(true);

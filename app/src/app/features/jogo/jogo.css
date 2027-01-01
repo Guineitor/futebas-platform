@@ -22,6 +22,8 @@ form input[type='text'], form input[type='datetime-local'] { width: 100%; min-he
 .field-error, .alert-text { color: #8c241b; font-size: .9rem; }
 .alert-text { font-weight: 600; margin: 12px 0 0; }
 .new-date-btn { margin-bottom: 16px; }
+.next-game-card-actions { display: inline-flex; flex-wrap: wrap; align-items: center; justify-content: flex-end; gap: 0.5rem; max-width: 100%; }
+.inline-add-avulso-btn { display: inline-flex; align-items: center; gap: 0.4rem; min-height: 44px; }
 .racha-fixed-days { background: #fff; border: 1px solid var(--border-subtle, #d8e5df); border-radius: 16px; padding: 14px 18px; margin-bottom: 16px; color: var(--text-body, #214e4b); min-width: 0; overflow-wrap: anywhere; }
 .racha-fixed-days .label-text { font-size: .95rem; margin-right: 4px; }
 .racha-fixed-days strong { color: #163e3b; }
