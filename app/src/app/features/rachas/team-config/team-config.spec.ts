@@ -90,6 +90,11 @@ function setInputValue(el: HTMLInputElement, value: string): void {
   el.dispatchEvent(new Event('input', { bubbles: true }));
 }
 
+function setSelectValue(el: HTMLSelectElement, value: string): void {
+  el.value = value;
+  el.dispatchEvent(new Event('change', { bubbles: true }));
+}
+
 function submitForm(form: HTMLFormElement): void {
   form.dispatchEvent(new Event('submit', { bubbles: true, cancelable: true }));
 }
@@ -175,7 +180,8 @@ describe('TeamConfigPanel', () => {
     expect(root.querySelector('#team-config-valor-avulso')).toBeNull();
     expect(root.querySelector('#team-config-expected-members')).toBeNull();
     expect(root.querySelector('#team-config-payment-due-day')).toBeNull();
-    expect(root.querySelector('.edit-weekday')).toBeNull();
+    expect(root.querySelector('.slot-weekday')).toBeNull();
+    expect(root.textContent).not.toContain('Dias da semana do racha');
     expect(root.textContent).not.toContain('Mudar tipo do racha');
 
     setInputValue(root.querySelector<HTMLInputElement>('#team-config-member-fee')!, '180,50');
@@ -206,16 +212,17 @@ describe('TeamConfigPanel', () => {
     expect(root.querySelector('#team-config-member-fee')).not.toBeNull();
     expect(root.querySelector('#team-config-expected-members')).not.toBeNull();
     expect(root.querySelector('#team-config-payment-due-day')).not.toBeNull();
-    expect(root.querySelectorAll('.edit-weekday').length).toBe(7);
+    expect(root.querySelector('legend')?.textContent).toBe('Dias da semana do racha');
+    expect(root.querySelectorAll('.slot-weekday').length).toBe(1);
     expect(root.textContent).toContain('Mudar tipo do racha');
 
     setInputValue(root.querySelector<HTMLInputElement>('#team-config-valor-avulso')!, '60,00');
     setInputValue(root.querySelector<HTMLInputElement>('#team-config-expected-members')!, '25');
     setInputValue(root.querySelector<HTMLInputElement>('#team-config-payment-due-day')!, '15');
 
-    const weekdays = root.querySelectorAll<HTMLInputElement>('.edit-weekday');
-    const sexta = Array.from(weekdays).find((w) => w.value === 'sexta-feira')!;
-    sexta.click();
+    buttonByText(root, 'button', 'Adicionar dia da semana')!.click();
+    ctx.fixture.detectChanges();
+    setSelectValue(root.querySelector<HTMLSelectElement>('#cfg-slot-weekday-1')!, 'sexta-feira');
     ctx.fixture.detectChanges();
 
     submitForm(root.querySelector<HTMLFormElement>('form.edit-form')!);
@@ -224,8 +231,11 @@ describe('TeamConfigPanel', () => {
     expect(req.request.body.valorAvulsoCents).toBe(6000);
     expect(req.request.body.expectedMembers).toBe(25);
     expect(req.request.body.paymentDueDay).toBe(15);
-    expect(req.request.body.weekdays).toContain('sexta-feira');
-    expect(req.request.body.weekdays).toContain('quinta-feira');
+    expect(req.request.body.weekdays).toEqual(['quinta-feira', 'sexta-feira']);
+    expect(req.request.body.scheduleSlots).toEqual([
+      { weekday: 'quinta-feira', startTime: '20:00' },
+      { weekday: 'sexta-feira', startTime: '20:00' }
+    ]);
     req.flush(makeTeam());
     await ctx.fixture.whenStable();
     await ctx.fixture.whenStable();
@@ -234,9 +244,143 @@ describe('TeamConfigPanel', () => {
     expect(root.querySelector('[role="dialog"]')).toBeNull();
   });
 
+  it('presidente mensal edita scheduleSlots existentes e envia horários e weekdays sincronizados', async () => {
+    const ctx = await setup(
+      makeTeam({
+        scheduleSlots: [
+          { weekday: 'terça-feira', startTime: '10:00' },
+          { weekday: 'quinta-feira', startTime: '22:00' }
+        ],
+        weekdays: ['terça-feira', 'quinta-feira']
+      })
+    );
+    await ctx.openModal();
+    const root = ctx.root;
+
+    const weekday0 = root.querySelector<HTMLSelectElement>('#cfg-slot-weekday-0')!;
+    const weekday1 = root.querySelector<HTMLSelectElement>('#cfg-slot-weekday-1')!;
+    const time0 = root.querySelector<HTMLInputElement>('#cfg-slot-time-0')!;
+    const time1 = root.querySelector<HTMLInputElement>('#cfg-slot-time-1')!;
+    expect(weekday0.value).toBe('terça-feira');
+    expect(weekday1.value).toBe('quinta-feira');
+    expect(time0.value).toBe('10:00');
+    expect(time1.value).toBe('22:00');
+    expect(root.querySelector('label[for="cfg-slot-weekday-0"]')).not.toBeNull();
+    expect(root.querySelector('label[for="cfg-slot-time-0"]')).not.toBeNull();
+    expect(root.querySelector('button[aria-label="Remover dia 1"]')?.getAttribute('title')).toBe(
+      'Remover dia 1'
+    );
+
+    setInputValue(time1, '21:30');
+    submitForm(root.querySelector<HTMLFormElement>('form.edit-form')!);
+    const req = ctx.httpMock.expectOne('/api/teams/team-1');
+    expect(req.request.method).toBe('PATCH');
+    expect(req.request.body.scheduleSlots).toEqual([
+      { weekday: 'terça-feira', startTime: '10:00' },
+      { weekday: 'quinta-feira', startTime: '21:30' }
+    ]);
+    expect(req.request.body.weekdays).toEqual(['terça-feira', 'quinta-feira']);
+    expect(req.request.body.rentAmountCents).toBe(30000);
+    expect(req.request.body.memberMonthlyFeeCents).toBe(15000);
+    expect(req.request.body.modality).toBe('society');
+    req.flush(makeTeam());
+    await ctx.fixture.whenStable();
+    await ctx.fixture.whenStable();
+    expect(root.querySelector('[role="dialog"]')).toBeNull();
+  });
+
+  it('mensal legado sem scheduleSlots usa fallback de weekdays + startTime e recarrega ao reabrir', async () => {
+    const ctx = await setup(
+      makeTeam({ scheduleSlots: undefined, weekdays: ['sábado'], startTime: '19:30' })
+    );
+    await ctx.openModal();
+    let root = ctx.root;
+    expect(root.querySelector<HTMLSelectElement>('#cfg-slot-weekday-0')!.value).toBe('sábado');
+    expect(root.querySelector<HTMLInputElement>('#cfg-slot-time-0')!.value).toBe('19:30');
+
+    root.querySelector<HTMLButtonElement>('button[aria-label="Fechar"]')!.click();
+    ctx.fixture.detectChanges();
+    await ctx.fixture.whenStable();
+
+    ctx.activeTeamSignal.set(
+      makeTeam({
+        id: 'team-2',
+        scheduleSlots: [{ weekday: 'domingo', startTime: '09:00' }],
+        startTime: '09:00'
+      })
+    );
+    await ctx.openModal();
+    root = ctx.root;
+    expect(root.querySelector<HTMLSelectElement>('#cfg-slot-weekday-0')!.value).toBe('domingo');
+    expect(root.querySelector<HTMLInputElement>('#cfg-slot-time-0')!.value).toBe('09:00');
+
+    submitForm(root.querySelector<HTMLFormElement>('form.edit-form')!);
+    const req = ctx.httpMock.expectOne('/api/teams/team-2');
+    expect(req.request.body.scheduleSlots).toEqual([{ weekday: 'domingo', startTime: '09:00' }]);
+    expect(req.request.body.weekdays).toEqual(['domingo']);
+    req.flush(makeTeam({ id: 'team-2' }));
+    await ctx.fixture.whenStable();
+  });
+
+  it('bloqueia PATCH quando há dias repetidos ou horário vazio e mostra erro', async () => {
+    const ctx = await setup(
+      makeTeam({
+        scheduleSlots: [{ weekday: 'terça-feira', startTime: '10:00' }],
+        weekdays: ['terça-feira']
+      })
+    );
+    await ctx.openModal();
+    const root = ctx.root;
+
+    buttonByText(root, 'button', 'Adicionar dia da semana')!.click();
+    ctx.fixture.detectChanges();
+    setSelectValue(root.querySelector<HTMLSelectElement>('#cfg-slot-weekday-1')!, 'terça-feira');
+    submitForm(root.querySelector<HTMLFormElement>('form.edit-form')!);
+    ctx.fixture.detectChanges();
+    await ctx.fixture.whenStable();
+
+    ctx.httpMock.expectNone((r) => r.method === 'PATCH');
+    expect(root.querySelector('p.field-error')?.textContent).toContain('Não repita');
+    expect(root.querySelector('[role="dialog"]')).not.toBeNull();
+
+    setSelectValue(root.querySelector<HTMLSelectElement>('#cfg-slot-weekday-1')!, 'quinta-feira');
+    setInputValue(root.querySelector<HTMLInputElement>('#cfg-slot-time-0')!, '');
+    submitForm(root.querySelector<HTMLFormElement>('form.edit-form')!);
+    ctx.fixture.detectChanges();
+    await ctx.fixture.whenStable();
+
+    ctx.httpMock.expectNone((r) => r.method === 'PATCH');
+    expect(root.querySelector('p.field-error')?.textContent).toContain('horário');
+    expect(root.querySelector('[role="dialog"]')).not.toBeNull();
+  });
+
+  it('respeita limites de 1 a 7 linhas nos botões adicionar/remover', async () => {
+    const ctx = await setup(makeTeam());
+    await ctx.openModal();
+    const root = ctx.root;
+    const addBtn = () => buttonByText(root, 'button', 'Adicionar dia da semana')!;
+    const removeBtn = () => root.querySelector<HTMLButtonElement>('button[aria-label="Remover dia 1"]')!;
+
+    expect(removeBtn().disabled).toBe(true);
+    for (let i = 0; i < 6; i++) addBtn().click();
+    ctx.fixture.detectChanges();
+    expect(root.querySelectorAll('.slot-weekday').length).toBe(7);
+    expect(addBtn().disabled).toBe(true);
+    addBtn().click();
+    expect(root.querySelectorAll('.slot-weekday').length).toBe(7);
+
+    root.querySelector<HTMLButtonElement>('button[aria-label="Remover dia 2"]')!.click();
+    ctx.fixture.detectChanges();
+    expect(root.querySelectorAll('.slot-weekday').length).toBe(6);
+    expect(addBtn().disabled).toBe(false);
+  });
+
   it('presidente em diária envia PATCH sem campos mensais', async () => {
     const ctx = await setup(makeTeam({ paymentFrequency: 'diaria' }));
     await ctx.openModal();
+    expect(ctx.root.querySelector('form.edit-form')?.textContent).not.toContain(
+      'Dias da semana do racha'
+    );
     submitForm(ctx.root.querySelector<HTMLFormElement>('form.edit-form')!);
     const req = ctx.httpMock.expectOne('/api/teams/team-1');
     expect(Object.keys(req.request.body).sort()).toEqual(
