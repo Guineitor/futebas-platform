@@ -1,0 +1,192 @@
+@if (activeTeam()?.lockedAt) {
+  <p class="locked-note">Racha encerrado (histórico somente leitura).</p>
+}
+
+@if (canOpenEdit()) {
+  <button type="button" class="edit-config-btn" (click)="openModal()">Editar configurações</button>
+}
+
+@if (isOpen()) {
+  @let team = activeTeam();
+  @if (team) {
+    <div class="modal-backdrop">
+      <div
+        class="modal"
+        role="dialog"
+        aria-modal="true"
+        aria-labelledby="team-config-title"
+        (keydown.escape)="closeModal()"
+      >
+        <header class="modal-header">
+          <h2 id="team-config-title">Configurações do racha</h2>
+          <button type="button" class="close-btn" aria-label="Fechar" (click)="closeModal()">×</button>
+        </header>
+
+        @if (saveError()) {
+          <p class="save-error" role="alert">{{ saveError() }}</p>
+        }
+
+        <form class="edit-form" (submit)="onEditSubmit($event)">
+          @if (activeRole() === 'presidente') {
+            <div class="field">
+              <label for="team-config-rent">
+                {{ isMensal() ? 'Valor mensal da quadra (R$)' : 'Valor da diária (R$)' }}
+              </label>
+              <input id="team-config-rent" type="text" inputmode="decimal" [formField]="editForm.rentAmount" />
+              @if (editForm.rentAmount().touched() && editForm.rentAmount().invalid()) {
+                <small class="field-error">Informe um valor maior que zero.</small>
+              }
+            </div>
+
+            <div class="field">
+              <label for="team-config-valor-avulso">Valor de avulso (R$)</label>
+              <input id="team-config-valor-avulso" type="text" inputmode="decimal" [formField]="editForm.valorAvulso" />
+            </div>
+
+            <div class="field">
+              <label for="team-config-modality">Modalidade</label>
+              <select id="team-config-modality" [formField]="editForm.modality">
+                @for (opt of modalityOptions; track opt.value) {
+                  <option [value]="opt.value">{{ opt.label }}</option>
+                }
+              </select>
+            </div>
+          }
+
+          @if (activeRole() === 'tesoureira' || (activeRole() === 'presidente' && isMensal())) {
+            <div class="field">
+              <label for="team-config-member-fee">Mensalidade por mensalista (R$)</label>
+              <input id="team-config-member-fee" type="text" inputmode="decimal" [formField]="editForm.memberMonthlyFee" />
+              @if (editForm.memberMonthlyFee().touched() && editForm.memberMonthlyFee().invalid()) {
+                <small class="field-error">Informe uma mensalidade maior que zero.</small>
+              }
+            </div>
+          }
+
+          @if (activeRole() === 'presidente' && isMensal()) {
+            <div class="field">
+              <label for="team-config-expected-members">Expectativa de mensalistas</label>
+              <input id="team-config-expected-members" type="number" [formField]="editForm.expectedMembers" />
+              @if (editForm.expectedMembers().touched() && editForm.expectedMembers().invalid()) {
+                <small class="field-error">Informe um inteiro maior ou igual a 1.</small>
+              }
+            </div>
+
+            <div class="field">
+              <label for="team-config-payment-due-day">Dia de vencimento (1 a 31)</label>
+              <input id="team-config-payment-due-day" type="number" [formField]="editForm.paymentDueDay" />
+              @if (editForm.paymentDueDay().touched() && editForm.paymentDueDay().invalid()) {
+                <small class="field-error">Informe um dia entre 1 e 31.</small>
+              }
+            </div>
+
+            <fieldset class="field weekdays-field">
+              <legend>Dias de jogo</legend>
+              @for (day of weekdayOptions; track day.value) {
+                <label class="checkbox-label weekday-label">
+                  <input
+                    type="checkbox"
+                    class="edit-weekday"
+                    [value]="day.value"
+                    [checked]="editModel().weekdays.includes(day.value)"
+                    (change)="toggleEditWeekday(day.value, $event)"
+                  />
+                  <span>{{ day.label }}</span>
+                </label>
+              }
+            </fieldset>
+          }
+
+          @if (activeRole() === 'tesoureira' || (activeRole() === 'presidente' && isMensal())) {
+            <label class="checkbox-label apply-label">
+              <input type="checkbox" id="team-config-apply-current" [formField]="editForm.applyToCurrentMonth" />
+              <span>Aplicar à competência atual</span>
+            </label>
+            <div class="competence-warning" role="note">
+              Atenção: aplicar à competência atual altera as cobranças em aberto (pendentes) da competência atual e reflete no resumo do caixa. Valores já pagos (PAID) e os lançamentos já gravados no extrato não são alterados retroativamente.
+            </div>
+          }
+
+          <button type="submit" class="primary-btn" [disabled]="saving()">Salvar alterações</button>
+        </form>
+
+        @if (showSwitchSection()) {
+          <section class="switch-section">
+            <h3>Mudar tipo do racha</h3>
+            @if (team.originTeamId) {
+              <p class="derived-block-note">
+                Este racha já foi derivado de outro racha e não pode gerar um novo racha derivado.
+              </p>
+            } @else {
+              <p class="switch-explain">
+                Mudar o tipo não edita este racha: cria um novo racha com prefixo "Mensal - " ou "Diária - " copiando membros e mensalistas externos, enquanto este racha atual fica com prefixo "Antigo - " em somente leitura e o saldo do Caixa é transferido para o novo racha.
+              </p>
+
+              <form class="switch-form" (submit)="onSwitchSubmit($event)">
+                <fieldset class="field frequency-field">
+                  <legend>Novo tipo do racha</legend>
+                  <label class="radio-label">
+                    <input type="radio" id="switch-freq-mensal" value="mensal" [formField]="switchForm.targetFrequency" />
+                    <span>Mensal</span>
+                  </label>
+                  <label class="radio-label">
+                    <input type="radio" id="switch-freq-diaria" value="diaria" [formField]="switchForm.targetFrequency" />
+                    <span>Diária</span>
+                  </label>
+                </fieldset>
+                @if (switchForm.targetFrequency().touched() && switchForm.targetFrequency().invalid()) {
+                  <small class="field-error">Escolha um tipo diferente do atual</small>
+                }
+
+                @if (switchModel().targetFrequency === 'mensal') {
+                  <div class="field">
+                    <label for="switch-rent-amount">Valor mensal da quadra (R$)</label>
+                    <input id="switch-rent-amount" type="text" inputmode="decimal" [formField]="switchForm.rentAmount" />
+                  </div>
+                  <div class="field">
+                    <label for="switch-member-fee">Mensalidade por mensalista (R$)</label>
+                    <input id="switch-member-fee" type="text" inputmode="decimal" [formField]="switchForm.memberMonthlyFee" />
+                  </div>
+                  <div class="field">
+                    <label for="switch-expected-members">Expectativa de mensalistas</label>
+                    <input id="switch-expected-members" type="number" [formField]="switchForm.expectedMembers" />
+                  </div>
+                  <div class="field">
+                    <label for="switch-payment-due-day">Dia de vencimento (1 a 31)</label>
+                    <input id="switch-payment-due-day" type="number" [formField]="switchForm.paymentDueDay" />
+                  </div>
+                  <fieldset class="field weekdays-field">
+                    <legend>Dias de jogo</legend>
+                    @for (day of weekdayOptions; track day.value) {
+                      <label class="checkbox-label weekday-label">
+                        <input
+                          type="checkbox"
+                          class="switch-weekday"
+                          [value]="day.value"
+                          [checked]="switchModel().weekdays.includes(day.value)"
+                          (change)="toggleSwitchWeekday(day.value, $event)"
+                        />
+                        <span>{{ day.label }}</span>
+                      </label>
+                    }
+                  </fieldset>
+                }
+
+                <div class="field">
+                  <label for="switch-modality">Modalidade</label>
+                  <select id="switch-modality" [formField]="switchForm.modality">
+                    @for (opt of modalityOptions; track opt.value) {
+                      <option [value]="opt.value">{{ opt.label }}</option>
+                    }
+                  </select>
+                </div>
+
+                <button type="submit" class="secondary-btn" [disabled]="saving()">Derivar novo racha</button>
+              </form>
+            }
+          </section>
+        }
+      </div>
+    </div>
+  }
+}
