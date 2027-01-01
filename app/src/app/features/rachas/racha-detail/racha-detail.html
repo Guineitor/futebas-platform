@@ -11,6 +11,12 @@
     </button>
   </h2>
 
+  @if (team().lockedAt) {
+    <p class="locked-banner" role="status" data-testid="locked-banner">
+      Racha antigo — somente leitura. Alterações e baixas foram encerradas; este registro é histórico.
+    </p>
+  }
+
   @if (expanded()) {
     <div id="racha-detail-body" class="detail-body">
       <dl class="team-facts">
@@ -49,6 +55,23 @@
           </div>
         }
       </dl>
+
+      <p class="detail-modality"><span>Modalidade:</span> {{ modalityLabel(team().modality) }}</p>
+      @if (team().paymentFrequency === 'mensal') {
+        <div class="monthly-details">
+          @let expected = team().expectedMembers;
+          @if (expected != null && expected > 0) {
+            <p class="detail-expected-members">Expectativa de mensalistas: {{ expected }}</p>
+          }
+          @if (weekdaysLabel()) {
+            <p class="detail-weekdays">Dias da semana: {{ weekdaysLabel() }}</p>
+          }
+          @let fee = team().memberMonthlyFeeCents;
+          @if (fee != null && fee > 0) {
+            <p class="detail-member-fee">Mensalidade por mensalista: {{ formatBRL(fee) }}</p>
+          }
+        </div>
+      }
 
       <div class="ball-section">
         <h3>Quem tá com a bola</h3>
@@ -134,6 +157,8 @@
           <p role="alert" class="error">{{ externalError() }}</p>
         }
       </section>
+
+      <app-team-config-panel />
     </div>
   }
 </section>

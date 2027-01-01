@@ -5,6 +5,7 @@ import { LucideUserPlus } from '@lucide/angular';
 import { firstValueFrom } from 'rxjs';
 import type { Team, TeamKind } from '../../../core/team/team.model';
 import { buildExternalInviteMessage, buildInviteWhatsappUrl } from './invite-message';
+import { TeamConfigPanel } from '../team-config/team-config';
 import { RachaDetailApiService } from './racha-detail-api.service';
 import type { BallHolder, SetBallHolderRequest } from './racha-detail.model';
 
@@ -19,6 +20,20 @@ export function formatWeekday(weekday: string): string {
 
 export function formatBrl(cents: number): string {
   return new Intl.NumberFormat('pt-BR', { style: 'currency', currency: 'BRL' }).format(cents / 100);
+}
+
+export function formatBRL(cents: number): string {
+  return formatBrl(cents).replace(/\u00a0/g, ' ');
+}
+
+export function modalityLabel(modality?: string): string {
+  const labels: Record<string, string> = {
+    society: 'Society',
+    futsal: 'Futsal',
+    varzea: 'Várzea',
+    outros: 'Outros',
+  };
+  return (modality && labels[modality]) || 'Society';
 }
 
 function responseBallHolder(response: unknown): BallHolder | null {
@@ -42,7 +57,7 @@ function responseBallHolder(response: unknown): BallHolder | null {
 
 @Component({
   selector: 'app-racha-detail',
-  imports: [FormField, LucideUserPlus],
+  imports: [FormField, LucideUserPlus, TeamConfigPanel],
   templateUrl: './racha-detail.html',
   styleUrl: './racha-detail.css',
 })
@@ -138,6 +153,13 @@ export class RachaDetail {
   readonly showDueDay = computed(
     () => this.isMonthly() && this.team().paymentDueDay !== null && this.team().paymentDueDay !== undefined,
   );
+  readonly modalityLabel = modalityLabel;
+  readonly formatBRL = formatBRL;
+  readonly weekdaysLabel = computed(() => {
+    const current = this.team();
+    const days = current.weekdays?.length ? current.weekdays : current.weekday ? [current.weekday] : [];
+    return days.map(formatWeekday).join(', ');
+  });
 
   toggleDetail(): void {
     this.expanded.update((value) => !value);
