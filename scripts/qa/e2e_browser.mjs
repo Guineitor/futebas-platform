@@ -313,7 +313,8 @@ async function main() {
     await page.locator('#team-payment-frequency').selectOption('mensal');
     await page.fill('#team-name', teamMonthlyName);
     const dueError = page.locator('#team-payment-due-day + p.field-error');
-    await page.fill('#team-payment-due-day', '29');
+    // FUT-44 ampliou a faixa valida de paymentDueDay para 1..31; usar 32 para testar erro de validacao.
+    await page.fill('#team-payment-due-day', '32');
     await sleep(150);
     const errorBeforeBlur = await dueError.count() > 0 && await dueError.isVisible().catch(() => false);
     await page.locator('#team-payment-due-day').press('Tab');
