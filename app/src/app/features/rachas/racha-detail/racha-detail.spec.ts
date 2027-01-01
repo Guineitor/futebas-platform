@@ -25,6 +25,12 @@ const TEAM: TeamWithBallHolder = {
   ballHolder: { kind: 'member', id: 'u1', name: 'Ana' },
 };
 
+const DAILY_TEAM: TeamWithBallHolder = {
+  ...TEAM,
+  paymentFrequency: 'diaria',
+  paymentDueDay: null,
+};
+
 function makeExternal(id: string, nickname: string): ExternalParticipant {
   return {
     id,
@@ -101,53 +107,69 @@ describe('RachaDetail', () => {
     httpMock.expectNone((req) => req.url.startsWith('/api/teams//'));
   });
 
-  it('expande mostrando dados, bola, vencimento mensal e formato puro de tipo', async () => {
+  it('expandido no mensal mostra dados/config sem bola nem externos, e na diária exibe bola e externos', async () => {
     fixture = TestBed.createComponent(RachaDetail);
-    fixture.componentRef.setInput('team', TEAM);
+    fixture.componentRef.setInput('team', { ...TEAM, expectedMembers: 20, memberMonthlyFeeCents: 5000 });
     fixture.detectChanges();
     httpMock.expectOne('/api/teams/team-1/members').flush({ members: [] });
-    httpMock.expectOne('/api/teams/team-1/externals').flush({ externals: [] });
+    httpMock.expectOne('/api/teams/team-1/externals').flush({ externals: [makeExternal('ext-1', 'Bia')] });
     await fixture.whenStable();
 
-    (fixture.nativeElement.querySelector('.detail-toggle') as HTMLButtonElement).click();
+    const toggle = fixture.nativeElement.querySelector('.detail-toggle') as HTMLButtonElement;
+    expect(toggle.textContent?.trim()).toBe('Detalhe do racha');
+    toggle.click();
     await fixture.whenStable();
     fixture.detectChanges();
 
     const body = fixture.nativeElement.querySelector('#racha-detail-body') as HTMLElement;
     expect(body).not.toBeNull();
+    expect(toggle.getAttribute('aria-expanded')).toBe('true');
     expect(body.textContent).toContain('Meu Racha');
     expect(body.textContent).toContain('Racha âncora');
     expect(body.textContent).toContain('Sábado');
     expect(body.textContent).toContain('Dia de vencimento');
-    expect(body.textContent).toContain('Ana');
+    expect(body.querySelector('.detail-modality')?.textContent).toContain('Modalidade:');
+    expect(body.querySelector('.monthly-details')?.textContent).toContain('Expectativa de mensalistas: 20');
+    expect(body.querySelector('app-team-config-panel')).not.toBeNull();
+    expect(body.querySelector('.ball-section')).toBeNull();
+    expect(body.textContent).not.toContain('Quem tá com a bola');
+    expect(body.querySelector('.externals-section')).toBeNull();
+    expect(body.querySelector('#external-nickname')).toBeNull();
+    expect(body.textContent).not.toContain('Salvar bola');
     expect(body.querySelector('[role="status"]')).toBeNull();
     expect(formatTeamKind('coletivo')).toBe('Coletivo');
 
     fixture.componentRef.setInput('team', {
-      ...TEAM,
+      ...DAILY_TEAM,
       kind: 'coletivo',
-      paymentFrequency: 'diaria',
-      paymentDueDay: null,
       ballHolder: null,
     });
+    fixture.componentRef.setInput('canEditBall', true);
     await fixture.whenStable();
     fixture.detectChanges();
     expect(body.textContent).toContain('Por pelada (diária)');
     expect(body.textContent).not.toContain('Dia de vencimento');
-    expect(body.textContent).toContain('Ninguém definido');
+    expect(body.querySelector('.ball-section')).not.toBeNull();
+    expect(body.querySelector('.externals-section')).not.toBeNull();
+    expect(body.querySelector('label[for="ball-holder-select"]')?.textContent).toContain(
+      'Escolher quem fica com a bola',
+    );
+    expect(body.querySelector('.ball-current')?.textContent).toContain('Ninguém definido');
   });
 
-  it('membro com canEditBall=false só lê a bola, mas vê gestão de externos', async () => {
-    await createExpanded(TEAM, false, [makeExternal('ext-1', 'Bia')]);
+  it('membro com canEditBall=false na diária só lê a bola, mas vê gestão de externos', async () => {
+    await createExpanded(DAILY_TEAM, false, [makeExternal('ext-1', 'Bia')]);
     const body = fixture.nativeElement.querySelector('#racha-detail-body') as HTMLElement;
+    expect(body.querySelector('.ball-section')).not.toBeNull();
+    expect(body.querySelector('.externals-section')).not.toBeNull();
     expect(body.querySelector('select')).toBeNull();
     const buttons = Array.from(body.querySelectorAll('button')) as HTMLButtonElement[];
     expect(buttons.some((button) => button.textContent?.trim() === 'Salvar bola')).toBe(false);
     expect(buttons.some((button) => button.textContent?.trim() === 'Remover')).toBe(true);
   });
 
-  it('salva bola de member, external e limpa enviando XOR e refletindo resposta', async () => {
-    await createExpanded(TEAM, true, [makeExternal('ext-1', 'Bia')]);
+  it('salva bola de member, external e limpa enviando XOR e refletindo resposta na diária', async () => {
+    await createExpanded(DAILY_TEAM, true, [makeExternal('ext-1', 'Bia')]);
     const select = fixture.nativeElement.querySelector('select') as HTMLSelectElement;
     const saveButton = Array.from(
       fixture.nativeElement.querySelectorAll('button[type="submit"]') as HTMLButtonElement[],
@@ -209,8 +231,8 @@ describe('RachaDetail', () => {
   });
 
   it('trocar de racha ignora override anterior, limpa erro e recarrega listas', async () => {
-    await createExpanded(TEAM, true, []);
-    fixture.componentRef.setInput('team', { ...TEAM, id: 'team-2', name: 'Outro Racha', ballHolder: null });
+    await createExpanded(DAILY_TEAM, true, []);
+    fixture.componentRef.setInput('team', { ...DAILY_TEAM, id: 'team-2', name: 'Outro Racha', ballHolder: null });
     fixture.detectChanges();
     httpMock.expectOne('/api/teams/team-2/members').flush({ members: [] });
     httpMock.expectOne('/api/teams/team-2/externals').flush({ externals: [] });
@@ -219,8 +241,8 @@ describe('RachaDetail', () => {
     expect(fixture.nativeElement.querySelector('.ball-current')?.textContent).toContain('Ninguém definido');
   });
 
-  it('adiciona externo com trim emitindo externalsChanged, valida vazio e trata 409', async () => {
-    await createExpanded(TEAM, false, []);
+  it('adiciona externo na diária com trim emitindo externalsChanged, valida vazio e trata 409', async () => {
+    await createExpanded(DAILY_TEAM, false, []);
     let emitted = 0;
     fixture.componentInstance.externalsChanged.subscribe(() => emitted++);
 
@@ -260,8 +282,8 @@ describe('RachaDetail', () => {
     expect(emitted).toBe(1);
   });
 
-  it('remove externo com qualquer papel, emite mudança e abre convite wa.me sem telefone', async () => {
-    await createExpanded(TEAM, false, [makeExternal('ext-1', 'Bia')]);
+  it('remove externo na diária com qualquer papel, emite mudança e abre convite wa.me sem telefone', async () => {
+    await createExpanded(DAILY_TEAM, false, [makeExternal('ext-1', 'Bia')]);
     let emitted = 0;
     fixture.componentInstance.externalsChanged.subscribe(() => emitted++);
     const openSpy = vi.spyOn(window, 'open').mockImplementation(() => null);
