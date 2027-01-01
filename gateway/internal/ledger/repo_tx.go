@@ -107,7 +107,7 @@ VALUES (gen_random_uuid(), $1, $2, $3, 'reversal', $4, $5, $6)`, teamID, chargeI
 	return c, nil
 }
 
-func (r *PgRepository) GetLedger(ctx context.Context, teamID string, limit int) (*LedgerResponse, error) {
+func (r *PgRepository) GetLedgerPage(ctx context.Context, teamID string, limit, offset int) (*LedgerResponse, error) {
 	var balance int64
 	err := r.pool.QueryRow(ctx, `SELECT COALESCE(SUM(signed_amount_cents), 0) FROM ledger_entries WHERE team_id = $1`, teamID).Scan(&balance)
 	if err != nil {
@@ -123,7 +123,7 @@ LEFT JOIN game_rsvps r ON r.id = c.rsvp_id
 LEFT JOIN users u ON u.id = r.user_id
 WHERE e.team_id = $1
 ORDER BY e.created_at DESC, e.id DESC
-LIMIT $2`, teamID, limit)
+LIMIT $2 OFFSET $3`, teamID, limit+1, offset)
 	if err != nil {
 		return nil, err
 	}
@@ -140,5 +140,9 @@ LIMIT $2`, teamID, limit)
 	if err := rows.Err(); err != nil {
 		return nil, err
 	}
-	return &LedgerResponse{BalanceCents: balance, Entries: entries}, nil
+	hasMore := len(entries) > limit
+	if hasMore {
+		entries = entries[:limit]
+	}
+	return &LedgerResponse{BalanceCents: balance, Entries: entries, HasMore: hasMore}, nil
 }

@@ -14,7 +14,7 @@ type Repository interface {
 	ListCharges(ctx context.Context, teamID, gameID string) (*ChargesResponse, error)
 	Settle(ctx context.Context, teamID, chargeID, userID string) (*Charge, error)
 	Reverse(ctx context.Context, teamID, chargeID, userID, note string) (*Charge, error)
-	GetLedger(ctx context.Context, teamID string, limit int) (*LedgerResponse, error)
+	GetLedgerPage(ctx context.Context, teamID string, limit, offset int) (*LedgerResponse, error)
 }
 
 type Service struct {
@@ -110,16 +110,23 @@ func (s *Service) Reverse(ctx context.Context, teamID, chargeID, userID, note st
 }
 
 func (s *Service) GetLedger(ctx context.Context, teamID, userID string, limit int) (*LedgerResponse, error) {
+	return s.GetLedgerPage(ctx, teamID, userID, limit, 0)
+}
+
+func (s *Service) GetLedgerPage(ctx context.Context, teamID, userID string, limit, offset int) (*LedgerResponse, error) {
 	if err := s.requireMember(ctx, teamID, userID); err != nil {
 		return nil, err
 	}
 	if limit <= 0 {
 		limit = 50
 	}
-	if limit > 200 {
-		limit = 200
+	if limit > 100 {
+		limit = 100
 	}
-	return s.repo.GetLedger(ctx, teamID, limit)
+	if offset < 0 {
+		offset = 0
+	}
+	return s.repo.GetLedgerPage(ctx, teamID, limit, offset)
 }
 
 func splitAmounts(total int64, n int) []int64 {

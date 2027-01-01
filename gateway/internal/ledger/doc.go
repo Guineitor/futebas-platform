@@ -18,7 +18,7 @@
 //   - GET  /api/teams/{teamId}/games/{gameId}/charges (qualquer membra; 200 ChargesResponse)
 //   - POST /api/teams/{teamId}/charges/{chargeId}/settle (somente tesoureira; 200 idempotente se PAID; 409 CHARGE_VOID)
 //   - POST /api/teams/{teamId}/charges/{chargeId}/reverse (somente tesoureira; body opcional {"note": "..."}; 200 VOID; 409 ALREADY_REVERSED / CHARGE_NOT_PAID)
-//   - GET  /api/teams/{teamId}/ledger (qualquer membra; query limit default 50, max 200; 200 LedgerResponse)
+//   - GET  /api/teams/{teamId}/ledger (qualquer membra; query limit 1..100 default 50, offset >= 0 default 0; 200 LedgerResponse com hasMore)
 //
 // Centavos são sempre int64. ledger_entries é append-only: nunca sofre UPDATE nem DELETE.
 package ledger

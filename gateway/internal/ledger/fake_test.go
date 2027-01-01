@@ -190,7 +190,7 @@ func (f *fakeRepo) Reverse(_ context.Context, teamID, chargeID, userID, note str
 	return &c, nil
 }
 
-func (f *fakeRepo) GetLedger(_ context.Context, teamID string, limit int) (*LedgerResponse, error) {
+func (f *fakeRepo) GetLedgerPage(_ context.Context, teamID string, limit, offset int) (*LedgerResponse, error) {
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	var balance int64
@@ -201,9 +201,25 @@ func (f *fakeRepo) GetLedger(_ context.Context, teamID string, limit int) (*Ledg
 			entries = append(entries, e)
 		}
 	}
-	sort.Slice(entries, func(i, j int) bool { return entries[i].CreatedAt.After(entries[j].CreatedAt) })
-	if limit < len(entries) {
-		entries = entries[:limit]
+	sort.Slice(entries, func(i, j int) bool {
+		if entries[i].CreatedAt.Equal(entries[j].CreatedAt) {
+			return entries[i].ID > entries[j].ID
+		}
+		return entries[i].CreatedAt.After(entries[j].CreatedAt)
+	})
+	if offset < 0 {
+		offset = 0
 	}
-	return &LedgerResponse{BalanceCents: balance, Entries: entries}, nil
+	start := offset
+	if start > len(entries) {
+		start = len(entries)
+	}
+	end := start + limit
+	if end > len(entries) {
+		end = len(entries)
+	}
+	hasMore := end < len(entries)
+	page := make([]LedgerEntry, end-start)
+	copy(page, entries[start:end])
+	return &LedgerResponse{BalanceCents: balance, Entries: page, HasMore: hasMore}, nil
 }

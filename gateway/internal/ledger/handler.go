@@ -226,13 +226,22 @@ func (h *Handler) getLedger(w http.ResponseWriter, r *http.Request) {
 	limit := 50
 	if raw := r.URL.Query().Get("limit"); raw != "" {
 		n, err := strconv.Atoi(raw)
-		if err != nil || n < 1 {
-			writeError(w, http.StatusBadRequest, "VALIDATION_ERROR", "limit deve ser um inteiro positivo.")
+		if err != nil || n < 1 || n > 100 {
+			writeError(w, http.StatusBadRequest, "VALIDATION_ERROR", "limit deve ser um inteiro entre 1 e 100.")
 			return
 		}
 		limit = n
 	}
-	res, err := h.svc.GetLedger(r.Context(), r.PathValue("teamId"), userID, limit)
+	offset := 0
+	if raw := r.URL.Query().Get("offset"); raw != "" {
+		n, err := strconv.Atoi(raw)
+		if err != nil || n < 0 {
+			writeError(w, http.StatusBadRequest, "VALIDATION_ERROR", "offset deve ser um inteiro maior ou igual a zero.")
+			return
+		}
+		offset = n
+	}
+	res, err := h.svc.GetLedgerPage(r.Context(), r.PathValue("teamId"), userID, limit, offset)
 	if err != nil {
 		writeServiceError(w, err)
 		return
