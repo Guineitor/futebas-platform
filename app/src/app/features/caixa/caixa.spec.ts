@@ -163,24 +163,23 @@ describe('Caixa — exibição, permissões e offline', () => {
     expect(el<HTMLSelectElement>(fixture, '#game-select').value).toBe('game-2');
   });
 
-  it('racha mensal oculta Gerar rateio para pres/tes, mostra aviso e mantém baixa/estorno de histórico', async () => {
+  it('racha mensal oculta Rateio do aluguel e ações de cobrança mantendo saldo e extrato', async () => {
     activeRole.set('presidente');
     paymentFrequency.set('mensal');
     const fixture = await mountCaixa(httpMock, {
       charges: [makeCharge({ status: 'PENDING' }), makeCharge({ id: 'c2', status: 'PAID' })]
     });
+    expect((fixture.nativeElement as HTMLElement).querySelector('.charges-section')).toBeNull();
+    expect(pageText(fixture)).not.toContain('Rateio do aluguel');
+    expect(pageText(fixture)).not.toContain('monthly-rateio-info');
+    expect(pageText(fixture)).toContain('Saldo interno do racha');
+    expect(pageText(fixture)).toContain('Extrato do caixa');
     expect(allButtons(fixture, 'Gerar rateio')).toHaveLength(0);
-    const info = el<HTMLElement>(fixture, '.monthly-rateio-info');
-    expect(info.getAttribute('role')).toBe('status');
-    expect(info.textContent).toContain('mensalidade');
-    expect(info.textContent).toContain('Home Racha');
-    expect(findButton(fixture, 'Dar baixa Pix').disabled).toBe(false);
-    expect(findButton(fixture, 'Estornar').disabled).toBe(false);
+    expect(allButtons(fixture, 'Dar baixa Pix')).toHaveLength(0);
+    expect(allButtons(fixture, 'Estornar')).toHaveLength(0);
 
     await fixture.componentInstance.generateRateio();
     httpMock.expectNone((r) => r.method === 'POST');
-    fixture.detectChanges();
-    expect(pageText(fixture)).toContain('mensalidade');
   });
 
   it('422 MONTHLY_USE_MONTHLY_FEES ao gerar rateio mostra mensagem amigável orientando mensalidade', async () => {

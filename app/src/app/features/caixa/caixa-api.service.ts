@@ -17,9 +17,16 @@ export class CaixaApiService {
       .pipe(map((response) => response.games ?? []));
   }
 
-  getLedger(teamId: string): Observable<LedgerResponse> {
+  getLedger(teamId: string, page?: { limit: number; offset: number }): Observable<LedgerResponse> {
+    if (!page) {
+      return this.http.get<LedgerResponse>(`${this.baseUrl}/${teamId}/ledger`, {
+        headers: this.headers()
+      });
+    }
+    const params = new HttpParams().set('limit', page.limit).set('offset', page.offset);
     return this.http.get<LedgerResponse>(`${this.baseUrl}/${teamId}/ledger`, {
-      headers: this.headers()
+      headers: this.headers(),
+      params
     });
   }
 

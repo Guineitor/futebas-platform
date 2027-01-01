@@ -22,6 +22,7 @@
       <p class="permission-notice">Somente a presidente ou a tesoureira registra baixas do aluguel</p>
     }
 
+    @if (!isMonthly()) {
     <section class="charges-section" aria-labelledby="charges-title">
       <h2 id="charges-title">Rateio do aluguel</h2>
 
@@ -161,6 +162,7 @@
         }
       }
     </section>
+    }
 
     <section class="ledger-section" aria-labelledby="ledger-title">
       <h2 id="ledger-title">Extrato do caixa</h2>
@@ -181,6 +183,14 @@
             </li>
           }
         </ul>
+      }
+      @if (isMonthly()) {
+        <div #ledgerSentinel class="ledger-sentinel" aria-hidden="true"></div>
+      }
+      @if (isMonthly() && ledgerHasMore()) {
+        <div class="ledger-more-wrap">
+          <button type="button" class="btn btn-secondary ledger-load-more-btn" data-testid="load-more-ledger" [disabled]="ledgerLoadingMore()" (click)="loadMoreLedger()">{{ ledgerLoadingMore() ? 'Carregando...' : 'Carregar mais' }}</button>
+        </div>
       }
     </section>
 
