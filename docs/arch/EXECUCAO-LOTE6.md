@@ -1,6 +1,6 @@
 # Execução do Lote 6 — Estado para retomada pós-compactação
 
-Status: **LOTE 1 CONCLUÍDO E TESTADO (120/120 na integração). PARADO aguardando compactação e `sim` do usuário para iniciar o Lote 2.**
+Status: **LOTE 2 CONCLUÍDO E TESTADO (120/120 na integração r2, E2E 31/31). PARADO aguardando compactação e `sim` do usuário para iniciar o Lote 3.**
 
 ## Regras fixas do usuário (prevalecem sobre PLANO-LOTE6.md, QA-INTEGRACAO.md, mkqa.py e qa-reviewer.md)
 - Lançamento real: `./scripts/run-session.sh <agente> <prompt.md> <timeout_min> <worktree>` via Bash `run_in_background=true` (impl 45–50 min, QA 25 min, fix 20–25 min). Modelo default em `~/.kimi-code/config.toml` já é `kimi-code/k3.2-flash`. Node do host `v22.23.4`, Go `1.27.5`.
@@ -26,16 +26,56 @@ Status: **LOTE 1 CONCLUÍDO E TESTADO (120/120 na integração). PARADO aguardan
 - Gates finais na `main` pós-hotfix: Go gofmt/vet/build OK e 10/10 pacotes `ok` com `futebas_test_main_l6`; Angular `test:run` **40 arquivos / 292 testes passaram** e `build` OK (`573,14 kB`, warnings pré-existentes de budget abaixo de `maximumError`).
 - Integração final: `./scripts/qa-integration.sh --project futebas-qa-l6-lote1 --out-dir /tmp/futebas-it-l6-lote1-r2` → **`total:120, passed:120, bug_reproduced:0, failed:0, failed_infra:0, skipped:0`, `infraFailed:false`** (E2E browser incluso). Stack `futebas-qa-l6-lote1` derrubada com `down -v` automaticamente; nenhum container `futebas-qa-*` residual. Sem `git push`.
 
-## Próximo passo ao retomar (quando usuário disser `sim` para Lote 2)
-Pré-condições L2 já atendidas (FUT-37 e FUT-38 mergeadas, OpenAPI congelado na `main`). DBs `futebas_test_fut39..42` e `futebas_test_qa39..42` JÁ CRIADOS (recriar antes de usar para limpar estado se necessário; criar DBs para FE não é necessário). Prompts de impl de 39–42 e 44–47 JÁ GERADOS em `/tmp/futebas-l6-prompts/fut-{39..42,44..47}-impl.md` (branches esperadas pelos prompts: `fut-39-team-patch`, `fut-40-fees-fixo-estorno`, `fut-41-conta-quadra`, `fut-42-booking-multidia`, `fut-44-create-mensal`, `fut-45-team-config`, `fut-46-venue-summary`, `fut-47-finance-logs` — conferir nomes exatos no `gen.py`/comando abaixo).
-1. Criar worktrees de **sub-onda A** a partir da `main` atual (que já contém `bdfd1e5`):
-   `for b in fut-39-team-patch fut-40-fees-fixo-estorno fut-41-conta-quadra fut-42-booking-multidia; do git worktree add /home/fedora/.kimi-code/worktrees/wd_futebas-new-app_bdd4a828c5d5/$b -b $b main; done`
-2. Disparar impl 39, 40 e 41 (3 slots ocupados); ao liberar slot, disparar 42 e os QAs correspondentes (`python3 /tmp/futebas-l6-prompts/gen.py qa FUT-39 go <wt> --db futebas_test_qa39` — recriar DB `qa39` limpo antes). Cada impl commita via orquestrador antes do QA. Fazer merge `--no-ff` na `main` assim que QA aprovar (ou juntar merges da sub-onda A). Se FUT-40 mudar `monthlyTargetCents`/`baseAmountCents`, ver se algum teste de outro pacote fora de `fees` quebrou na `main` após merge.
-3. Quando sub-onda A estiver mergeada (e slots livres), sub-onda B: worktrees FE `fut-44-create-mensal`, `fut-45-team-config`, `fut-46-venue-summary`, `fut-47-finance-logs` de `main` com symlink `app/node_modules`; fila com teto 3 processos.
-4. Fechar L2: merges `--no-ff` restantes, gates completos na `main` (`futebas_test_main_l6` + Angular), alinhar `scripts/qa/smoke_http.py` (linhas ~360–450: meta agora `n × memberMonthlyFeeCents`, `remainingCents = target - paid`) e `scripts/qa/e2e_browser.mjs` (linha ~473: `baseAmountCents` NÃO muda mais ao adicionar externo — verificar `feeForExternal` fixo e form preenchendo `#team-expected-members` se default vazio; checar FUT-44 default de `memberMonthlyFee` que era `'0,00'` — se default `'0,00'` bloquear submit E2E, E2E precisa preencher `#team-member-monthly-fee` com valor >0 como `'160,00'` e ajustar expected base/target). Commit explícito só dos scripts do harness → rodar `./scripts/qa-integration.sh --project futebas-qa-l6-lote2 --out-dir /tmp/futebas-it-l6-lote2` → atualizar este arquivo → STOP pedindo compactação.
+## Lote 2 — Execução (8 issues: 39,40,41,42 sub-onda A; 44,45,46,47 sub-onda B)
+Todas com QA por história `APROVADO` sem Docker (Postgres exclusivo nos QAs Go; `test:run` + `build` nos QAs FE) e merge `--no-ff` na `main` local, sem `git push`. OpenAPI e migrations `.sql` intactos.
+
+| Issue | Branch (worktree em `/home/fedora/.kimi-code/worktrees/wd_futebas-new-app_bdd4a828c5d5/`) | Impl | Merge `--no-ff` na main | QA |
+|---|---|---|---|---|
+| FUT-39 | `fut-39-team-patch` | `1b87660` | `361d022` | APROVADO (P3 TOCTOU `locked_at` em `UpdateRole`/`SetBallHolder`/`CreateExternal`/`DeleteExternal` via `GetForMember` fora da tx — FUT-43 é candidata a cobrir/revalidar quando gravar `locked_at`) |
+| FUT-40 | `fut-40-fees-fixo-estorno` | `1b597f4` | `33ed4b6` | APROVADO (P3: Settle lê `locked_at` sem FOR UPDATE em `teams`; P3: legado `amount_cents=0` sem ledger reverse devolve `ALREADY_REVERSED` em vez de código específico) |
+| FUT-41 | `fut-41-conta-quadra` | `6d11042` | `099d3db` | APROVADO (0 P0–P3) |
+| FUT-42 | `fut-42-booking-multidia` | `619b2bc` | `96a100b` | APROVADO (0 P0–P3) |
+| FUT-44 | `fut-44-create-mensal` | `b45460a` | `2ca7ccd` | APROVADO na 2ª revisão com whitelist ampliada (P3: mensal permite submit com `weekday` vazio `''` e `weekdays: []`, criando racha sem dia). Ver nota de specs externas abaixo. |
+| FUT-45 | `fut-45-team-config` | `07cfd87` | `5635ee5` | APROVADO na reexecução limpa (P3: todo 409 vira msg de racha encerrado; P3: derivação diária→mensal pré-preenche `rentAmount` da diária) |
+| FUT-46 | `fut-46-venue-summary` | `26d3dd9` | `e03d1a3` | APROVADO (0 P0–P3) |
+| FUT-47 | `fut-47-finance-logs` | `cc6cc5f` | `b1fe7cf` | APROVADO (P3 cosmético: linha em branco extra) |
+
+- **Ajuste de specs externas na FUT-44 (`b45460a`):** +1 linha `await ...('#team-member-monthly-fee', '160,00')` em `app/src/app/app.spec.ts`, `app/src/app/features/rachas/rachas.spec.ts` e `app/src/app/features/settings/settings.spec.ts` (autorizado formalmente pelo orquestrador via `--extra-whitelist` no prompt de QA). Necessário porque FUT-44 mudou default para mensal com `memberMonthlyFee` `'0,00'` inválido e os 3 testes legados não preenchiam o campo. `app.spec.ts` e `rachas.spec.ts` já chegam corrigidos na `main` para o branch de FUT-50 (L4).
+- **Commit de harness L2 (`3d3c8d7`)** — só `scripts/qa/smoke_http.py` e `scripts/qa/e2e_browser.mjs`:
+  - Smoke: `A1_TARGET_FULL_AND_DIVISOR` espera `baseAmountCents=16000` e `target=5×16000=80000`; `remainingCents` usa `max(0, target - paid)`; `A1_MID_MONTH_SUM_DIVERGENCE_DOCUMENTED` (ID mantido, categoria `regressao`) valida regra de cota fixa (`16000` no externo novo, antigas preservadas, `target` acompanha `n×16000` na entrada/saída).
+  - E2E: criação mensal preenche `#team-member-monthly-fee` `'160,00'` e `#team-expected-members` `'5'` quando os inputs existem (shim de rota antigo virou só fallback); teste de adicionar externo exige `after.baseAmountCents === before.baseAmountCents` e `extItem.amountCents === after.baseAmountCents`.
+
+### Lição operacional importante para L3/L4 (FE)
+- Falhas em lote de 15–18 testes em specs alheias (`racha-summary-actions`, `rachas-task-payment`) foram **timeouts de 5000ms do Vitest sob colisão de CPU** quando agentes rodavam `test:run ... | tail` em background junto com `build` ou `vitest` cru. Confirmado duas vezes: reexecução isolada passou 100% (`307/307`, `298/298`).
+- `gen.py` em `/tmp/futebas-l6-prompts/gen.py` foi atualizado:
+  - FE QA: `npm run test:run > /tmp/futebas-test-<id>-qa.log 2>&1` ESTRITAMENTE ANTES de `npm run build`; proíbe `| tail`, proíbe `npx vitest` cru, proíbe `&`+polling pesado simultâneo; orienta 1 reexecução isolada de `test:run` antes de acusar timeout isolado.
+  - `qa --extra-whitelist "<texto>"` adiciona exceção formal autorizada pelo orquestrador na seção de whitelist do prompt.
+- **Política do orquestrador para L3/L4:** QAs FE rodam de preferência **1 por vez** (ou sem nenhum outro `npm run build`/`test:run` concorrente — cada QA FE isolado leva **~3–5 min** no total). Teto continua 3 processos `run-session.sh` somando impl+QA.
+
+### Estado de portões L2 (antes da integração)
+- Go na `main` (com 39+40+41+42): `gofmt -l .` vazio, `go vet`, `go build` OK e `go test -p 1 ./... -count=1` OK nos 10 pacotes com `futebas_test_main_l6` recriado.
+- Angular na `main` (com 44+45+46+47): `npm run test:run` **43 arquivos / 333 testes passaram**; `npm run build` OK (`578,93 kB` inicial, só warnings conhecidos de budget abaixo de `maximumError`).
+- Integração r1: `./scripts/qa-integration.sh --project futebas-qa-l6-lote2 --out-dir /tmp/futebas-it-l6-lote2` → 119/120 (smoke HTTP 89/89 passou; E2E 30/31). Único `bug_reproduced`: P3-04 do E2E usava `paymentDueDay='29'` como inválido para checar erro após blur, mas FUT-44 ampliou oficialmente a faixa para 1..31 — app estava certo (`29` válido, `0` inválido no submit com 0 POSTs). Relatório/evidência preservados em `/tmp/futebas-it-l6-lote2` (consertado com commit `2be2552` trocando `29`→`32` só em `e2e_browser.mjs`).
+- **Integração final L2 (r2, build fresco sem `--skip-build`):** `./scripts/qa-integration.sh --project futebas-qa-l6-lote2 --out-dir /tmp/futebas-it-l6-lote2-r2` → **`total:120, passed:120, bug_reproduced:0, failed:0, failed_infra:0, skipped:0`, `infraFailed:false`**, E2E browser **31/31** (`consoleErr=0, pageErr=0, httpErr=0`). Stack `futebas-qa-l6-lote2` derrubada com `down -v` automaticamente; zero containers `futebas-qa-*` ativos. HEAD da `main` ao fechar L2: commit deste doc (último antes era `2be2552`).
+
+## Próximo passo ao retomar (quando usuário disser `sim` para Lote 3, após compactação)
+Pré-condições L3 **já cumpridas** na `main` (37, 38, 39, 40, 42 e 45 todas mergeadas). OpenAPI segue CONGELADO.
+1. Bancos `futebas_test_fut43` e `futebas_test_qa43` **JÁ CRIADOS** vazios (recriar `qa43` limpo antes do QA; recriar `futebas_test_main_l6` no gate da `main`). **Prompts de impl do L3 JÁ GERADOS** em `/tmp/futebas-l6-prompts/fut-{43,48,49,52}-impl.md`.
+2. Criar worktrees de `main` (HEAD atual da `main` já tem L2 completo):
+   - Go: `fut-43-switch-frequency` (agente `go-developer`, whitelist `gateway/internal/team/**` — proibido `.sql` em `migrations/` e `migrations.go`).
+   - FE (com `ln -sfn /home/fedora/Documentos/Projetos/futebas-new-app/app/node_modules <wt>/app/node_modules`):
+     - `fut-48-detail-config` (`frontend-angular`, whitelist `app/src/app/features/rachas/racha-detail/**`; não edita `team-config/**` nem `rachas.ts/html`).
+     - `fut-49-summary-reverse` (`frontend-angular`, whitelist EXATA de 3 arquivos: `app/src/app/features/rachas/summary/racha-summary-api.service.ts`, `summary.model.ts` e `racha-summary-reverse.spec.ts` novo — `gen.py` extrai certinho).
+     - `fut-52-jogo-multidia` (`frontend-angular`, whitelist dos 5 arquivos raiz `app/src/app/features/jogo/{jogo.ts,jogo.html,jogo.css,jogo.spec.ts,jogo-create.spec.ts}` — proibido editar `jogo.model.ts`/`jogo-api.service.ts`).
+3. Worktrees devem ser criadas com os nomes EXATOS das branches esperadas pelos prompts já gerados (`fut-43-switch-frequency`, `fut-48-detail-config`, `fut-49-summary-reverse`, `fut-52-jogo-multidia`), de `main` atual, e symlink `app/node_modules` nas 3 FE. Se preferir regenerar prompts, `gen.py` cobre:
+   - `python3 /tmp/futebas-l6-prompts/gen.py impl FUT-43 go fut-43-switch-frequency --db futebas_test_fut43`
+   - `gen.py impl FUT-48 fe fut-48-detail-config`, idem 49 (`fut-49-summary-reverse`) e 52 (`fut-52-jogo-multidia`).
+   - QAs Go com `gen.py qa FUT-43 go <wt_abs> --db futebas_test_qa43` (recriar DB qa43 limpo antes; commit explícito antes do QA).
+4. Fila com teto 3 `run-session.sh` (sugestão: impl 43 + impl 48 + impl 49 iniciais; 52 entra no 1º slot livre; QA 43 Go pode ir junto com QAs FE desde que só 1 QA FE rode testes por vez — ideal rodar QAs FE estritamente um após o outro, que leva só 3–5 min cada).
+5. Fechar L3: merges `--no-ff` na `main`, gates completos na `main` (Go + Angular), checar se `smoke_http.py`/`e2e_browser.mjs` precisam de ajuste (FUT-43 `switch-frequency` é rota nova e não quebra fluxos antigos; FUT-48 adiciona `app-team-config-panel` dentro de `RachaDetail` — atenção se E2E clicar botões de `RachaDetail` que mudaram texto, e FUT-52 muda textos/estrutura de `features/jogo/jogo.*` — E2E usa `app-jogo`, `#create-game-title`, `.confirm-date-button`, `.new-date-btn`, `.actions-row button.btn-outline` em linhas ~908–945; conferir o HTML mergeado de FUT-52 se E2E falhar lá). Commit explícito só de `scripts/qa/*` se precisar ajustar harness. Rodar `./scripts/qa-integration.sh --project futebas-qa-l6-lote3 --out-dir /tmp/futebas-it-l6-lote3` com build fresco → atualizar este arquivo → STOP pedindo compactação.
 
 ## Lotes
 - **Lote 1:** CONCLUÍDO (FUT-37, FUT-38 mergeadas, 120/120 integração).
-- **Lote 2:** pendente (aguardando `sim` pós-compactação). DBs 39–42 e prompts de impl já preparados.
-- **Lote 3:** pendente (43 Go + 48,49,52 FE; pré-condições 39 e 45 virão do L2 mergeado).
-- **Lote 4:** pendente (50, 51; FUT-50 única dona de `app/src/app/app.spec.ts`).
+- **Lote 2:** CONCLUÍDO (39–42 e 44–47 mergeadas, gates Go/Angular verdes, 120/120 na integração r2).
+- **Lote 3:** pendente (`sim` do usuário pós-compactação). Issues 43 (Go) + 48, 49, 52 (FE), pré-condições prontas.
+- **Lote 4:** pendente (50, 51; FUT-50 única dona de `app/src/app/app.spec.ts` e de `rachas.*`; FUT-51 edita `caixa.*` raiz e specs diretos de `caixa/` — lembrar que FUT-47 criou `caixa/finance-logs/` com spec dentro da subpasta que FUT-51 NÃO pode editar).
