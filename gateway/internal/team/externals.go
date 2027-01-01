@@ -19,6 +19,7 @@ type ExternalParticipant struct {
 	Nickname  string    `json:"nickname"`
 	Active    bool      `json:"active"`
 	CreatedAt time.Time `json:"createdAt"`
+	HasBall   bool      `json:"hasBall"`
 }
 
 // ListExternals lista apenas externos ativos do racha para qualquer membro.

@@ -25,6 +25,7 @@ type fakeUser struct {
 type fakeMembership struct {
 	role     string
 	joinedAt time.Time
+	hasBall  bool
 }
 
 type fakeExternal struct {
@@ -32,6 +33,7 @@ type fakeExternal struct {
 	nickname  string
 	active    bool
 	createdAt time.Time
+	hasBall   bool
 }
 
 type fakeFinanceLog struct {
@@ -148,7 +150,7 @@ func (r *fakeRepo) Join(_ context.Context, teamID, userID string) (string, error
 
 func (r *fakeRepo) member(teamID, userID string, mem fakeMembership) Member {
 	u := r.users[userID]
-	return Member{UserID: userID, Name: u.name, Email: u.email, Role: mem.role, JoinedAt: mem.joinedAt}
+	return Member{UserID: userID, Name: u.name, Email: u.email, Role: mem.role, JoinedAt: mem.joinedAt, HasBall: mem.hasBall}
 }
 
 func (r *fakeRepo) ListMembers(_ context.Context, teamID string) ([]Member, error) {
@@ -216,6 +218,33 @@ func (r *fakeRepo) SetBallHolder(_ context.Context, teamID string, userID, exter
 	r.teams[teamID] = &updated
 	out := updated
 	return &out, nil
+}
+
+func (r *fakeRepo) SetBallHolderFlag(_ context.Context, teamID string, in BallHolderFlagInput) error {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	if _, ok := r.teams[teamID]; !ok {
+		return ErrBallHolderFlagTargetNotInTeam
+	}
+	switch in.TargetType {
+	case "member":
+		mem, ok := r.memberships[teamID][in.TargetID]
+		if !ok {
+			return ErrBallHolderFlagTargetNotInTeam
+		}
+		mem.hasBall = in.HasBall
+		r.memberships[teamID][in.TargetID] = mem
+	case "external":
+		ext, ok := r.externals[in.TargetID]
+		if !ok || ext.teamID != teamID || !ext.active {
+			return ErrBallHolderFlagTargetNotInTeam
+		}
+		ext.hasBall = in.HasBall
+		r.externals[in.TargetID] = ext
+	default:
+		return ErrBallHolderFlagTargetNotInTeam
+	}
+	return nil
 }
 
 func (r *fakeRepo) memberCount(teamID string) int {
@@ -286,31 +315,39 @@ func (r *fakeRepo) UpdateTeamConfig(_ context.Context, teamID, userID string, in
 	updated.Role = mem.role
 	changes := diffTeamConfig(t, in, now.UTC())
 	for _, c := range changes {
-		switch c.field {
-		case "memberMonthlyFeeCents":
+		switch c.column {
+		case "member_monthly_fee_cents":
 			v := c.columnVal.(int64)
 			updated.MemberMonthlyFeeCents = &v
-		case "rentAmountCents":
+		case "rent_amount_cents":
 			updated.RentAmountCents = c.columnVal.(int64)
-		case "valorAvulsoCents":
+		case "valor_avulso_cents":
 			updated.ValorAvulsoCents = c.columnVal.(int64)
-		case "expectedMembers":
+		case "expected_members":
 			v := c.columnVal.(int)
 			updated.ExpectedMembers = &v
-		case "paymentDueDay":
+		case "payment_due_day":
 			v := c.columnVal.(int)
 			updated.PaymentDueDay = &v
 		case "weekdays":
 			days := append([]string(nil), c.columnVal.([]string)...)
 			updated.Weekdays = days
-			updated.Weekday = days[0]
+			updated.Weekday = c.weekdaySync
+		case "schedule_slots":
+			updated.ScheduleSlots = decodeScheduleSlots([]byte(c.columnVal.(string)))
+		case "weekday":
+			updated.Weekday = c.columnVal.(string)
+		case "start_time":
+			updated.StartTime = c.columnVal.(string)
 		case "modality":
-			updated.Modality = c.newValue
+			updated.Modality = c.columnVal.(string)
 		}
-		r.financeLogs = append(r.financeLogs, fakeFinanceLog{
-			actorUserID: userID, field: c.field, oldValue: c.oldValue, newValue: c.newValue,
-			referenceMonth: c.refMonth, appliedCurrent: c.applyCurrent,
-		})
+		if !c.noLog && c.field != "" {
+			r.financeLogs = append(r.financeLogs, fakeFinanceLog{
+				actorUserID: userID, field: c.field, oldValue: c.oldValue, newValue: c.newValue,
+				referenceMonth: c.refMonth, appliedCurrent: c.applyCurrent,
+			})
+		}
 	}
 	if len(changes) > 0 {
 		r.teams[teamID] = &updated
