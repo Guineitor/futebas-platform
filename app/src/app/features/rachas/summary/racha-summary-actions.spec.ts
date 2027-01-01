@@ -145,9 +145,15 @@ describe('Rachas — ações de cobrança e baixa mensal (FUT-18)', () => {
     return fixture.nativeElement as HTMLElement;
   }
 
-  function memberRow(name: string): HTMLLIElement {
-    const rows = Array.from(host().querySelectorAll<HTMLLIElement>('.members-list li'));
-    const found = rows.find((row) => row.querySelector('.member-info strong')?.textContent?.trim() === name);
+  function memberRow(name: string): HTMLElement {
+    const rows = host().querySelector('app-members-table')
+      ? Array.from(host().querySelectorAll<HTMLElement>('app-members-table tr.member-row'))
+      : Array.from(host().querySelectorAll<HTMLElement>('.members-list li'));
+    const found = rows.find((row) =>
+      row.tagName === 'TR'
+        ? row.querySelector('.member-name')?.textContent?.trim() === name
+        : row.querySelector('.member-info strong')?.textContent?.trim() === name
+    );
     if (!found) throw new Error(`Linha não encontrada para ${name}`);
     return found;
   }
@@ -157,7 +163,15 @@ describe('Rachas — ações de cobrança e baixa mensal (FUT-18)', () => {
   }
 
   function settleButtons(scope: ParentNode = host()): HTMLButtonElement[] {
-    return Array.from(scope.querySelectorAll<HTMLButtonElement>('button.settle-monthly-btn'));
+    return Array.from(scope.querySelectorAll<HTMLButtonElement>('button[aria-label^="Dar baixa na mensalidade de"]'));
+  }
+
+  function confirmMoneyButton(): HTMLButtonElement {
+    const btn = Array.from(
+      host().querySelectorAll<HTMLButtonElement>('app-settle-confirm-modal [role="dialog"] button')
+    ).find((b) => b.textContent?.trim() === 'Confirmar baixa');
+    if (!btn) throw new Error('Botão Confirmar baixa não encontrado no modal');
+    return btn;
   }
 
   async function tickAsync(): Promise<void> {
@@ -293,22 +307,24 @@ describe('Rachas — ações de cobrança e baixa mensal (FUT-18)', () => {
     expect(chargeButtons()).toHaveLength(0);
     expect(settleButtons()).toHaveLength(0);
 
-    const sevenPending = Array.from({ length: 7 }, (_, i) =>
+    const twelvePending = Array.from({ length: 12 }, (_, i) =>
       fee(`up-${i + 1}`, `Devedor ${i + 1}`, 10000, 'PENDING')
     );
-    dataByTeam['team-t'].monthly = monthlyResponse(sevenPending);
+    dataByTeam['team-t'].monthly = monthlyResponse(twelvePending);
     TestBed.inject(TeamContext).selectTeam('team-t');
     await settleGets();
-    expect(chargeButtons()).toHaveLength(5);
-    expect(settleButtons()).toHaveLength(5);
+    expect(host().querySelector('app-members-table')).not.toBeNull();
+    expect(chargeButtons()).toHaveLength(10);
+    expect(settleButtons()).toHaveLength(10);
+    expect(host().querySelector('button[aria-label="Dar baixa na mensalidade de Devedor 11"]')).toBeNull();
 
-    const nextBtn = host().querySelector<HTMLButtonElement>('button[aria-label="Próxima página"]')!;
-    nextBtn.click();
+    const loadMoreBtn = host().querySelector<HTMLButtonElement>('[data-testid="load-more-members"]')!;
+    expect(loadMoreBtn).not.toBeNull();
+    loadMoreBtn.click();
     fixture.detectChanges();
-    expect(host().textContent).toContain('Página 2 de 2');
-    expect(chargeButtons()).toHaveLength(2);
-    expect(settleButtons()).toHaveLength(2);
-    expect(settleButtons()[0].getAttribute('aria-label')).toBe('Dar baixa na mensalidade de Devedor 6');
+    expect(chargeButtons()).toHaveLength(12);
+    expect(settleButtons()).toHaveLength(12);
+    expect(settleButtons()[10].getAttribute('aria-label')).toBe('Dar baixa na mensalidade de Devedor 11');
   });
 
   it('baixa mensal: bloqueia duplo clique, envia month do resumo, só reflete Pago após GET recarregado e reabilita botões', async () => {
@@ -323,13 +339,18 @@ describe('Rachas — ações de cobrança e baixa mensal (FUT-18)', () => {
 
     await mount('team-t');
     const anaSettle = settleButtons(memberRow('Ana'))[0];
-    expect(anaSettle.textContent?.trim()).toBe('Dar baixa');
+    expect(anaSettle.getAttribute('title')).toBe('Dar baixa');
     expect(anaSettle.getAttribute('type')).toBe('button');
+    expect(anaSettle.getAttribute('aria-label')).toBe('Dar baixa na mensalidade de Ana');
     anaSettle.click();
     fixture.detectChanges();
 
-    expect(settleButtons().every((btn) => btn.disabled)).toBe(true);
-    anaSettle.click();
+    const confirmBtn = confirmMoneyButton();
+    confirmBtn.click();
+    fixture.detectChanges();
+    expect(confirmMoneyButton().disabled).toBe(true);
+    expect(settleButtons(memberRow('Ana'))[0].disabled).toBe(true);
+    confirmMoneyButton().click();
     void fixture.componentInstance.settleMonthly('user-ana');
     void fixture.componentInstance.settleMonthly('user-bia');
 
@@ -378,6 +399,8 @@ describe('Rachas — ações de cobrança e baixa mensal (FUT-18)', () => {
     await mount('team-t');
 
     settleButtons()[0].click();
+    fixture.detectChanges();
+    confirmMoneyButton().click();
     const post = httpMock.expectOne((r) => r.method === 'POST' && r.url.includes('/settle'));
     post.flush(
       { error: { code: 'FORBIDDEN_ROLE', message: 'Somente a tesoureira pode executar esta ação.' } },
@@ -405,6 +428,8 @@ describe('Rachas — ações de cobrança e baixa mensal (FUT-18)', () => {
     await mount('team-t');
 
     settleButtons()[0].click();
+    fixture.detectChanges();
+    confirmMoneyButton().click();
     httpMock.expectOne((r) => r.method === 'POST' && r.url.includes('/settle')).flush(
       {},
       { status: 500, statusText: 'Internal Server Error' }
