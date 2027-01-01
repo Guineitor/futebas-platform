@@ -53,6 +53,9 @@ func (r *PgRepository) EnsureGames(ctx context.Context, teamID, userID string, s
 		}
 		games = append(games, *g)
 	}
+	if err := projectMonthlyConfirmed(ctx, tx, teamID, games); err != nil {
+		return nil, err
+	}
 	if err := tx.Commit(ctx); err != nil {
 		return nil, err
 	}
@@ -81,6 +84,11 @@ func (r *PgRepository) ConfirmGameDate(ctx context.Context, teamID, userID strin
 	if err != nil {
 		return nil, err
 	}
+	games := []Game{*g}
+	if err := projectMonthlyConfirmed(ctx, tx, teamID, games); err != nil {
+		return nil, err
+	}
+	g.Confirmed = games[0].Confirmed
 	if err := tx.Commit(ctx); err != nil {
 		return nil, err
 	}

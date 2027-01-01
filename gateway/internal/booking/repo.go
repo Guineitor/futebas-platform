@@ -126,6 +126,11 @@ func (r *PgRepository) UpsertRSVP(ctx context.Context, teamID, gameID, userID st
 	if err != nil {
 		return nil, err
 	}
+	games := []Game{*g}
+	if err := projectMonthlyConfirmed(ctx, tx, teamID, games); err != nil {
+		return nil, err
+	}
+	g.Confirmed = games[0].Confirmed
 	if err := tx.Commit(ctx); err != nil {
 		return nil, err
 	}

@@ -189,8 +189,8 @@ func TestSchedulePostgresIntegration(t *testing.T) {
 		t.Fatal(err)
 	}
 	for _, g := range third.Games {
-		if g.ConfirmedCount != 2 {
-			t.Fatalf("esperado 2 externos confirmados no jogo %s: %+v", g.ID, g.Confirmed)
+		if g.ConfirmedCount != 4 {
+			t.Fatalf("esperado 2 externos ativos + 2 membros mensais implícitos no jogo %s: %+v", g.ID, g.Confirmed)
 		}
 	}
 	code, _ = call(uMem, ensurePath, `{}`)
@@ -262,8 +262,8 @@ func TestSchedulePostgresIntegration(t *testing.T) {
 			t.Fatal(err)
 		}
 		cdIDs[i] = g.ID
-		if g.ConfirmedCount != 2 {
-			t.Fatalf("confirm-date sem externos confirmados: %+v", g)
+		if g.ConfirmedCount != 4 {
+			t.Fatalf("confirm-date esperado 2 externos ativos + 2 membros mensais implícitos: %+v", g)
 		}
 	}
 	if cdIDs[0] != cdIDs[1] {
