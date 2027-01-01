@@ -18,13 +18,23 @@ export interface ChargesResponse {
   charges: Charge[];
 }
 
-export type LedgerEntryKind = 'charge_payment' | 'reversal';
+export type LedgerEntryKind =
+  | 'charge_payment'
+  | 'reversal'
+  | 'monthly_fee_payment'
+  | 'avulso_payment'
+  | 'venue_payment'
+  | 'transfer_in'
+  | 'transfer_out';
 
 export interface LedgerEntry {
   id: string;
   teamId: string;
   chargeId?: string | null;
   reversesEntryId?: string | null;
+  monthlyFeeId?: string | null;
+  gameAvulsoId?: string | null;
+  venueMonthlyAccountId?: string | null;
   kind: LedgerEntryKind;
   signedAmountCents: number;
   note: string;
