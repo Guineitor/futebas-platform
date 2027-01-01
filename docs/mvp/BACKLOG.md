@@ -342,7 +342,7 @@ Todas as perguntas obrigatórias foram feitas ao usuário antes de gerar as hist
    - `{valor}` = valor numérico em PT-BR com 2 casas e **sem** símbolo `R$` (ex.: `22,22` → `R$ 22,22`).
    - `{data}` = `dd/MM/yyyy` (data do próximo jogo no modo `diaria`; data de vencimento do mês corrente no modo `mensal`).
 3. **Como calcular "quanto falta para pagar a quadra":** **aluguel − pagos**. No diário: `max(0, rentAmountCents do próximo jogo − soma de amountCents das charges PAID do jogo)`. No mensal: `max(0, monthlyTargetCents − paidCents)` (`remainingCents` do resumo mensal). Sempre formatado em BRL com centavos.
-4. **Quem vê/aciona o botão de cobrança e histórico:** visível **somente** quando a role da usuária logada **no racha ativo** (`TeamContext.activeRole()`) for `'presidente'` ou `'tesoureira'`, e apenas nas linhas de membros com pagamento **pendente** (`PENDING`). O usuário reforçou: *"a role é específica para cada racha; se a pessoa for presidente em um racha e membro em outro, as visões devem ser diferentes"*. **Sem histórico de cobranças.** Complemento definido no brainstorm: botão **"Dar baixa"** da mensalidade mensal na Home **exclusivo da `tesoureira`** (presidente cobra, não dá baixa).
+4. **Quem vê/aciona o botão de cobrança e histórico:** visível **somente** quando a role da usuária logada **no racha ativo** (`TeamContext.activeRole()`) for `'presidente'` ou `'tesoureira'`, e apenas nas linhas de membros com pagamento **pendente** (`PENDING`). O usuário reforçou: *"a role é específica para cada racha; se a pessoa for presidente em um racha e membro em outro, as visões devem ser diferentes"*. **Sem histórico de cobranças.** Complemento definido no brainstorm: botão **"Dar baixa"** da mensalidade mensal na Home **exclusivo da `tesoureira`** (presidente cobra, não dá baixa). *(Nota Lote 6 — regra superada: conforme decisão do usuário no Lote 6, baixa e estorno de mensalidades de membros/externos e da conta mensal da quadra passam a ser de **presidente e tesoureiro**, implementado em FUT-40, FUT-41 e FUT-50; o código atual de `fees` já permite `presidente` e `tesoureira` na baixa, e o Lote 6 adiciona estorno.)*
 5. **Backend já possui endpoints ou precisa criar?** Verificado no código e confirmado pelo usuário: **já possui** racha (`GET /api/teams/{teamId}`), membros (`GET .../members`), próximos jogos (`GET .../games?upcoming=true`) e cobranças por jogo (`GET .../games/{gameId}/charges`) — **reutilizados** no modo diário. Backend **novo** só foi necessário para a periodicidade mensal decidida na pergunta 6 (colunas em `teams`, tabela `monthly_fees` e endpoints `/monthly-fees`).
 6. **Regra de negócio do rateio (correção de rota):** ao criar o racha não existia periodicidade; passa a ser obrigatória na criação:
    - **"diária"** = reserva por um dia / por pelada: rateio com o valor da diária dividido pelos participantes na hora (por jogo; regra atual do backend por confirmados).
@@ -357,7 +357,7 @@ Todas as perguntas obrigatórias foram feitas ao usuário antes de gerar as hist
 - **Migration `002_mvp_slice.sql` intocada:** toda mudança de banco do Lote 4 vai na nova `gateway/internal/team/migrations/003_payment_periodicity.sql`, idempotente (rodada 2x seguidas sem erro, com `ADD COLUMN IF NOT EXISTS`, `CREATE TABLE IF NOT EXISTS`, `CREATE INDEX IF NOT EXISTS` e constraints adicionadas via blocos `DO $$ ... pg_constraint ... $$`). Total de tabelas do schema passa de 7 para 8 (`monthly_fees`), dentro do teto ≤9.
 - **Retrocompatibilidade:** `POST /api/teams` sem `paymentFrequency` continua criando racha (assume `'diaria'`, `paymentDueDay` `null`), mantendo testes E2E e clientes anteriores verdes. Em TS, `paymentFrequency?`/`paymentDueDay?` são opcionais em `Team` para não quebrar factories literais existentes.
 - **Privacidade por não utilização (telefone):** proibido buscar, modelar, exibir, logar ou concatenar número de telefone em qualquer fluxo de cobrança. Links do WhatsApp são sempre `https://wa.me/?text=<texto>` (sem telefone no path).
-- **RBAC financeiro:** baixa manual de mensalidade (`POST .../monthly-fees/{userId}/settle` e botão "Dar baixa") é exclusiva de `tesoureira`. Cobrança WhatsApp na UI (`presidente` ou `tesoureira`) usa `TeamContext.activeRole()` do **racha ativo**, nunca papel global. Backend continua checando membership e papel por SQL em `memberships`; toda rota `/api/...` passa por `AuthMiddleware` existente e `auth.UserIDFromContext`, retornando `403`/`404` em cross-team e `{ "error": { "code", "message" } }` em erros.
+- **RBAC financeiro:** baixa manual de mensalidade (`POST .../monthly-fees/{userId}/settle` e botão "Dar baixa") é exclusiva de `tesoureira`. *(Nota Lote 6 — regra superada: a partir do Lote 6, baixa e estorno de mensalidades e da conta mensal da quadra são de **presidente e tesoureiro** — ver FUT-40, FUT-41 e FUT-50.)* Cobrança WhatsApp na UI (`presidente` ou `tesoureira`) usa `TeamContext.activeRole()` do **racha ativo**, nunca papel global. Backend continua checando membership e papel por SQL em `memberships`; toda rota `/api/...` passa por `AuthMiddleware` existente e `auth.UserIDFromContext`, retornando `403`/`404` em cross-team e `{ "error": { "code", "message" } }` em erros.
 - **Stack e padrões travados:** zero dependências novas (`go.mod`/`go.sum` e `package.json`/`package-lock.json` congelados). Go stdlib `net/http` + `pgx` com SQL parametrizado; testes unitários rodam sem Postgres (`TEST_DATABASE_URL` só habilita testes SQL adicionais com `t.Skip` quando ausente). Angular 22.3 zoneless, OnPush implícito, classes sem sufixo `Component`, padrão 2025 (`nome.ts`/`.html`/`.css`), `@Service()` + `inject()`, signals imutáveis, Signal Forms `[formField]` sem `name`/`maxlength` manual (NG8022), sem `provideRouter`, sem editar `app.ts`/`app.html`/`core/auth/**`, zero `any`/`ngModel`/`emoji`, Lucide literal, touch targets ≥44px e `:focus-visible` visível.
 - **Doutrina de tamanho e git:** funções ≤ 80 linhas e arquivos de produção ≤ 250 linhas quando viável (specs podem exceder com helpers/testes pequenos). Proibido `git push`, merge em main ou commit em main por agentes; worktrees limpas com `git add` explícito (nunca `git add -A` com `node_modules` symlinkado).
 
@@ -1598,3 +1598,985 @@ Não existe `.github/ISSUE_TEMPLATE` no repo e `gh` CLI não está instalado; fo
 - **Comportamento esperado:** A trava visual da baixa permanece ativa (`settlingUserId()` não-nulo ou flag equivalente de recarga mantendo todos os botões `'Dar baixa'` desabilitados) até que a recarga GET pós-baixa realmente conclua com a resposta nova do servidor (ou falhe com tratamento de erro). Só depois disso a linha reflete o estado do servidor e os botões são reabilitados (as linhas agora `PAID` já não exibem botão).
 - **Arquivo da issue:** `docs/arch/issues/p3-05-trava-settling-reload.md`
 
+
+---
+
+# Incremento Lote 6 — Racha Mensal, Agenda Multi-dia e Contabilidade (FUT-37 a FUT-52)
+
+Incremento de **refatoração da criação/configuração do racha mensal, agenda multi-dia, conta mensal da quadra e livro de auditoria**, definido em sessão de **brainstorm e planejamento em 2026-12-31** (**sem implementação de código nesta sessão**), após FUT-01..FUT-36 (Lotes 1 a 5) presentes na `main`.
+
+- **Spike / plano consolidado para o Tech Lead:** `docs/arch/PLANO-LOTE6.md` (FATOs verificados no código, todas as decisões do usuário, DDL completo da migration 007, delta OpenAPI 3.0 exato, fórmulas, matriz RBAC, consistência de saldo/concorrência, rastreabilidade e divergências).
+- **Prompts completos autocontidos por história:** `docs/arch/issues/fut-37-contrato-openapi-migration007-team.md` até `docs/arch/issues/fut-52-jogo-agenda-multidia.md` (arquivo individual referenciado em cada história abaixo). Use em sessão NOVA com `kimi -w <worktree> --agent <agente>`, `/model` = **K3.2 Flash** e `/effort` = **`high`** (sem subagentes).
+- **Economia de tokens nas sessões de agente:** cada prompt individual já contém escopo, fora de escopo, regras do papel, contratos HTTP, CAs e comandos completos, e manda o agente **NÃO ler `docs/mvp/BACKLOG.md`** nem cronogramas inteiros nem varrer o repo — apenas `app/AGENTS.md` + `app/README.md` (no FE), trechos localizados do OpenAPI e os arquivos de código permitidos.
+
+## Dúvidas do brainstorm respondidas (decisões do usuário)
+
+Todas as 12 perguntas obrigatórias e os pontos de borda foram perguntados antes de gerar as histórias e respondidos pelo usuário (registro integral na seção 2 de `docs/arch/PLANO-LOTE6.md`):
+
+1. **Primeiro vencimento:** criado exatamente no dia X → **hoje**; mês sem o dia X → **último dia do mês**. `paymentDueDay` liberado para **1..31**.
+2. **Multi-dias e custo:** mensalidade única cobre **todos** os dias selecionados **sem custo adicional**; engatilhamento (`ensure-next`) considera todos os `weekdays` (mínimo de 3 datas totais futuras intercaladas quando houver múltiplos dias, preservando janela single-day atual).
+3. **Mudança de tipo (mensal ↔ diária):** **não** edita in-place — cria **novo racha derivado B** (`POST /api/teams/{teamId}/switch-frequency`, só `presidente`), com nome `"Mensal - "`/`"Diária - "` + nome-base limpo. A original vira `"Antigo - "` + nome-base e fica **travada (`locked_at`) em somente leitura** com todo o histórico. Só pode haver **1 derivado por A** (`UNIQUE origin_team_id`) e **B não pode gerar outro derivado**. Membros (mesmos papéis) e externos ativos são copiados automaticamente. Saldo `S` do Caixa de A é transferido para B (`transfer_out` `-S` em A e `transfer_in` `+S` em B: saldo de A zera e B recebe `S`, sem apagar extrato nem `monthly_fees`). Virada diária→mensal exige os campos mensais obrigatórios. Editar `expectedMembers`, `paymentDueDay` e `weekdays` diretamente (sem trocar periodicidade) edita o próprio racha (só pres) para o futuro.
+4. **Alteração de valor no ciclo:** modal **pergunta** `applyToCurrentMonth` (default `false`) com **aviso bem destacado** de que altera cobranças em aberto da competência atual e reflexo no resumo do Caixa. Quando `true`: atualiza **apenas `PENDING`** da competência atual (`monthly_fees` para mensalidade individual; `venue_monthly_accounts` para mensal da quadra); **`PAID` e `ledger_entries` não são reescritos**. Avulso novo valor vale para novos avulsos; diária/aluguel para jogos/rateios novos. Log grava flag de aplicação e mês.
+5. **Mensalista externo (sem app):** mesmo comportamento contábil de um membro (mesmo `memberMonthlyFeeCents` cheio), adicionado por **qualquer membro**; **baixa e estorno só por presidente e tesoureiro**; aparece na lista com selo Externo e `role = null`.
+6. **Estorno:** mesmo RBAC da baixa (**presidente e tesoureiro**); é baixa equivocada a corrigir → lançamento **`reversal` de sinal oposto** com `reverses_entry_id` (append-only, devolve/retira o saldo corretamente no Caixa), mensalidade/conta volta para `PENDING` (`paidAt: null`); duplo estorno `409`; entra no log com username do ator.
+7. **Quadra × participantes, cores e múltiplas em aberto:** separar **`rentAmountCents` (valor mensal da quadra)** de **`memberMonthlyFeeCents` (mensalidade individual igual para todos)**. A **mensalidade da quadra** (`venue_monthly_accounts`) é a conta mais importante e fica em **destaque no card Vencimento da Home Racha**; **"Pagar racha"** (pres/tes) dá baixa nela registrando **débito** (`venue_payment` negativo) no Caixa. **Cores:** vencida = **vermelho**, em aberto (a vencer) = **azul**, paga = **verde** (decisão do usuário, substitui o "azul se pago" do enunciado original). Com 2+ vencidas mostra a **mais antiga + contador** de vencidas. No carregamento mostra a próxima não paga (`highlight` = mais antiga `PENDING`); após pagar fica verde e no próximo load aparece a próxima não paga.
+8. **Log no Caixa (livro contábil simples, append-only):** `team_finance_logs` (só INSERT/SELECT), campos data/hora, ator (`actorUserId` + **`actorUsername`** snapshot de quem apertou o botão), ação/campo, `oldValue`, `newValue`, motivo (`note`), `referenceMonth` e `appliedCurrentCompetence`. Registra **mudanças de valores/config E baixas/estornos**. Todos os membros do racha podem ler; na UI é section **somente leitura sem nenhum botão/link/interação** (últimas 50, sem paginação).
+9. **`modality` (tipo de racha):** enum fixo **`society` (default pré-selecionado), `futsal`, `varzea`, `outros`**, zero texto livre (`teams.modality` default `'society'`, distinto de `kind`). Labels: `Society`, `Futsal`, `Várzea`, `Outros`. Sem filtros novos.
+10. **"Valor por membro":** remover card e exibição **somente no mensal**; no **diário** card e rateio permanecem intactos. `baseAmountCents` continua no JSON da API.
+11. **Permissões:** baixa/estorno (mensalidades e conta quadra) = **presidente e tesoureiro**; mudança de periodicidade (derivação) = **somente presidente**; valores por campo: **`memberMonthlyFeeCents` = pres + tes**, **`rentAmountCents` (quadra/diária) e `valorAvulsoCents` = só presidente** ("organizador = presidente"); `expectedMembers`, `paymentDueDay`, `weekdays` (e `modality`, assunção registrada) = **somente presidente**.
+12. **Modal por role e protótipo:** botão Editar só para roles autorizadas (`presidente`/`tesoureira`, nunca em `lockedAt`) abre modal com **apenas os campos daquela role**; `PATCH` com campo alheio à role retorna `403` no backend (não ignora). Tudo gera log. Sem Figma externo (regra do Lote 5 mantida).
+13. **Campos do mensal e default:** no mensal `rentAmountCents` = valor mensal da quadra (label `"Valor mensal da quadra (R$)"`), `memberMonthlyFeeCents` = mensalidade individual fixa (label `"Mensalidade por mensalista (R$)"`), ambos obrigatórios `> 0`; `expectedMembers >= 1` é meta/referência (não divide cobranças). Backend `POST /api/teams` passa default para **`mensal`** quando omitido.
+
+### Assunções e FATOs registrados para o Tech Lead (sem perguntas reabertas)
+
+- **Leitura do log** por qualquer membro do racha (`GET /finance-logs`); `modality` editável só pelo presidente. `actorUsername` é snapshot SQL de `COALESCE(NULLIF(users.name, ''), users.email)` (tabela `users` não tem coluna `username`).
+- **Settle RBAC em `fees` já é pres + tes no código real** (`gateway/internal/fees/service.go:78,93`, `corr1_saldo_test.go` espera `presidente` `200`, e `openapi-slice1.yaml:328` já documenta pres/tes). Apenas as linhas antigas do Lote 4 neste BACKLOG (`:345` e `:360`) ainda diziam exclusivo de `tesoureira` e receberam nota de superação. O que falta no backend é o **estorno** e o **valor individual fixo** (hoje `fees/generation.go` divide `target ÷ n` com resto).
+- **Divergência do incremento anterior do Caixa citada no enunciado:** CSV/clearing, caixinha do churrasco, saldo manual paralelo e alertas simples **não existem no código real**. Será **preservado 100% o Caixa real atual** (`ledger_entries`, `charges` da diária, baixa/estorno com confirmações, `MONTHLY_USE_MONTHLY_FEES`, avisos/filtros existentes e overlay `payment-tasks`), apenas somando log read-only e novos kinds no extrato.
+- **Teto de tabelas de domínio:** passa de **11 para 13** (`venue_monthly_accounts` e `team_finance_logs`), repetindo o precedente de exceção aprovada do Lote 5 (`BACKLOG.md:668`) — **requer aval formal do Tech Lead** (registrado na spike).
+
+## Regras globais específicas do Lote 6
+
+- **Stack travada e zero dependências novas:** Go 1.27 (`net/http` + `pgx/v5` SQL parametrizado `$1...` + migrations `//go:embed` idempotentes; `go.mod`/`go.sum` congelados) e Angular 22.3 (`zoneless`, OnPush implícito, classes sem sufixo `Component`, `fileNameStyleGuide: "2025"`, `@Service()` + `inject()` para services, Signal Forms `@angular/forms/signals` com `FormField` e `submit(form, { ... })`, regra NG8022 sem `name`/`maxlength` manual em `[formField]`, `package.json`/`package-lock.json` congelados). Zero `any`, `ngModel` ou emoji como ícone.
+- **Contrato OpenAPI único na FUT-37 (decisão do usuário):** FUT-37 edita `docs/arch/openapi-slice1.yaml` (delta exato da seção 6 da spike) junto com migration 007 e base `team`. Após merge de FUT-37, `openapi-slice1.yaml` fica **congelado** para todas as demais issues de Go/Angular — divergência real é reportada como bloqueio para o Tech Lead, nunca editada por outra história. Mesma regra para `007_mensal_config_audit.sql`: congelada após FUT-37. `gateway/cmd/api/main.go` só é editado por FUT-37 (registrar 007 em `newPool`); nenhuma outra história edita `main.go`.
+- **Migration 002–006 intocáveis e índices de estorno/baixa:** 007 remove `ledger_entries_monthly_fee_payment_idx` (único antigo que impediria re-baixa após estorno) e usa o índice único já existente `ledger_entries_reversal_idx(reverses_entry_id) WHERE kind='reversal'` para impedir duplo estorno (`23505` → `409 ALREADY_REVERSED`), sempre com `SELECT ... FOR UPDATE` na linha alvo e transação única. `ledger_entries` e `team_finance_logs` são **append-only** (proibido `UPDATE`/`DELETE` nessas tabelas).
+- **Isolamento de pacotes Go:** `team`, `fees`, `ledger` e `booking` não importam uns aos outros em código de produção — cada um escreve SQL parametrizado direto nas tabelas que precisa (logs de `fees` e `ledger` inserem direto em `team_finance_logs` via SQL com subquery de `actor_username`). Sinais: mensalidade individual recebida = `monthly_fee_payment` positivo; estorno dessa receita = `reversal` negativo com `reverses_entry_id`; conta mensal da quadra paga ("Pagar racha") = `venue_payment` **negativo** (saída do Caixa); estorno da conta da quadra = `reversal` **positivo** com `reverses_entry_id`; derivação de saldo = `transfer_out` (`-S`) em A e `transfer_in` (`+S`) em B.
+- **Trava de racha histórico (`locked_at`):** mutações de configuração/papel/ball-holder/externals (`team`), settle/reverse e novas gerações de mensalidade (`fees`), baixa/estorno/charges e conta quadra (`ledger`) e `ensure-next`/criar jogo/`confirm-date` (`booking`) retornam **`409 TEAM_LOCKED`** em racha com `locked_at` preenchido; `GET` de histórico continua `200`.
+- **Sem `weekday` único no mensal:** `teams.weekdays` (`text[]`) com nomes canônicos (`segunda-feira`, `terça-feira`, `quarta-feira`, `quinta-feira`, `sexta-feira`, `sábado`, `domingo`), deduplicados, sempre mantendo `weekday = weekdays[0]` quando `weekdays` não-vazio e fallback `[weekday]` quando `weekdays` vazio. `nextDueDate`/`dueDate` usam `min(dueDay, lastDayOfMonth)` (sem `time.Date` transbordando para mês seguinte).
+- **Testes SQL sem Postgres local:** testes unitários com fakes rodam sempre sem banco; testes de integração SQL usam `TEST_DATABASE_URL` existente com `t.Skip` quando ausente e os helpers de teste SQL dos pacotes acrescentam `team.MensalConfigAuditMigrationSQL`. Nunca inventar passagem de teste.
+- **Tamanho, a11y e git:** funções ≤ 80 linhas e arquivos de produção ≤ 250 linhas quando viável (separar arquivos novos dentro do pacote/pasta); componentes standalone OnPush, touch targets ≥44px, `:focus-visible`, labels associados, zero scroll horizontal a 375px. Proibido `git push`, merge em `main` ou commit em `main` por agentes; sem `git add -A` com `node_modules` symlinkado. Recomendação operacional de **4–5 worktrees simultâneas** por lote (sub-ondas na mesma base com merges prévios).
+
+## Rastreabilidade dos 9 Critérios de Aceite obrigatórios do enunciado
+
+| Critério obrigatório | Histórias que implementam/verificam |
+|---|---|
+| CA-1 Mensal prioridade/padrão na criação e editável na configuração | FUT-37 (default API `mensal`), FUT-44 (select mensal 1ª opção), FUT-43 + FUT-39 + FUT-45 + FUT-48 (mudança de tipo na guia Racha via config/derivação só pres) |
+| CA-2 Campos valor mensal (BRL), expectativa e 1º vencimento próximo dia X | FUT-37 (schema/validação `rentAmountCents`, `memberMonthlyFeeCents`, `expectedMembers`, `paymentDueDay` 1..31), FUT-44 (inputs BRL, preview data com regra hoje/último dia), FUT-45 (edição RBAC) |
+| CA-3 Edição de tipo na guia Racha restrita ao presidente | FUT-43 (switch-frequency só pres), FUT-39 (PATCH recusa `paymentFrequency`), FUT-45 (seção só pres + bloqueio `originTeamId`/`lockedAt`), FUT-48 (integração) |
+| CA-4 Racha mensal seleciona mais de um dia por semana | FUT-37 (`weekdays` + sync), FUT-44 (checkboxes multi-dia), FUT-39 (PATCH `weekdays`), FUT-42 (`ensure-next` multi-dia), FUT-52 (Jogos exibe dias fixos) |
+| CA-5 Atualização de valores gera auditoria exibida como log somente leitura no Caixa | FUT-39 (`team_finance_logs` em PATCH com old/new e `actorUsername`), FUT-40/FUT-41 (logs em baixa/estorno), FUT-47 (componente read-only sem botões), FUT-51 (montagem no Caixa) |
+| CA-6 Campo `modality` (`society` default, `futsal`, `varzea`, `outros`) sem texto livre | FUT-37 (coluna CHECK + default `'society'`), FUT-38 (`Modality` TS), FUT-44 (select Society default), FUT-48 (labels no detalhe) |
+| CA-7 Mensalidade igual p/ todos, baixa/estorno pelo valor configurado, externo mesmo parâmetro, avulsos inalterados | FUT-40 (snapshot fixo `memberMonthlyFeeCents` sem divisão, baixa/estorno por `amount_cents` da linha, externo cheio, avulsos intocados), FUT-41 (conta quadra separada por valor da quadra), FUT-50 (UI lista + Estornar) |
+| CA-8 HOME → Racha: "Valor por membro" removido só no mensal (diária mantém) | FUT-50 (`@if (current.mode === 'diaria')` em `.per-member-card`, diária inalterada) |
+| CA-9 Vencimento: vermelho atrasado, status azul/verde conforme decisão 7, botão "Pagar racha" baixa no Caixa só pres/tes, próxima não paga no load | FUT-41 (`venue-accounts` com `highlight`/`overdueCount` + `settle`/`reverse` no ledger), FUT-46 (card vermelho/azul/verde + contador + botões RBAC), FUT-50 (montagem no modo mensal) |
+
+## Tabela de lotes paralelizáveis e dependências
+
+| Lote | Histórias (agentes) | Depende de (merge na `main` local antes de `kimi -w`) | Arquivos permitidos são disjuntos? | Mapeamento de execução recomendado |
+|---|---|---|---|---|
+| **Lote 1** (2 paralelas) | **FUT-37** (`go-developer`), **FUT-38** (`frontend-angular`) | Nenhuma (`HEAD` atual da `main` local) | **Sim:** FUT-37 só `gateway/internal/team/**` (+ embed/migration 007), `gateway/cmd/api/main.go`(+`main_test.go`) e `docs/arch/openapi-slice1.yaml` (exceção aprovada); FUT-38 só `app/src/app/core/team/**` | Rodar 2 em paralelo. Após merge das duas na `main` local, OpenAPI e migration 007 ficam congelados. |
+| **Lote 2** (8 elegíveis — arquivos 100% disjuntos; **recomenda-se 2 sub-ondas de 4** por CPU/RAM) | **FUT-39, FUT-40, FUT-41, FUT-42** (`go-developer`); **FUT-44, FUT-45, FUT-46, FUT-47** (`frontend-angular`) | **FUT-37 e FUT-38** mergeadas | **Sim:** `team/**`, `fees/**`, `ledger/**`, `booking/**` e pastas FE separadas (`create-racha-form/**`, `team-config/**` nova, `venue-summary/**` nova, `caixa/finance-logs/**` nova). Nenhuma toca `main.go` ou OpenAPI. | Sub-onda 2A: FUT-39, 40, 41, 42 (Go). Sub-onda 2B: FUT-44, 45, 46, 47 (Angular) — podem começar junto se máquina suportar 8 worktrees (arquivos disjuntos). |
+| **Lote 3** (4 paralelas) | **FUT-43** (`go-developer`); **FUT-48, FUT-49, FUT-52** (`frontend-angular`) | Base: FUT-37/38. **FUT-43:** FUT-39 mergeada. **FUT-48:** FUT-45 mergeada. **FUT-52:** FUT-38 mergeada (FUT-42 backend recomendado p/ integração real). FUT-49: FUT-37/38 (pode até ser antecipada ao Lote 2). | **Sim:** `team/**` (só FUT-43 agora que FUT-39 mergeou), `racha-detail/**` (sem tocar `team-config/**`), 3 arquivos exatos de `summary/`, e 5 arquivos raiz `features/jogo/jogo.*` | Uma onda de 4 após merges das pré-condições. (FUT-49 pode rodar no Lote 2 se quiser adiantar — nesse caso `Pode rodar em paralelo` também com FUT-39..42/44..47.) |
+| **Lote 4** (2 paralelas — integração final) | **FUT-50, FUT-51** (`frontend-angular`) | **Todas FUT-37..FUT-49 e FUT-52 mergeadas na `main` local** | **Sim:** FUT-50 é única dona de `rachas.ts/html/css`, specs raiz de `rachas` e `app/src/app/app.spec.ts`; FUT-51 só toca `caixa.{ts,html,css}`, `caixa.model.ts`, `caixa-test-utils.ts` e specs na raiz de `caixa/` (proibido `app.spec.ts` e `finance-logs/**`, e `app.spec.ts` já stubba `Caixa`) | Rodar 2 em paralelo na mesma base com tudo mergeado. |
+
+---
+
+## FUT-37 — Contrato OpenAPI do Lote 6, migration 007 e base do racha mensal em `team` Go
+
+- **ID:** `FUT-37`
+- **Título:** Contrato OpenAPI do Lote 6, migration 007 e base do racha mensal em `team` Go
+- **Agente responsável:** `go-developer`
+- **História:** Como presidente que organiza um racha, quero que a criação já assuma mensal com mensalidade individual, valor da quadra, expectativa de mensalistas, vencimento até o dia 31, múltiplos dias e modalidade para que a base suporte o novo mensal.
+- **Contexto:** `POST /api/teams` hoje assume default `diaria`, limita `paymentDueDay` a 1..28 e só tem `weekday`. `main.go` executa migrations 002–006 explicitamente em `newPool`.
+- **Escopo:**
+  - Criar migration `007_mensal_config_audit.sql` (DDL exata da seção 5 de `docs/arch/PLANO-LOTE6.md`, idempotente rodando 2x): colunas `member_monthly_fee_cents`, `expected_members`, `modality` default `'society'` com CHECK, `weekdays text[]` default `'{}'`, `origin_team_id` com índice único parcial, `locked_at` em `teams`; relaxa `payment_due_day` para 1..31; `monthly_fees.payment_entry_id` + backfill; `DROP INDEX IF EXISTS ledger_entries_monthly_fee_payment_idx`; tabelas `venue_monthly_accounts` e `team_finance_logs`; `ledger_entries.venue_monthly_account_id` e CHECK de `kind` com os 7 kinds (`venue_payment`, `transfer_in`, `transfer_out` novos).
+  - Exportar `MensalConfigAuditMigrationSQL` em `migrations.go` (`//go:embed`) e executar em `newPool` de `gateway/cmd/api/main.go` logo após `MensalCutoffMigrationSQL`.
+  - `Team`, `CreateTeamInput`, request, `INSERT`/`SELECT`/`Scan` do repository serializando sempre `memberMonthlyFeeCents`, `expectedMembers`, `originTeamId`, `lockedAt` (mesmo nulos), `modality` e `weekdays`. Default `paymentFrequency` na criação passa para `mensal`; `paymentDueDay` 1..31; mensal exige em Go (`400`): `rentAmountCents > 0`, `memberMonthlyFeeCents > 0`, `expectedMembers >= 1` e `paymentDueDay` 1..31; diária normaliza `paymentDueDay`/`memberMonthlyFeeCents`/`expectedMembers` para `null`.
+  - Normalizar `modality` (`society` default; enum exato `society|futsal|varzea|outros`, inválido → 400) e `weekdays` (canônicos pt-BR deduplicados; `weekday = weekdays[0]` quando não-vazio, senão `weekdays = [weekday]` se houver; array JSON nunca `null`).
+  - Aplicar em `docs/arch/openapi-slice1.yaml` exatamente o delta da seção 6 da spike (schemas `Modality`, `Team`, `CreateTeamRequest`, `MonthlyFeesResponse`, `UpdateTeamConfigRequest`, `SwitchFrequencyRequest`, `MonthlyFeeReverseRequest`, `ReverseMonthlyFeeResponse`, `VenueMonthlyAccount`, `VenueAccountsResponse`, `VenueAccountStateResponse`, `OptionalReasonRequest`, `FinanceLogEntry`, `FinanceLogsResponse`, `LedgerEntryKind`, `LedgerEntry`, param `VenueAccountId`; `PATCH` em `/api/teams/{teamId}` e paths `/switch-frequency`, `/reverse` ×2, `/venue-accounts` ×3, `/finance-logs`, ajustes `409` nos `settle` de mensalidade). Atualizar testes de `team` que esperavam default diário.
+- **Fora de escopo:**
+  - Implementar handlers de `PATCH` (FUT-39), `switch-frequency` (FUT-43), reverse de `fees` (FUT-40), rotas de `ledger` (FUT-41) ou lógica multi-dia de `booking` (FUT-42).
+  - Editar `app/**` (FUT-38) ou migrations `002`–`006` (nem editar 007 depois de pronta).
+- **Área de arquivos exclusiva:** `gateway/` (`go-developer`), com exceção explícita autorizada pelo usuário para `docs/arch/openapi-slice1.yaml`.
+- **Arquivos permitidos:**
+  - `gateway/internal/team/**` (sem alterar `migrations/002`–`006` nem strings antigas em `migrations.go`)
+  - `gateway/cmd/api/main.go` (só adicionar execução da 007 em `newPool`), `gateway/cmd/api/main_test.go`
+  - `docs/arch/openapi-slice1.yaml` (única issue do Lote 6 que pode tocá-lo)
+- **Critérios de Aceite:**
+  - Migration 007 roda no boot após 006 e 2x seguidas sem erro (com `TEST_DATABASE_URL`); 13 tabelas de domínio; índice único antigo `monthly_fee_payment` removido; novos kinds aceitos no CHECK de `ledger_entries.kind`.
+  - `POST /api/teams` default `mensal`, `modality` default `'society'`, valida obrigatórios do mensal e dia 1..31, normaliza `weekdays` e `weekday`, emite as 6 chaves novas sempre presentes (null quando aplicável).
+  - OpenAPI válido com todo o delta da seção 6 e rotas/schemas anteriores preservados.
+  - `cd gateway && go vet ./... && go test ./...` e `cd gateway && go build ./...` passam.
+- **Comando de teste:** `cd gateway && go test ./internal/team/... ./cmd/api/...` (foco) e aceite final `cd gateway && go vet ./... && go test ./...` e `cd gateway && go build ./...`
+- **Depende de:** nenhuma
+- **Pode rodar em paralelo com quais IDs:** FUT-38
+- **Prompt do agente:** `docs/arch/issues/fut-37-contrato-openapi-migration007-team.md` — abrir com `kimi -w fut-37-mensal-base --agent go-developer` (lê só seções 5–6 da spike e arquivos permitidos).
+
+---
+
+## FUT-38 — Tipos e métodos HTTP de `core/team` para mensal, configuração RBAC e derivação
+
+- **ID:** `FUT-38`
+- **Título:** Tipos e métodos HTTP de `core/team` para mensal, configuração RBAC e derivação
+- **Agente responsável:** `frontend-angular`
+- **História:** Como desenvolvedora das telas de racha, quero tipos e métodos centralizados em `core/team` para criar mensal com os novos campos, fazer PATCH de configuração e derivar novo racha sem duplicar cliente HTTP.
+- **Contexto:** `TeamApiService` já usa `@Service()`, `inject(HttpClient)` e `headers()` Bearer. Campos novos em `Team` devem ser opcionais em TS para não quebrar literais de teste existentes.
+- **Escopo:**
+  - `team.model.ts`: `Modality = 'society' | 'futsal' | 'varzea' | 'outros'`; em `Team` opcionais `modality?`, `weekdays?: string[]`, `memberMonthlyFeeCents?: number | null`, `expectedMembers?: number | null`, `originTeamId?: string | null`, `lockedAt?: string | null`; em `CreateTeamRequest` opcionais `memberMonthlyFeeCents?`, `expectedMembers?`, `modality?`, `weekdays?`.
+  - Interfaces `UpdateTeamConfigRequest` (todos campos de config opcionais + `applyToCurrentMonth?`, **sem** `paymentFrequency`) e `SwitchFrequencyRequest` (`paymentFrequency` obrigatório + campos mensais/diária opcionais).
+  - `team-api.service.ts`: `updateTeamConfig(teamId, body)` → `PATCH /api/teams/{teamId}` (`Observable<Team>`) e `switchTeamFrequency(teamId, body)` → `POST /api/teams/{teamId}/switch-frequency` (`Observable<Team>`), reutilizando `this.headers()`.
+  - Specs em `core/team/` testando URLs, método, headers e bodies com `HttpTestingController` e literais legados de `Team` compilando sem os novos campos.
+- **Fora de escopo:**
+  - Componentes/formulários, `TeamContext` (não precisa editar), qualquer arquivo fora de `app/src/app/core/team/**`.
+- **Área de arquivos exclusiva:** `app/` (para `frontend-angular`)
+- **Arquivos permitidos:**
+  - `app/src/app/core/team/**`
+- **Critérios de Aceite:**
+  - Tipos e interfaces exatamente conforme contrato; todos os campos novos em `Team` e `CreateTeamRequest` opcionais; `UpdateTeamConfigRequest` não contém `paymentFrequency`.
+  - `updateTeamConfig` emite PATCH correto e `switchTeamFrequency` emite POST em `/switch-frequency` com Bearer, verificados em spec.
+  - Specs legados compilam e `cd app && npm run test:run` e `cd app && npm run build` passam sem `any`.
+- **Comando de teste:** `cd app && npm run test:run` e `cd app && npm run build`
+- **Depende de:** nenhuma
+- **Pode rodar em paralelo com quais IDs:** FUT-37
+- **Prompt do agente:** `docs/arch/issues/fut-38-team-model-api-mensal.md` — abrir com `kimi -w fut-38-team-api-mensal --agent frontend-angular`.
+
+---
+
+## FUT-39 — `PATCH /api/teams/{teamId}` com RBAC por campo, `applyToCurrentMonth` em PENDING, trava `locked_at` e log append-only
+
+- **ID:** `FUT-39`
+- **Título:** PATCH de configuração com RBAC por campo, aplicação opcional na competência atual, trava `locked_at` e log append-only
+- **Agente responsável:** `go-developer`
+- **História:** Como presidente (ou tesoureira limitada à mensalidade individual), quero editar configurações do racha com RBAC e histórico append-only, para ajustar valores e agenda sem apagar o passado.
+- **Contexto:** FUT-37 criou colunas, `team_finance_logs` e OpenAPI de `PATCH`; rota `PATCH /api/teams/{teamId}` ainda não existe.
+- **Escopo:**
+  - Registrar `PATCH /api/teams/{teamId}` em `team.RegisterRoutes` retornando `200 Team` (com `role` do solicitante e todas as chaves novas).
+  - RBAC na ordem membership (`403 FORBIDDEN`) → role/campo (`membro` `403 FORBIDDEN_ROLE`; `tesoureira` só `memberMonthlyFeeCents`/`applyToCurrentMonth`, qualquer outro campo → `403` sem alterar) → `paymentFrequency` no body recusado com `400` → `locked_at` (`409 TEAM_LOCKED`) → validações (`400`): `memberMonthlyFeeCents > 0` e `expectedMembers >= 1` e `paymentDueDay` 1..31 só mensal; `rentAmountCents >= 1`, `valorAvulsoCents >= 0`, `weekdays` normalizados com `weekday = weekdays[0]` (pres), `modality` enum (pres).
+  - Transação única com `SELECT ... FOR UPDATE` em `teams`: `UPDATE teams` só com campos alterados; quando `applyToCurrentMonth == true` (default false), atualizar **somente `PENDING`** de `monthly_fees` do mês corrente para `memberMonthlyFeeCents` e/ou de `venue_monthly_accounts` do mês corrente para `rentAmountCents` no mensal — **nunca** `PAID` nem `ledger_entries`, nem `game_sessions`/`charges` antigos na diária.
+  - Inserir 1 linha por campo alterado em `team_finance_logs` (`action='team.update_config'`, `field` camelCase JSON exato incluindo `valorAvulsoCents`, `old_value`/`new_value` string em centavos para `*Cents` e strings para demais, `actor_user_id`, `actor_username` snapshot de `users.name`/`email`, `reference_month` `"YYYY-MM"`, `applied_current_competence`, `note`).
+  - Guarda `409 TEAM_LOCKED` também em `updateRole`, `setBallHolder`, `POST` e `DELETE` `externals` quando `locked_at` não-nulo (e `POST /externals` continua permitido a qualquer membro em racha normal).
+- **Fora de escopo:**
+  - `switch-frequency` (FUT-43), `main.go`, OpenAPI, migration 007 (congelada), `fees/**`, `ledger/**`, `app/**`.
+- **Área de arquivos exclusiva:** `gateway/` (para `go-developer`)
+- **Arquivos permitidos:**
+  - `gateway/internal/team/**` (proibido editar qualquer `.sql` de `migrations/` e `migrations.go`)
+- **Critérios de Aceite:**
+  - RBAC por campo respeitado exatamente (`tesoureira` com campo alheio recebe 403 sem efeito; `membro` 403; `paymentFrequency` 400) e edição de expectativa/vencimento/dias **não** cria novo racha.
+  - `applyToCurrentMonth=true` altera apenas `PENDING` da competência atual na tabela correspondente e não toca `PAID` nem `ledger_entries`; `false` não altera cobranças existentes.
+  - Logs append-only com `actorUsername` correto e valores formatados na convenção (centavos string para `*Cents`), 1 por campo alterado.
+  - Racha com `locked_at` retorna `409 TEAM_LOCKED` nas mutações guardadas e `200` em `GET`; testes antigos passam. `go vet`/`go test`/`go build` OK.
+- **Comando de teste:** `cd gateway && go test ./internal/team/...` (foco) e aceite final `cd gateway && go vet ./... && go test ./...` e `cd gateway && go build ./...`
+- **Depende de:** FUT-37 e FUT-38
+- **Pode rodar em paralelo com quais IDs:** FUT-40, FUT-41, FUT-42, FUT-44, FUT-45, FUT-46, FUT-47
+- **Prompt do agente:** `docs/arch/issues/fut-39-team-patch-rbac-logs.md` — abrir com `kimi -w fut-39-team-patch --agent go-developer`.
+
+---
+
+## FUT-40 — Mensalidade individual fixa em `fees`, estorno pres/tes com `reversal` e trava `locked_at`
+
+- **ID:** `FUT-40`
+- **Título:** Mensalidade individual fixa em `fees`, estorno pres/tes com lançamento `reversal` e trava de racha encerrado
+- **Agente responsável:** `go-developer`
+- **História:** Como presidente ou tesoureira, quero que cada mensalista (incluindo externos) pague a mesma mensalidade individual configurada e poder estornar baixas equivocadas ajustando o saldo, para contabilidade exata do mensal.
+- **Contexto:** `fees` já permite settle para pres/tes (não mudar RBAC) e credita `monthly_fee_payment` no ledger, mas `generation.go` divide por N com resto; não há reverse; `paymentDueDay` 29–31 exige clamp no `dueDate`.
+- **Escopo:**
+  - `ensureMonthFees`: com `member_monthly_fee_cents` configurado, insere linhas ausentes de membros e externos ativos com **`amount_cents = member_monthly_fee_cents`** cheio (sem divisão/resto), preservando advisory lock e `ON CONFLICT DO NOTHING`. Fallback legado (coluna NULL) mantém divisão antiga.
+  - `MonthlySummary` no mensal configurado: `baseAmountCents = member_monthly_fee_cents`, `monthlyTargetCents = nAtual × member_monthly_fee_cents`, `remainingCents = max(0, target - paidCents)`, `paidCents` por subquery SQL `SUM(amount_cents)` das `PAID` (preserva P3-02). `dueDate` com clamp `min(dueDay, lastDayOfMonth)` em `repository.go` e `fake_test.go` (fevereiro dia 31 → último dia de fevereiro).
+  - Settle (pres/tes): idempotente se já `PAID` (sem duplicar ledger/log); na transição real `PENDING→PAID` insere `monthly_fee_payment` positivo (`+amount_cents` da linha), grava `monthly_fees.payment_entry_id = idLedger`, e log `'fee.settle'`/`'fee.settle_external'`.
+  - Novas rotas `POST /api/teams/{teamId}/monthly-fees/{userId}/reverse` e `.../monthly-fees/externals/{externalId}/reverse` (só pres/tes, body opcional `{month?, reason?}`): lock `FOR UPDATE` + checagem `locked_at`; `PENDING` → `409 MONTHLY_FEE_NOT_PAID`; `PAID` → insere `ledger_entries` `kind='reversal'` com `signed_amount_cents = -amount_cents` e `reverses_entry_id` da entrada original (`payment_entry_id`), protegido pelo índice único de reversão (`23505` → `409 ALREADY_REVERSED`); volta status para `PENDING` (`paid_at`, `paid_by`, `payment_entry_id` nulos); insere log com `actor_username` e motivo (default `"Estorno de baixa equivocada"`). Retorna `200` `ReverseMonthlyFeeResponse` (`userId`, `externalId`, `isExternal`, `month`, `amountCents`, `status: 'PENDING'`, `paidAt: null`).
+  - Racha `locked_at`: `settle`/`reverse` → `409 TEAM_LOCKED` e `GET /monthly-fees` não gera novas linhas. Avulsos e diária inalterados (`fees: []` e `dueDate: null` na diária).
+  - Atualizar helpers/fakes/testes de `fees` para valor fixo configurado e incluir `team.MensalConfigAuditMigrationSQL` no setup SQL de `pg_integration_test.go`.
+- **Fora de escopo:**
+  - `venue-accounts`/`finance-logs` (FUT-41), `team/**`/`main.go`/`ledger/**`/`app/**`, avulsos (`valorAvulsoCents` inalterado).
+- **Área de arquivos exclusiva:** `gateway/` (para `go-developer`)
+- **Arquivos permitidos:**
+  - `gateway/internal/fees/**`
+- **Critérios de Aceite:**
+  - Todos os mensalistas e externos têm `monthly_fees.amount_cents` igual a `memberMonthlyFeeCents` configurado; baixa e estorno usam o valor da linha; `baseAmountCents` reflete valor individual e `paidCents` mantém P3-02.
+  - Reverse existe para membro e externo, só pres/tes (`membro` `403 FORBIDDEN_ROLE`), gera `reversal` negativo com `reverses_entry_id` e resposta `PENDING`/`paidAt: null`, devolvendo o saldo do ledger.
+  - Ciclo settle → reverse → settle funciona sem conflito de índice (3 entradas líquidas corretas) e duplo estorno não duplica efeito (`409`). Logs de settle/reverse têm `actorUsername`.
+  - Avulsos/diária preservados, `lockedAt` bloqueia mutações (`409 TEAM_LOCKED`); `cd gateway && go vet ./... && go test ./...` e `go build ./...` passam.
+- **Comando de teste:** `cd gateway && go test ./internal/fees/...` (foco) e aceite final `cd gateway && go vet ./... && go test ./...` e `cd gateway && go build ./...`
+- **Depende de:** FUT-37 e FUT-38
+- **Pode rodar em paralelo com quais IDs:** FUT-39, FUT-41, FUT-42, FUT-44, FUT-45, FUT-46, FUT-47 (FUT-49 também pode, só toca TS)
+- **Prompt do agente:** `docs/arch/issues/fut-40-fees-valor-fixo-estorno.md` — abrir com `kimi -w fut-40-fees-fixo-estorno --agent go-developer`.
+
+---
+
+## FUT-41 — Conta mensal da quadra (`venue-accounts`), `GET /finance-logs` e trava `locked_at` em `ledger` Go
+
+- **ID:** `FUT-41`
+- **Título:** Conta mensal da quadra (destaque, Pagar racha e Estornar com débito no Caixa), leitura de logs financeiros e trava `locked_at`
+- **Agente responsável:** `go-developer`
+- **História:** Como presidente ou tesoureira, quero dar baixa na mensalidade da quadra em destaque abatendo do Caixa (e estornar se errado) e ler o log de auditoria, para cuidar da conta principal do racha.
+- **Contexto:** `ledger.RegisterRoutes` já está montado em `main.go` — adicionar rotas só dentro de `ledger`. Pagamento da quadra é **saída** (`venue_payment` negativo); estorno dela é `reversal` positivo com `reverses_entry_id`. Preservar `MONTHLY_USE_MONTHLY_FEES` (bloqueio de rateio por jogo no mensal).
+- **Escopo:**
+  - Rotas em `ledger.RegisterRoutes` sem mudar assinaturas públicas usadas por `main.go`: `GET /venue-accounts` (membros), `POST /venue-accounts/{venueAccountId}/settle` e `/reverse` (pres/tes), `GET /finance-logs` (membros).
+  - `GET /venue-accounts`: em `diaria` devolve `{accounts: [], highlight: null, overdueCount: 0}`; em `mensal` garante linha da competência corrente (`reference_month` 1º dia do mês) idempotentemente a partir de `rent_amount_cents` com `due_date` clampado (só gera se `rent_amount_cents > 0` e `locked_at` nulo). `overdueCount` = contas `PENDING` com `due_date < today` (fuso `America/Bahia`, clock injetável para testes); `highlight` = 1ª `PENDING` por `due_date ASC` (mais antiga vencida, senão menor a vencer), ou última `PAID` se nenhuma `PENDING`, ou `null`; `accounts` últimas 12; item com `id, teamId, referenceMonth ("YYYY-MM"), amountCents, dueDate, status, paidAt, isOverdue`.
+  - Settle conta quadra (tx com lock em `teams` e conta `FOR UPDATE`): se já `PAID` idempotente sem duplicar; `PENDING` → insere `ledger_entries` `kind='venue_payment'` com **`signed_amount_cents = -amount_cents`**, `venue_monthly_account_id`, grava `payment_entry_id`, muda conta para `PAID` e log `'venue.settle'`; retorna `200 { account, overdueCount }`.
+  - Reverse conta quadra: `PENDING` → `409 VENUE_ACCOUNT_NOT_PAID`; `PAID` → insere `reversal` com **`signed_amount_cents = +amount_cents`** (devolve saldo ao Caixa) e `reverses_entry_id = payment_entry_id` (protegido pelo índice único — `409 ALREADY_REVERSED` em duplo), conta volta `PENDING` e log `'venue.reverse'`; retorna `200 { account, overdueCount }`.
+  - `GET /finance-logs`: qualquer membro lê últimas 50 de `team_finance_logs` (`created_at DESC, id DESC`) com campos camelCase exatos (`id, actorUserId, actorUsername, action, field, oldValue, newValue, referenceMonth, appliedCurrentCompetence, note, createdAt`). Somente INSERT/SELECT em `team_finance_logs` e `ledger_entries`.
+  - Guarda `409 TEAM_LOCKED` em `generateCharges`, `settle` e `reverse` de `charges` (além de venue settle/reverse); `getLedger` não filtra fora novos kinds e `balanceCents = SUM(signed_amount_cents)` continua correto; `MONTHLY_USE_MONTHLY_FEES` preservado.
+- **Fora de escopo:**
+  - Mensalidade de pessoas (`fees/**`, FUT-40), `main.go`, OpenAPI, `team/**`, `app/**`, CSV/clearing/caixinha inexistentes.
+- **Área de arquivos exclusiva:** `gateway/` (para `go-developer`)
+- **Arquivos permitidos:**
+  - `gateway/internal/ledger/**`
+- **Critérios de Aceite:**
+  - `GET /venue-accounts` idempotente, `highlight` mostra mais antiga `PENDING` (mais antiga vencida / próxima a vencer / última `PAID` se tudo pago) com `overdueCount` e `isOverdue` corretos e data com clamp de dia 31.
+  - Settle emite `venue_payment` negativo reduzindo `balanceCents` e reverse emite `reversal` positivo devolvendo saldo ao valor inicial (`B → B-V → B`); RBAC só pres/tes (`membro` 403), `409 VENUE_ACCOUNT_NOT_PAID` ao estornar pendente e sem duplo estorno.
+  - `GET /finance-logs` retorna últimas 50 para qualquer membro com `actorUsername` e campos completos, somente leitura/append-only no banco.
+  - `MONTHLY_USE_MONTHLY_FEES` e Caixa atual preservados; `lockedAt` bloqueia mutações com `409 TEAM_LOCKED`; `cd gateway && go vet ./... && go test ./...` e `go build ./...` passam.
+- **Comando de teste:** `cd gateway && go test ./internal/ledger/...` (foco) e aceite final `cd gateway && go vet ./... && go test ./...` e `cd gateway && go build ./...`
+- **Depende de:** FUT-37 e FUT-38
+- **Pode rodar em paralelo com quais IDs:** FUT-39, FUT-40, FUT-42, FUT-44, FUT-45, FUT-46, FUT-47
+- **Prompt do agente:** `docs/arch/issues/fut-41-ledger-conta-quadra-finance-logs.md` — abrir com `kimi -w fut-41-conta-quadra --agent go-developer`.
+
+---
+
+## FUT-42 — Agenda mensal multi-dia em `booking` (`ensure-next` com todos os `weekdays` e mínimo 3 datas) e trava `locked_at`
+
+- **ID:** `FUT-42`
+- **Título:** Engatilhamento de reservas mensais considerando múltiplos dias da semana (`weekdays`) e racha antigo somente leitura
+- **Agente responsável:** `go-developer`
+- **História:** Como mensalista de um racha que joga em mais de um dia, quero que os jogos do ciclo sejam engatilhados para todos os dias fixos selecionados, para ver a agenda completa sem custo extra de mensalidade.
+- **Contexto:** `EnsureNext` usa apenas `sched.Weekday` e `monthlyWindowTargets` single-day; `nextDueDate` aceita só 1..28. `EnsureGames` já é idempotente por `(team_id, starts_at)` e não sobrescreve jogos persistidos.
+- **Escopo:**
+  - `TeamSchedule` com `Weekdays []string` (lê `weekdays` de `teams`; se vazio, fallback `[Weekday]` quando `Weekday != ""`).
+  - `nextDueDate` aceita `1..31` com clamp `min(day, lastDayOfMonth)` mantendo semântica de janela single-day dos testes `corr2_test.go`.
+  - Função pura `monthlyWindowTargetsMulti(weekdays, legacyWeekday, startTime, dueDay, now)`: `W` = dias válidos únicos (fallback `legacyWeekday`); se `len(W) == 1` retorna `monthlyWindowTargets` atual exato; se `len(W) > 1`, junta `WindowOccurrences` de todos os dias até `windowEnd`, ordena crescente, deduplica e, se total `< 3`, completa com próximas ocorrências futuras dos dias de `W` em ordem cronológica intercalada até ter **3 datas**.
+  - `EnsureNext` (mensal-only como hoje; diária devolve `[]`) usa a função multi-dia, preserva truncamento UTC, `EnsureGames`, ordenação e `decorateGame`; se `locked_at` preenchido → `409 TEAM_LOCKED`.
+  - Guarda `409 TEAM_LOCKED` em `createGame` (`POST /games`), `EnsureNext` (`POST /games/ensure-next`) e `ConfirmDate` (`POST /games/confirm-date`); RSVP em jogos existentes e leituras não bloqueados.
+  - Adicionar `team.MensalConfigAuditMigrationSQL` nas concatenações SQL dos arquivos de teste de `booking` (`corr2_test.go`, `repo_postgres_test.go`, `schedule_postgres_test.go`).
+- **Fora de escopo:**
+  - Preços/mensalidades diferentes por dia (proibido: mensalidade única cobre todos), reescrita de jogos persistidos, edição de `team`/`fees`/`ledger`/`main.go`/OpenAPI/`app`.
+- **Área de arquivos exclusiva:** `gateway/` (para `go-developer`)
+- **Arquivos permitidos:**
+  - `gateway/internal/booking/**`
+- **Critérios de Aceite:**
+  - `ensure-next` mensal com 2+ dias gera jogos para todos os dias selecionados com mínimo de 3 datas futuras intercaladas (ou ocorrências da janela se já ≥3), ordenados e idempotentes; com 1 dia mantém janela single-day e fallback para `weekday` legado quando `weekdays` vazio.
+  - `nextDueDate` para 29/30/31 faz clamp no último dia do mês sem transbordar mês.
+  - Mutations de criação/engatilhamento/confirmação em racha `lockedAt` retornam `409 TEAM_LOCKED`; diária inalterada e testes antigos de `booking` passam.
+  - `cd gateway && go vet ./... && go test ./...` e `go build ./...` passam.
+- **Comando de teste:** `cd gateway && go test ./internal/booking/...` (foco) e aceite final `cd gateway && go vet ./... && go test ./...` e `cd gateway && go build ./...`
+- **Depende de:** FUT-37 e FUT-38
+- **Pode rodar em paralelo com quais IDs:** FUT-39, FUT-40, FUT-41, FUT-44, FUT-45, FUT-46, FUT-47
+- **Prompt do agente:** `docs/arch/issues/fut-42-booking-agenda-multi-dia.md` — abrir com `kimi -w fut-42-booking-multidia --agent go-developer`.
+
+---
+
+## FUT-44 — Formulário de Criação: mensal default, valor quadra + mensalidade individual, expectativa, vencimento 1–31 com preview, multi-dias e `modality`
+
+- **ID:** `FUT-44`
+- **Título:** Criação de racha mensal como padrão com valor da quadra, mensalidade individual, múltiplos dias e modalidade `society` pré-selecionada
+- **Agente responsável:** `frontend-angular`
+- **História:** Como organizadora, quero o formulário já em mensal e Society com mensal da quadra, mensalidade por mensalista, expectativa, vencimento e múltiplos dias, para criar o racha mensal certo sem retrabalho.
+- **Contexto:** `CreateRachaForm` tem `parseRentAmountToCents` próprio e `paymentFrequency` default `'diaria'`; backend já espera os novos campos (FUT-37) e tipos TS já existem (FUT-38).
+- **Escopo:**
+  - `paymentFrequency` default `'mensal'` com Mensal como **1ª opção** do select; `modality: 'society'` default com `<select>` label `"Modalidade"` (`#team-modality`) e 4 opções fixas values `society`/`futsal`/`varzea`/`outros` labels `Society`/`Futsal`/`Várzea`/`Outros` (ambos modos, zero texto livre); preservar `kind` original do form.
+  - `paymentDueDay` validação ampliada para **1..31** com erro `.touched() && .invalid()` (mantém P3-04).
+  - No bloco mensal (`@if` mensal): label de `#team-rent` vira `"Valor mensal da quadra (R$)"` (obrigatório `> 0` no mensal); novos inputs `#team-member-monthly-fee` (label `"Mensalidade por mensalista (R$)"`, texto BRL com parser existente `parseRentAmountToCents`, `> 0`), `#team-expected-members` (label `"Expectativa de mensalistas"`, inteiro `>= 1`) e checkboxes dos 7 dias com valores canônicos (`weekdays: string[]` no model atualizado via `model.update` sem `ngModel`).
+  - Preview `<p class="due-preview" data-testid="first-due-preview">` formatado `dd/MM/yyyy` usando função pura exportada `firstDueDateIso(dueDay: number, today: Date): string`: mês atual com `min(X, lastDay)` se `hoje <= candAtual` (**hoje incluso quando criado no dia X**), senão mês seguinte com `min(X, lastDay)`.
+  - Body `POST`: mensal envia `paymentFrequency: 'mensal'`, `rentAmountCents`, `memberMonthlyFeeCents`, `expectedMembers`, `paymentDueDay`, `modality`, `weekdays` (fallback `[weekday]` se vazio) e `weekday: weekdays[0]`; diária envia como antes + `modality` (`paymentDueDay: null`). Reset pós-`201` volta default mensal/Society e emite `created`.
+  - Ampliar `create-racha-form.spec.ts` sem depender de editar specs fora da pasta.
+- **Fora de escopo:**
+  - `team.model.ts`/`team-api.service.ts` (já prontos de FUT-38), outras pastas de `rachas/`, máscaras externas.
+- **Área de arquivos exclusiva:** `app/` (para `frontend-angular`)
+- **Arquivos permitidos:**
+  - `app/src/app/features/rachas/create-racha-form/**`
+- **Critérios de Aceite:**
+  - Inicia em `mensal` (1ª opção) e `society` (`Society`, `Futsal`, `Várzea`, `Outros` sem texto livre) com IDs e campos legados preservados.
+  - No mensal exibe/exige quadra `> 0`, mensalidade individual `> 0`, expectativa `>= 1`, `paymentDueDay` 1–31 e múltiplos dias, enviando todos os campos corretos em centavos/tipos no POST; diária mantém fluxo anterior + `modality`.
+  - Preview `firstDueDateIso` acerta criado no próprio dia X (hoje), criado após X (mês seguinte) e X=31 em mês curto (último dia).
+  - Erros só após `.touched() && .invalid()` ou submit inválido bloqueando POST; `cd app && npm run test:run` e `npm run build` passam sem NG8022/`any`/`ngModel`.
+- **Comando de teste:** `cd app && npm run test:run` e `cd app && npm run build`
+- **Depende de:** FUT-37 e FUT-38
+- **Pode rodar em paralelo com quais IDs:** FUT-39, FUT-40, FUT-41, FUT-42, FUT-45, FUT-46, FUT-47
+- **Prompt do agente:** `docs/arch/issues/fut-44-create-form-mensal-multidia-modalidade.md` — abrir com `kimi -w fut-44-create-mensal --agent frontend-angular`.
+
+---
+
+## FUT-45 — Painel/modal de Configuração do Racha (`TeamConfigPanel`) com campos por role, aviso de competência e derivação
+
+- **ID:** `FUT-45`
+- **Título:** Componente isolado `TeamConfigPanel` com modal RBAC, `applyToCurrentMonth` e mudança de tipo por derivação
+- **Agente responsável:** `frontend-angular`
+- **História:** Como presidente (ou tesoureira só para mensalidade individual), quero abrir um modal com apenas os campos que posso editar e uma opção clara de mudar o tipo do racha, para gerenciar o racha com segurança.
+- **Contexto:** Componente novo e isolado em `team-config/` (selector `app-team-config-panel`), montado depois na guia Racha por FUT-48. Deve fazer **zero HTTP na inicialização ou ao abrir modal**.
+- **Escopo:**
+  - Botão `"Editar configurações"` só visível quando `!lockedAt` e (`role === 'presidente'` ou `role === 'tesoureira'` no mensal); modal `role="dialog"` `aria-modal="true"` fechável com Esc e botão Fechar.
+  - `editForm` (Signal Forms): `tesoureira` vê **somente** `memberMonthlyFee` e checkbox `applyToCurrentMonth` com aviso bem destacado (`role="note"`) de que altera cobranças em aberto da competência atual e reflete no resumo do caixa (PAID e extrato não mudam). `presidente` vê `rentAmount` (label quadra/diária), `valorAvulso`, `modality` e, no mensal, também `memberMonthlyFee`, `expectedMembers`, `paymentDueDay` (1–31), `weekdays` checkboxes e `applyToCurrentMonth` + aviso.
+  - Submit chama `TeamApiService.updateTeamConfig` com apenas os campos do papel (tes só `memberMonthlyFeeCents`/`applyToCurrentMonth`), aguarda `POST` + `TeamContext.loadTeams()` com trava `saving` até concluir e fecha modal emitindo `output() changed`.
+  - Seção `"Mudar tipo do racha"` só para `presidente` sem `lockedAt`: se `originTeamId` mostra aviso de impedimento e não renderiza ação; senão `switchForm` com `targetFrequency` diferente do atual (radio/select Mensal/Diária), exigindo `rentAmount`, `memberMonthlyFee`, `expectedMembers`, `paymentDueDay`, `weekdays` na virada para mensal. Submit chama `switchTeamFrequency` (`POST .../switch-frequency`) e em `201` chama `teamContext.addTeam(newTeam)` (seleciona B) + `await teamContext.loadTeams()` (atualiza A `"Antigo - "`/`lockedAt`), fecha modal e emite `changed`.
+  - Tratamento de erros `403`/`409` em `role="alert"` mantendo modal aberto. Testes com `TeamContext` mockado via provider (`loadTeams` spy resolvendo Promise, `addTeam` spy) e `httpMock.verify()`.
+- **Fora de escopo:**
+  - Montar em `racha-detail/**` (é FUT-48), editar `core/team/**` ou `create-racha-form/**` (apenas ler referência de parser/`submit`), qualquer HTTP de carga inicial.
+- **Área de arquivos exclusiva:** `app/` (para `frontend-angular`)
+- **Arquivos permitidos:**
+  - `app/src/app/features/rachas/team-config/**` (pasta nova)
+- **Critérios de Aceite:**
+  - Botão Editar restrito a pres (mensal/diária) e tes (só mensal), nunca com `lockedAt` nem `membro`; modal mostra apenas campos permitidos da role (tes só mensalidade individual + aplicação na competência e aviso destacado).
+  - PATCH envia só campos da role e aguarda `loadTeams()` com trava; seção de mudança de tipo só pres, bloqueada em `originTeamId` e obrigando campos mensais completos na virada para mensal.
+  - Sucesso em derivação chama `addTeam(novoB)` e `loadTeams()` selecionando B; zero HTTP ao iniciar/abrir modal; Esc fecha. `npm run test:run` e `npm run build` passam.
+- **Comando de teste:** `cd app && npm run test:run` e `cd app && npm run build`
+- **Depende de:** FUT-37 e FUT-38
+- **Pode rodar em paralelo com quais IDs:** FUT-39, FUT-40, FUT-41, FUT-42, FUT-44, FUT-46, FUT-47
+- **Prompt do agente:** `docs/arch/issues/fut-45-team-config-panel-rbac.md` — abrir com `kimi -w fut-45-team-config --agent frontend-angular`.
+
+---
+
+## FUT-46 — Card de destaque da mensalidade da quadra (`VenueSummaryCard` / `app-venue-summary`)
+
+- **ID:** `FUT-46`
+- **Título:** Card isolado `VenueSummaryCard` da conta mensal da quadra com baixa ("Pagar racha") e estorno RBAC
+- **Agente responsável:** `frontend-angular`
+- **História:** Como presidente ou tesoureira, quero ver o vencimento da mensalidade da quadra com cor e pagar/estornar em um clique, para manter a quadra paga e o Caixa correto.
+- **Contexto:** Componente isolado em `venue-summary/` (selector `app-venue-summary`) com model e service HTTP locais (não edita `summary/`). Será montado na Home Racha por FUT-50.
+- **Escopo:**
+  - Service local `venue-accounts-api.service.ts` (`@Service()`) com `getVenueAccounts` (GET `.../venue-accounts`), `settleVenueAccount` (POST `.../{id}/settle` `{}`) e `reverseVenueAccount` (POST `.../{id}/reverse` `{}`) com header Bearer.
+  - `resource()` carregando por `activeTeamId()` + `linkedSignal` de overrides resetados ao trocar `activeTeamId`: após settle/reverse `200` usa `res.account` e `res.overdueCount` diretamente (sem novo GET imediato), de modo que recém-pago fica **verde** e no próximo load/troca de racha o `highlight` do GET mostra a próxima não paga.
+  - Cores e rótulos: `PENDING` + `isOverdue` → **vermelho** (`data-tone="red"`, `.tone-red`, texto `"Vencida"`); `PENDING` + `!isOverdue` → **azul** (`data-tone="blue"`, `.tone-blue`, `"A vencer"`); `PAID` → **verde** (`data-tone="green"`, `.tone-green`, `"Paga"`). Contraste WCAG ≥4.5:1 e status sempre também escrito em texto.
+  - Exibe título `"Mensalidade da quadra"`, valor `amountCents` em BRL, `"Vencimento: dd/MM/yyyy"` (via split da string ISO, sem deslocar fuso) e, quando `overdueCount > 1`, contador textual com a quantidade de vencidas (`data-testid="overdue-count"`).
+  - Botão **`Pagar racha`** (em `PENDING`) e **`Estornar`** (em `PAID`) renderizados **somente** para `presidente`/`tesoureira` e `!lockedAt`, `type="button"`, desabilitados enquanto `busy()` (trava desde o clique até POST + atualização local concluir), emitindo `output() changed` em sucesso. Erros em `role="alert"`.
+- **Fora de escopo:**
+  - Montar em `rachas.html` ou mexer em `rachas.ts`/`summary/**` (FUT-50), lista de mensalidades individuais.
+- **Área de arquivos exclusiva:** `app/` (para `frontend-angular`)
+- **Arquivos permitidos:**
+  - `app/src/app/features/rachas/venue-summary/**` (pasta nova)
+- **Critérios de Aceite:**
+  - Cores/labels exatas vermelho (`Vencida`), azul (`A vencer`), verde (`Paga`) e exibição de BRL + data `dd/MM/yyyy`; contador visível quando `overdueCount > 1` com a conta mais antiga.
+  - Botões Pagar racha / Estornar apenas pres/tes (ocultos para `membro` e `lockedAt`), com trava real durante POST e transição correta de estado após resposta; próxima não paga aparece no próximo carregamento.
+  - Todos os requests com Bearer testados via `HttpTestingController` e `httpMock.verify()` verde; `cd app && npm run test:run` e `npm run build` passam.
+- **Comando de teste:** `cd app && npm run test:run` e `cd app && npm run build`
+- **Depende de:** FUT-37 e FUT-38
+- **Pode rodar em paralelo com quais IDs:** FUT-39, FUT-40, FUT-41, FUT-42, FUT-44, FUT-45, FUT-47
+- **Prompt do agente:** `docs/arch/issues/fut-46-venue-summary-card.md` — abrir com `kimi -w fut-46-venue-summary --agent frontend-angular`.
+
+---
+
+## FUT-47 — Section de log de alterações financeiras somente leitura (`FinanceLogsSection` / `app-finance-logs`)
+
+- **ID:** `FUT-47`
+- **Título:** Componente `FinanceLogsSection` — livro de auditoria financeira append-only somente leitura e sem botões
+- **Agente responsável:** `frontend-angular`
+- **História:** Como membra do racha, quero ver no Caixa o histórico somente leitura de alterações e baixas/estornos com autor e valores, para transparência e prestação de contas.
+- **Contexto:** Section imutável na UI — **zero** botões, links ou inputs (nem botão de retry ou paginação). Montada no Caixa por FUT-51.
+- **Escopo:**
+  - Service local `@Service()` em `finance-logs-api.service.ts` com `listFinanceLogs(teamId)` fazendo `GET /api/teams/{teamId}/finance-logs` com header Bearer e model local `FinanceLogEntry`/`FinanceLogsResponse`.
+  - `resource()` por `TeamContext.activeTeamId()` recarregando ao trocar de racha; `<section class="finance-logs-section" aria-labelledby="finance-logs-title">` com `<h3>` `"Histórico de alterações financeiras"`.
+  - Estados: loading `role="status"`, erro `role="alert"` **texto estático sem botão retry**, vazio com mensagem, e `<ul>` com `@for (track log.id)` para os itens (últimas 50 vindas do backend).
+  - Cada item mostra data/hora `dd/MM/yyyy HH:mm` (`America/Bahia`), `"por " + actorUsername`, descrição legível da `action`/`field` (`Alterou {fieldLabel} de {oldFmt} para {newFmt}` ou labels de baixa/estorno/derivação), `oldValue`/`newValue` formatados em BRL quando `field.endsWith('Cents')` (via `Number` + `Intl.NumberFormat` removendo `\u00A0`), `modality` traduzida (`Society`/`Futsal`/`Várzea`/`Outros`), `note` quando houver e tag `"Aplicado à competência atual"` (+ `referenceMonth`) quando `appliedCurrentCompetence`.
+  - Teste garantindo `querySelectorAll('button, a, input, select, textarea').length === 0` inclusive no estado de erro e recarga ao trocar `activeTeamId`.
+- **Fora de escopo:**
+  - Montar em `caixa.html` (é FUT-51), filtros/paginação/botões "ver mais"/CSV, editar `caixa.ts` ou `app.spec.ts`.
+- **Área de arquivos exclusiva:** `app/` (para `frontend-angular`)
+- **Arquivos permitidos:**
+  - `app/src/app/features/caixa/finance-logs/**` (pasta nova)
+- **Critérios de Aceite:**
+  - Consulta `GET /api/teams/{teamId}/finance-logs` com Bearer e recarrega ao mudar `activeTeamId`, exibindo data/hora, `actorUsername`, valores formatados e motivo.
+  - Section tem **zero** elementos interativos (`button`, `a`, `input`, `select`, `textarea`) em qualquer estado (inclusive erro 500 com `role="alert"`).
+  - `cd app && npm run test:run` e `cd app && npm run build` passam sem `any`/`ngModel`.
+- **Comando de teste:** `cd app && npm run test:run` e `cd app && npm run build`
+- **Depende de:** FUT-37 e FUT-38
+- **Pode rodar em paralelo com quais IDs:** FUT-39, FUT-40, FUT-41, FUT-42, FUT-44, FUT-45, FUT-46
+- **Prompt do agente:** `docs/arch/issues/fut-47-finance-logs-section.md` — abrir com `kimi -w fut-47-finance-logs --agent frontend-angular`.
+
+---
+
+## FUT-43 — Derivação de mudança de tipo (`POST /api/teams/{teamId}/switch-frequency`): B derivado, A `"Antigo - "` travado e saldo transferido
+
+- **ID:** `FUT-43`
+- **Título:** Endpoint `switch-frequency` que deriva novo racha B com membros/externos e saldo transferido, trava A em `"Antigo - "` e impede cadeia de derivações
+- **Agente responsável:** `go-developer`
+- **História:** Como presidente de um racha em uso, quero mudar de mensal para diária (ou o inverso) gerando um novo racha com membros, externos e saldo, mantendo o antigo como histórico somente leitura.
+- **Contexto:** `origin_team_id` (com `UNIQUE` parcial), `locked_at` e kinds `transfer_in`/`transfer_out` já existem desde FUT-37. Executado depois de FUT-39 para não editar `team/**` em paralelo com ela.
+- **Escopo:**
+  - Rota `POST /api/teams/{teamId}/switch-frequency` em `RegisterRoutes`, só `presidente` (`403 FORBIDDEN_ROLE` para tes/membro, `403 FORBIDDEN` não membro), retornando **`201` com `Team` B** (`role: "presidente"`, `originTeamId` = A.id).
+  - Validações `400`: `paymentFrequency` diferente da atual; para alvo `mensal` exige no body `rentAmountCents > 0`, `memberMonthlyFeeCents > 0`, `expectedMembers >= 1`, `paymentDueDay` 1..31 (`weekdays`/`startTime`/`modality`/`valorAvulsoCents` opcionais com fallback de A); para `diaria` limpa dueDay/mensalidade/expectativa e usa dia único coerente.
+  - Transação única SQL (lock `FOR UPDATE` em A): checa `origin_team_id != NULL` → `409 TEAM_IS_DERIVED`, `locked_at` → `409 TEAM_LOCKED`, já existe derivado → `409 TEAM_ALREADY_DERIVED` (e `23505` do índice único → `409 TEAM_ALREADY_DERIVED`).
+  - Cria B com `name = ("Mensal - "|"Diária - ") + baseName` (limpa repetidamente prefixos `"Antigo - "`, `"Mensal - "`, `"Diária - "` do início de `A.name`), novo `invite_code` único, `kind`/`venue_name`/`welcome_text` de A; copia `memberships` com mesmos papéis e `team_externals` `active = true` (novos UUIDs; removidos não).
+  - Saldo `S = SUM(signed_amount_cents)` lido após lock: se `S != 0`, insere `transfer_out` `-S` em A e `transfer_in` `+S` em B (saldo de A vira 0 e de B vira S — histórico do ledger e `monthly_fees` de A preservados).
+  - Na mesma tx atualiza A: `name = "Antigo - " + baseName` e `locked_at = now()` (**sem** mudar `payment_frequency` de A), e insere logs `'team.switch_created'` (em B) e `'team.locked_by_switch'` (em A) em `team_finance_logs` com `actor_username` snapshot.
+- **Fora de escopo:**
+  - Editar `payment_frequency` de A in-place, `main.go`, OpenAPI, qualquer `.sql` de migration, `ledger/**`, `fees/**` ou `app/**`.
+- **Área de arquivos exclusiva:** `gateway/` (para `go-developer`)
+- **Arquivos permitidos:**
+  - `gateway/internal/team/**` (proibido alterar qualquer arquivo `.sql` em `migrations/` ou `migrations.go`)
+- **Critérios de Aceite:**
+  - Só `presidente` executa (`403 FORBIDDEN_ROLE` demais roles) e valida campos do tipo alvo; virada diária→mensal sem campos retorna `400` sem criar nada.
+  - Sucesso `201` retorna B com prefixo `"Mensal - "`/`"Diária - "` e `originTeamId` correto, A fica `"Antigo - ..."` com `lockedAt` preenchido e `paymentFrequency` original, membros/papéis e externos ativos copiados, saldo do ledger de A zerado (`SUM = 0`) e transferido para B (`SUM = S`).
+  - Só existe **1 derivado de A** (teste de 2ª tentativa e concorrência dá `409` e `COUNT = 1`) e B não gera outro (`409 TEAM_IS_DERIVED`); A travado não gera.
+  - Logs gravados com `actor_username` em B e A; `GET` de A continua 200 com histórico; `cd gateway && go vet ./... && go test ./...` e `go build ./...` passam.
+- **Comando de teste:** `cd gateway && go test ./internal/team/...` (foco) e aceite final `cd gateway && go vet ./... && go test ./...` e `cd gateway && go build ./...`
+- **Depende de:** FUT-37, FUT-38 e **FUT-39** mergeadas
+- **Pode rodar em paralelo com quais IDs:** FUT-48, FUT-49, FUT-52
+- **Prompt do agente:** `docs/arch/issues/fut-43-team-switch-frequency-derivacao.md` — abrir com `kimi -w fut-43-switch-frequency --agent go-developer`.
+
+---
+
+## FUT-48 — Integração de `TeamConfigPanel` e informações mensais em `RachaDetail`
+
+- **ID:** `FUT-48`
+- **Título:** Integrar edição/configuração RBAC na guia Racha (`RachaDetail`) e exibir modalidade, dias e racha somente leitura
+- **Agente responsável:** `frontend-angular`
+- **História:** Como membra da guia Racha, quero ver modalidade e config mensal no detalhe e editar/mudar tipo por ali quando permitido, para gerenciar tudo na guia Racha.
+- **Contexto:** `RachaDetail` recebe `[team]="activeTeam"` de `rachas.html` — não mudar inputs/outputs públicos. `TeamConfigPanel` (FUT-45) já lê `TeamContext` e não faz HTTP inicial.
+- **Escopo:**
+  - Importar `TeamConfigPanel` (de `../team-config/team-config`) nos `imports` de `RachaDetail` e renderizar `<app-team-config-panel />` em `racha-detail.html` sem alterar inputs/outputs existentes e sem disparar HTTP novo.
+  - Exibir `Modality` traduzida (`Society`, `Futsal`, `Várzea`, `Outros`, default `Society`) via `data-testid="team-modality"` ou classe `.detail-modality`.
+  - No `paymentFrequency === 'mensal'`, exibir `expectedMembers` (quando presente), `"Dias da semana: ..."` (`weekdays` com fallback `weekday`, labels capitalizadas) e valor mensal individual em BRL quando `memberMonthlyFeeCents > 0`.
+  - Exibir banner `<p class="locked-banner" ...>` quando `team().lockedAt` informando racha antigo somente leitura.
+  - Testes dentro de `racha-detail/` fornecendo mock de `TeamContext` para o filho, e validar que specs externos continuam verdes **sem** editá-los.
+- **Fora de escopo:**
+  - Editar `team-config/**`, `rachas.*`, specs fora de `racha-detail/` (incluindo `app.spec.ts`), lógica de externos/ball-holder já existente.
+- **Área de arquivos exclusiva:** `app/` (para `frontend-angular`)
+- **Arquivos permitidos:**
+  - `app/src/app/features/rachas/racha-detail/**`
+- **Critérios de Aceite:**
+  - `<app-team-config-panel>` renderizado dentro de `RachaDetail` sem mudar contrato público do componente nem exigir mudança em `rachas.html`.
+  - Modalidade traduzida aparece sempre; expectativa, dias e mensalidade individual aparecem no mensal; banner somente leitura aparece com `lockedAt` e botão Editar fica oculto nesse caso.
+  - Zero HTTP extra do painel no carregamento; `cd app && npm run test:run` (100%) e `cd app && npm run build` passam.
+- **Comando de teste:** `cd app && npm run test:run` e `cd app && npm run build`
+- **Depende de:** FUT-37, FUT-38 e FUT-45 mergeadas
+- **Pode rodar em paralelo com quais IDs:** FUT-43, FUT-49, FUT-52
+- **Prompt do agente:** `docs/arch/issues/fut-48-racha-detail-config-integracao.md` — abrir com `kimi -w fut-48-detail-config --agent frontend-angular`.
+
+---
+
+## FUT-49 — Métodos de estorno em `RachaSummaryApiService` (`reverseMonthlyFee` e `reverseExternalMonthlyFee`)
+
+- **ID:** `FUT-49`
+- **Título:** Adicionar chamadas HTTP de estorno de mensalidade ao `RachaSummaryApiService`
+- **Agente responsável:** `frontend-angular`
+- **História:** Como desenvolvedora da Home Racha, quero métodos tipados de estorno no service de resumo para chamar `/reverse` sem duplicar HTTP.
+- **Contexto:** Service já tem `settleMonthlyFee` e `settleExternalMonthlyFee`; estes 2 novos seguem exatamente o mesmo padrão, adicionando tipo novo sem alterar existentes.
+- **Escopo:**
+  - `summary.model.ts`: adicionar `ReverseMonthlyFeeResponse` (`userId: string | null`, `externalId: string | null`, `isExternal: boolean`, `month: string`, `amountCents: number`, `status: 'PENDING'`, `paidAt: string | null`).
+  - `racha-summary-api.service.ts`: `reverseMonthlyFee(teamId, userId, month?)` → `POST .../monthly-fees/{userId}/reverse` e `reverseExternalMonthlyFee(teamId, externalId, month?)` → `POST .../monthly-fees/externals/{externalId}/reverse`, ambos body `month ? { month } : {}` e `headers()` Bearer.
+  - Criar `summary/racha-summary-reverse.spec.ts` com `HttpTestingController` testando com e sem `month`, URLs exatas para membro e externo, retorno tipado, propagação de erro 409 e `httpMock.verify()`.
+- **Fora de escopo:**
+  - Botões na tela (FUT-50), editar `summary-calc.ts` ou specs existentes fora dos 3 arquivos permitidos.
+- **Área de arquivos exclusiva:** `app/` (para `frontend-angular`)
+- **Arquivos permitidos:**
+  - `app/src/app/features/rachas/summary/racha-summary-api.service.ts`
+  - `app/src/app/features/rachas/summary/summary.model.ts`
+  - `app/src/app/features/rachas/summary/racha-summary-reverse.spec.ts` (novo)
+- **Critérios de Aceite:**
+  - Métodos e tipo exportado conforme especificado, com URLs `/reverse` corretas para membro e externo, body `{ month }`/`{}` e Bearer, cobertos por testes unitários do service.
+  - Nenhum método existente alterado; `cd app && npm run test:run` (100%) e `cd app && npm run build` passam.
+- **Comando de teste:** `cd app && npm run test:run` e `cd app && npm run build`
+- **Depende de:** FUT-37 e FUT-38 (pode antecipar para o Lote 2, pois arquivos são disjuntos de todos os do Lote 2)
+- **Pode rodar em paralelo com quais IDs:** FUT-43, FUT-48, FUT-52 (e também FUT-39, FUT-40, FUT-41, FUT-42, FUT-44, FUT-45, FUT-46, FUT-47 se antecipada ao Lote 2)
+- **Prompt do agente:** `docs/arch/issues/fut-49-summary-reverse-api.md` — abrir com `kimi -w fut-49-summary-reverse --agent frontend-angular`.
+
+---
+
+## FUT-52 — Guia Jogos com agenda mensal multi-dia (`weekdays`) e mensalidade única
+
+- **ID:** `FUT-52`
+- **Título:** Exibir agenda semanal multi-dia do racha mensal na guia Jogos e garantir ausência de rateio por jogo no mensal
+- **Agente responsável:** `frontend-angular`
+- **História:** Como mensalista que joga em mais de um dia, quero ver na guia Jogos todos os dias fixos escolhidos e os jogos gerados, sabendo que a mensalidade cobre todos.
+- **Contexto:** `Team` já tem `weekdays?: string[]` (FUT-38). `app.spec.ts` usa `StubJogo` para a guia Jogos. Geração multi-dia real é do backend (FUT-42).
+- **Escopo:**
+  - Em `jogo.ts` computed `fixedWeekdaysLabel` (lendo `TeamContext.activeTeam()`, sem HTTP extra): só no `mensal` retorna labels capitalizados de `weekdays` unidos por `", "` (ou `weekday` quando `weekdays` vazio); `diaria` retorna `null`; e computed booleano para >1 dia se necessário.
+  - Em `jogo.html` bloco `@if` com `data-testid="fixed-weekdays"` exibindo `"Dias fixos: ..."` e nota `"A mensalidade mensal cobre todos os dias selecionados, sem custo adicional."` quando 2+ dias.
+  - Verificar que a lista de jogos exibida não filtra localmente só pelo `weekday` único legado (mostrar datas de todos os dias retornados pelo backend); preservar `<app-proximos-jogos>`, `<app-sortear-times>`, `<app-jogo-avulsos>` e fluxos diários exatamente como estão. Não introduzir rateio de aluguel por jogo no mensal.
+  - Testes em `jogo.spec.ts` cobrindo exibição multi-dia, ausência no diário, lista com datas de dias diferentes e zero HTTP extra do bloco.
+- **Fora de escopo:**
+  - Editar subpastas `proximos-jogos/**`, `sortear-times/**`, `avulsos/**`, `jogo-api.service.ts`, `jogo.model.ts`, `app.spec.ts`, `rachas/**` ou `gateway/**`.
+- **Área de arquivos exclusiva:** `app/` (para `frontend-angular`)
+- **Arquivos permitidos:**
+  - `app/src/app/features/jogo/jogo.ts`, `jogo.html`, `jogo.css`, `jogo.spec.ts` e `jogo-create.spec.ts` (só se necessário)
+- **Critérios de Aceite:**
+  - Mensal exibe todos os dias fixos (`Dias fixos: Terça-feira, Quinta-feira`) e mensagem de mensalidade única sem custo adicional com 2+ dias; diária não exibe o bloco novo.
+  - Lista não é filtrada pelo `weekday` legado único no cliente e nenhum rateio por aluguel é adicionado no mensal; comportamento diário inalterado.
+  - Zero requests extras do bloco; `cd app && npm run test:run` (100%) e `cd app && npm run build` passam.
+- **Comando de teste:** `cd app && npm run test:run` e `cd app && npm run build`
+- **Depende de:** FUT-38 mergeada (FUT-42 backend recomendado para teste integrado)
+- **Pode rodar em paralelo com quais IDs:** FUT-43, FUT-48, FUT-49
+- **Prompt do agente:** `docs/arch/issues/fut-52-jogo-agenda-multidia.md` — abrir com `kimi -w fut-52-jogo-multidia --agent frontend-angular`.
+
+---
+
+## FUT-50 — Integração final da Home Racha (sem "Valor por membro" no mensal, card da quadra, Dar baixa/Estornar pres/tes e `lockedAt`)
+
+- **ID:** `FUT-50`
+- **Título:** Integração da Home Racha para o novo mensal
+- **Agente responsável:** `frontend-angular`
+- **História:** Como membra do racha, quero ver na Home Racha o vencimento da conta da quadra sem o card "Valor por membro" no mensal, com valores individuais iguais e estorno na lista para pres/tes, para acompanhar o mensal sem confusão de rateio.
+- **Contexto:** Todas as peças já estão mergeadas: `VenueSummaryCard` (FUT-46), estornos no `RachaSummaryApiService` (FUT-49), config dentro de `RachaDetail` (FUT-48) e backend pronto (FUT-40/41). Esta issue é a **única dona de `app.spec.ts`** no Lote 4.
+- **Escopo:**
+  - Envolver `.per-member-card` ("Valor por membro") em `@if (current.mode === 'diaria')` em `rachas.html` (some totalmente no mensal; diária inalterada). Não editar `summary/**`.
+  - No `mensal` renderizar `<app-venue-summary>` no lugar do antigo card simples de `dueLabel` (`VenueSummaryCard` importado literalmente nos `imports`); manter `remaining-card` e cards diários inalterados. Listener `(changed)` opcional/local que não quebre mocks.
+  - Lista mensal exibindo `amountCents` individual da linha (igual para membros e externos, sem cálculo na UI); botão **Dar baixa** (pendentes) e novo botão **`Estornar`** (pagas, `aria-label` com nome) visíveis **apenas** para `presidente`/`tesoureira` (`canSettleMonthly`) e nunca quando `lockedAt`.
+  - Handler de estorno identificando externo vs membro do mesmo jeito que `settleMonthly` (chama `reverseExternalMonthlyFee` ou `reverseMonthlyFee` com mês do resumo), reutilizando a trava de lista (`settlingUserId` ou equivalente) que **só libera após a recarga GET `/monthly-fees` pós-POST terminar** (padrão P3-05), com mensagens de erro em `settleError` (`role="alert"`).
+  - Com `lockedAt`, ocultar botões de baixa/estorno (e mutação de papel na lista) e mostrar aviso `"Racha antigo — somente leitura"` mantendo `GET` e leitura do histórico.
+  - Atualizar mocks de `GET /venue-accounts` nos **6 specs raiz** de `rachas/` e em `app/src/app/app.spec.ts` (e flush defensivo específico sem mascarar falhas), ajustando apenas asserções que esperavam "Valor por membro" no mensal/card antigo; adicionar testes novos (em `rachas-mensal-lote6.spec.ts` ou nos existentes) cobrindo remoção só no mensal, estorno membro/externo, trava até reload completo e `lockedAt`.
+- **Fora de escopo:**
+  - Editar qualquer subpasta de `rachas/` (`summary/**`, `team-config/**`, `venue-summary/**`, `racha-detail/**` etc.), `features/caixa/**`, `app.ts`/`app.html` ou `core/**`.
+- **Área de arquivos exclusiva:** `app/` (para `frontend-angular`)
+- **Arquivos permitidos:**
+  - `app/src/app/features/rachas/rachas.ts`, `rachas.html`, `rachas.css`
+  - Specs raiz: `rachas.spec.ts`, `rachas-app.spec.ts`, `rachas-settle-lock.spec.ts`, `rachas-task-payment.spec.ts`, `rachas-role-management.spec.ts`, `rachas-externals-integration.spec.ts` (todos em `app/src/app/features/rachas/`) e opcional novo `app/src/app/features/rachas/rachas-mensal-lote6.spec.ts`
+  - `app/src/app/app.spec.ts` (única dona no Lote 4)
+- **Critérios de Aceite:**
+  - `Valor por membro` não existe no DOM do mensal e `app-venue-summary` está montado; no diário `.per-member-card` continua e `app-venue-summary` ausente.
+  - Valores da lista mensal vêm de `amountCents` iguais (membros e externos), e Dar baixa/Estornar aparecem só para pres/tes (nunca `membro` ou `lockedAt`), chamando `settle`/`/reverse` corretos de membro e externo.
+  - Trava de botões da lista permanece ativa até o GET de recarga pós-operação concluir; `lockedAt` mostra aviso somente leitura e oculta ações.
+  - Mocks em `app.spec.ts` e nos specs raiz de `rachas` fazem `cd app && npm run test:run` passar 100% e `cd app && npm run build` passar.
+- **Comando de teste:** `cd app && npm run test:run` e `cd app && npm run build`
+- **Depende de:** todas FUT-37..FUT-49 e FUT-52 mergeadas
+- **Pode rodar em paralelo com quais IDs:** FUT-51
+- **Prompt do agente:** `docs/arch/issues/fut-50-home-racha-mensal-integracao.md` — abrir com `kimi -w fut-50-home-mensal --agent frontend-angular`.
+
+---
+
+## FUT-51 — Integração do log somente leitura e novos kinds no Caixa
+
+- **ID:** `FUT-51`
+- **Título:** Montar histórico de auditoria somente leitura no Caixa e ampliar `LedgerEntryKind` com rótulos e sinais corretos
+- **Agente responsável:** `frontend-angular`
+- **História:** Como membra do racha, quero ver no Caixa o log imutável de auditoria ao lado do extrato com labels claros para quadra e transferências, para prestação de contas completa.
+- **Contexto:** `FinanceLogsSection` (`app-finance-logs`, FUT-47) pronta e autossuficiente. `LedgerEntryKind` e `kindLabel` estão limitados hoje (`caixa.model.ts`/`caixa.ts`). `app.spec.ts` usa `StubCaixa` (não precisa ser tocado e **não pode** ser tocado nesta issue).
+- **Escopo:**
+  - `caixa.model.ts`: `LedgerEntryKind` ampliado para `'charge_payment' | 'reversal' | 'monthly_fee_payment' | 'avulso_payment' | 'venue_payment' | 'transfer_in' | 'transfer_out'`; campos novos opcionais/nullable em `LedgerEntry` se necessário (`venueMonthlyAccountId?` etc.) sem tornar campos existentes obrigatórios.
+  - `caixa.ts` `kindLabel` mapeando: `charge_payment` → `"Pagamento Pix"`, `reversal` → `"Estorno"`, `monthly_fee_payment` → `"Mensalidade recebida"`, `avulso_payment` → `"Avulso recebido"`, `venue_payment` → `"Mensalidade da quadra"`, `transfer_in` → `"Saldo recebido do racha anterior"`, `transfer_out` → `"Saldo transferido para novo racha"`. Sinal/cor do valor no extrato baseado em `signedAmountCents` (negativo em `venue_payment`/`transfer_out`/estorno de recebimento; positivo em entradas e estorno de pagamento da quadra).
+  - Montar `<app-finance-logs />` ao final do template do Caixa para mensal e diária (fora de blocos condicionais de lista de cobranças vazia), importando `FinanceLogsSection` literalmente.
+  - Preservar 100% das funções atuais do Caixa real (saldo, charges diárias e baixa/estorno com suas regras, mensagens `MONTHLY_USE_MONTHLY_FEES` e demais códigos, filtros/avisos/estados).
+  - Atualizar specs raiz de `caixa/` (`*.spec.ts` e `caixa-test-utils.ts` se necessário) mockando `GET /finance-logs` e adicionar testes de montagem do log (zero botões nele), labels dos 7 kinds e sinais do extrato. **Proibido** editar `app.spec.ts` e `caixa/finance-logs/**`.
+- **Fora de escopo:**
+  - `app/src/app/app.spec.ts`, `caixa/finance-logs/**`, `rachas/**`, CSV/clearing/caixinha inexistentes.
+- **Área de arquivos exclusiva:** `app/` (para `frontend-angular`)
+- **Arquivos permitidos:**
+  - `app/src/app/features/caixa/caixa.ts`, `caixa.html`, `caixa.css`, `caixa.model.ts`, `caixa-test-utils.ts` (se necessário)
+  - `app/src/app/features/caixa/*.spec.ts` (apenas arquivos `*.spec.ts` diretamente na raiz de `caixa/`, incluindo novo `caixa-finance-logs.spec.ts` opcional — sem subpastas)
+- **Critérios de Aceite:**
+  - `<app-finance-logs>` visível no Caixa para mensal e diária com histórico carregado de `/finance-logs` e zero botões/links internos.
+  - Os 7 `LedgerEntryKind` têm tipagem e rótulos corretos e o extrato respeita o sinal real de `signedAmountCents` (`venue_payment` e `transfer_out` negativos, `transfer_in` positivo).
+  - Funções atuais do Caixa preservadas integralmente; `app.spec.ts` e `finance-logs/**` intocados; `cd app && npm run test:run` (100%) e `cd app && npm run build` passam.
+- **Comando de teste:** `cd app && npm run test:run` e `cd app && npm run build`
+- **Depende de:** FUT-47 mergeada (e recomendado FUT-41 backend na base)
+- **Pode rodar em paralelo com quais IDs:** FUT-50
+- **Prompt do agente:** `docs/arch/issues/fut-51-caixa-log-integracao.md` — abrir com `kimi -w fut-51-caixa-log --agent frontend-angular`.
+
+---
+
+# Incremento Lote 7 — Melhorias UX/UI para Rachas Mensais (FUT-53 a FUT-68)
+
+Incremento definido em sessão de **brainstorm e planejamento em 2027-01-01** (**zero implementação de código nesta sessão**), posterior ao Lote 6 (FUT-37..FUT-52). Escopo exclusivo de UX/UI e fluxos de rachas **mensais**, sem alterar as regras já fechadas dos épicos anteriores (Caixa, Racha Mensal, Jogos, WhatsApp, Monetização) nem a autenticação JWT existente.
+
+- **Spike completa para o Tech Lead:** `docs/arch/PLANO-LOTE7.md` (FATOs com fonte, 15 perguntas do brainstorm respondidas, assunções aprovadas, contratos JSON/SQL determinísticos, CSS e riscos).
+- **Prompts completos de execução (template existente):** arquivos `docs/arch/issues/fut-53-*.md` a `fut-68-*.md`, no formato de `prompts/issue-template.md` consolidado em `docs/arch/issues/` (`.github/ISSUE_TEMPLATE/` não existe no repo — verificado em 2027-01-01; nenhum formato novo criado). Cada prompt é autocontido, com lista de leitura mínima (proibido ler este BACKLOG inteiro na sessão de execução), worktree própria, arquivos permitidos disjuntos, comandos de teste exatos e handoff de até 15 linhas.
+
+## Dúvidas do brainstorm respondidas (decisões do usuário — resumo; detalhes na spike §2)
+
+Usuário aprovou as recomendações do PO ("ok, seguir padrão do projeto e para css considerar minimalista e de fácil componentização") e confirmou execução da documentação ("seguir"):
+1. **Multi-dias com horário próprio:** pares `dia + horário` (`scheduleSlots: [{ weekday, startTime }]`), label `Dias da semana do racha`, 1 a 7 dias **sem repetir dia da semana**, coluna `teams.schedule_slots` jsonb sincronizada com `weekdays`/`weekday`/`start_time` (fallback retrocompatível para `weekdays` legados). Vale na criação e no `PATCH`/Configurar (presidente). Reservas mensais engatilhadas por slot com mínimo 3 datas futuras.
+2. **Ícones Lucide e mobile:** `dar baixa` = `circle-check`, `estorno` = `rotate-ccw`, `title` + `aria-label` em todos; mobile com **kebab (`ellipsis-vertical`) por linha abrindo bottom sheet** próprio (sem lib nova).
+3. **Bola múltipla:** flag `has_ball` por membro (`memberships`) e por externo (`team_externals`), estado atual sem histórico, toggle só pres/tes via `PUT /api/teams/{teamId}/ball-holders`, ícone Lucide inline ao nome. Legado `PATCH /ball-holder` e `ball_holder_*` preservados.
+4. **Modal externo:** modal isolado novo reutilizando `POST /externals` existente (`nickname` 2–80), acionado por botão `Adicionar membro externo` acima da tabela; externos na tabela com selo `Externo`.
+5. **Baixa com tarefa e estorno:** botão `Pagar com tarefa` removido **no mensal**. Fluxo: `Dar baixa` → modal com valor/mês/nome e `Confirmar baixa` ou `Dar baixa com tarefa` (pres/tes) → `TaskPaymentModal` reutilizado → 1 POST atômico `/monthly-fees/task-settle`. Mensalidade fica `PAID` (reduz `remainingCents`) **sem entrada positiva em `ledger_entries`** (saldo do Caixa inalterado). `reverse` volta `PENDING`, remove tarefa associada em `payment_task_settlements` (e só gera `reversal` financeiro quando houve entrada financeira original) gravando log append-only em `team_finance_logs` (nunca apaga auditoria).
+6. **Tabela clean + scroll infinito:** tabela semântica sem bordas laterais, divisórias horizontais finas 1px, CSS minimalista encapsulado e componente desacoplado (`MembersTable` com `input()`/`output()`); carrega **10 primeiros** e avança de 10 em 10 por `IntersectionObserver` em lotes no client sobre a lista mensal agregada (com botão fallback `Carregar mais`).
+7. **Rename card:** no mensal `Valor de mensalidades restante para receber` (mesmo `remainingCents`, zero mudança de cálculo). Na diária continua `Quanto falta para pagar a quadra`.
+8. **Jogos:** `Sortear` e `Adicionar avulso` (ícone `user-plus` + label) dentro do card do próximo jogo no mensal, reutilizando os modais atuais via projeção. No mensal botão `Não vou comparecer` (toggle com `Desfazer` antes do corte); mensalista/externo sem `declined` projetado em `confirmed`/`confirmedCount` (entra no sorteio sem gravar RSVP fictício); avulso lançado sempre confirmado (removível por pres/tes como hoje). Diária mantém `Vou comparecer`/`Não vou` e layout atuais.
+9. **Caixa:** section `Rateio do aluguel` **some completamente no mensal** (diária 100% intacta). `Extrato do caixa` mantém estética e usa `GET /ledger?limit=10&offset=...` com `hasMore` e scroll infinito no mensal; `FinanceLogsSection` não muda.
+10. **Não-regressão transversal:** racha diária preserva integralmente UI, posições, botões (incluindo `Pagar com tarefa` com `taskGameId`), labels, cálculos, permissões, endpoints e fluxos.
+
+## Regras globais específicas do Lote 7 (adicionais às regras gerais do projeto)
+
+- **Não-regressão obrigatória literal:** toda issue abaixo inclui nos Critérios de Aceite o item **"Racha diária mantém o comportamento atual"** e testes específicos provando a diária intacta. Alterações condicionais no front devem usar `@if` por `paymentFrequency === 'mensal'` (nunca substituir markup da diária).
+- **OpenAPI e migration únicos e congelados:** somente **FUT-53** edita `docs/arch/openapi-slice1.yaml` e cria `gateway/internal/team/migrations/008_ux_mensal.sql` + variável `Lote7UxMigrationSQL` em `migrations.go` + execução em `gateway/cmd/api/main.go`. Após FUT-53 mergeada, OpenAPI e migration 008 ficam **congelados** — nenhuma outra issue cria/edita `.sql` ou toca `main.go`/OpenAPI; divergência real = bloqueio reportado ao Tech Lead. Pacotes Go de teste podem concatenar `team.Lote7UxMigrationSQL` apenas em seus próprios `*_test.go`.
+- **Isolamento de pacotes Go:** `fees` escreve SQL direto em `payment_task_settlements` sem importar `paymenttasks`; nenhum pacote importa outro pacote de domínio; `booking`, `ledger` e `fees` não editam `team` de produção. Toda rota privada usa `AuthMiddleware` e checagem de membership/papel (cross-team `403`/`404`, `membro` em ação pres/tes `403 FORBIDDEN_ROLE`).
+- **Isolamento de pastas Angular e anti-overlap:** nenhuma issue Angular toca `app.ts`, `app.html` ou `core/auth/**` (e `provideRouter` continua proibido). Componentes novos nascem em pastas próprias e desacopladas na Wave 2; só na Wave 3 (após merge dos filhos) FUT-65 integra `rachas.ts/html/css` e FUT-67 integra `features/jogo/**`, em paralelo por terem áreas disjuntas. Regras Angular 22 do projeto (`@Service()` + `inject()`, signals imutáveis, Signal Forms sem `ngModel`/`name` em `[formField]` — regra NG8022, `@if`/`@for`, Lucide literal, sem `any`, sem `standalone: true` manual, touch targets ≥44px) continuam valendo.
+
+## Tabela de lotes paralelizáveis e dependências (worktrees a partir da `main` local commitada)
+
+| Wave / Lote | Pré-condição de merge na `main` local | Issues em paralelo (1 sessão/worktree por issue) | Agentes | Por que não colidem / observação |
+|---|---|---|---|---|
+| **Wave 1** | Base atual limpa | **FUT-53**, **FUT-58** | `go-developer` (FUT-53), `frontend-angular` (FUT-58) | FUT-53 só `gateway/**` + `openapi-slice1.yaml`; FUT-58 só `core/team/team.model.ts` + spec novo. |
+| **Wave 2** | **FUT-53 e FUT-58** mergeadas | **12 em paralelo:** FUT-54, FUT-55, FUT-56, FUT-57 (Go) e FUT-59, FUT-60, FUT-61, FUT-62, FUT-63, FUT-64, FUT-66, FUT-68 (Angular) | 4 `go-developer` + 8 `frontend-angular` (worktrees separadas; máquina humana pode limitar concorrência real por CPU, arquivos não colidem) | Go em 4 pacotes disjuntos (`team`, `booking`, `fees`, `ledger`). Angular em globs disjuntos: `create-racha-form/`, `team-config/`, `members-table/` (novo), `external-modal/` (novo), `settle-modal/`+arquivos listados de `task-payment/`, `racha-detail/`, `proximos-jogos/`, `caixa/`. Imports cruzados são só leitura. |
+| **Wave 3** | **FUT-61, FUT-62, FUT-63, FUT-64** mergeadas para abrir FUT-65; **FUT-66** mergeada para abrir FUT-67 (toda a Wave 2 mergeada é o caminho mais simples) | **FUT-65** e **FUT-67** em paralelo (2 integrações) | 2 `frontend-angular` | FUT-65 só toca `rachas.*` raiz, specs `rachas/*.spec.ts` raiz e `summary/{model,api}` (+ exceções estritas de spec); FUT-67 só toca `features/jogo/**`. |
+
+**Mapeamento dos lotes A–I sugeridos no enunciado:**
+- **A (backend multi-dias):** FUT-53 + FUT-54 (`PATCH`) + FUT-55 (`EnsureNext`).
+- **B (bola + externo + tarefa/estorno backend):** FUT-53 (schema/contrato; CRUD de externo já existe) + FUT-54 (bola) + FUT-56 (tarefa/estorno).
+- **C (paginação):** FUT-57 (`ledger` server-side) + FUT-61/FUT-65 (membros em lotes client-side — decisão de agregação justificada na spike §2 item 8).
+- **D (criar racha FE):** FUT-58 + FUT-59 (+ FUT-60 para Configurar).
+- **E (Home Racha UI):** FUT-61 + FUT-62 + FUT-64 + integração FUT-65.
+- **F (fluxos Home Racha):** FUT-56 (Go) + FUT-63 + integração FUT-65.
+- **G (Jogos):** FUT-55 (`confirmed` implícito) + FUT-66 + FUT-67.
+- **H (Caixa):** FUT-57 + FUT-68.
+- **I (Tech lead / spike):** concluído nesta sessão em `docs/arch/PLANO-LOTE7.md`.
+
+---
+
+## FUT-53 — Contrato OpenAPI Lote 7, migration 008 e `scheduleSlots` base em `team` Go
+
+- **ID:** `FUT-53`
+- **Título:** OpenAPI congelado do Lote 7, migration 008 (`schedule_slots`/`has_ball`) e `scheduleSlots` no create/read de `team`
+- **Agente responsável:** `go-developer`
+- **História:** Como organizadora de um racha mensal, quero cadastrar múltiplos dias com horários próprios persistidos num contrato único, para que backend e frontend evoluam em paralelo sem conflito.
+- **Contexto:** Lote 6 já tem `weekdays` e `start_time` único; falta horário por dia. Única issue do lote que toca OpenAPI, migration nova e `main.go` (boot da migration).
+- **Escopo:**
+  - Criar `008_ux_mensal.sql` idempotente adicionando `teams.schedule_slots jsonb NOT NULL DEFAULT '[]'::jsonb`, `memberships.has_ball boolean NOT NULL DEFAULT false` e `team_externals.has_ball boolean NOT NULL DEFAULT false`; expor `Lote7UxMigrationSQL` em `migrations.go` e aplicar no `newPool` após 007.
+  - Tipo `ScheduleSlot` (`weekday`, `startTime`), `Team.scheduleSlots` (array sempre presente) e `CreateTeamRequest.scheduleSlots` opcional com normalização/validação (1..7, weekday canônico único, `HH:MM` 24h) e sincronia `weekdays`/`weekday`/`start_time` + fallback de `weekdays` legados; leitura deriva fallback quando coluna `[]`.
+  - Atualizar OpenAPI preservando 100% do anterior: `ScheduleSlot` em `Team`/Create/PATCH, `PUT /ball-holders` e `hasBall` em members/externals, `POST /monthly-fees/task-settle` (retorno igual ao item de payment-task existente), nota de tarefa nos `/reverse`, `GET /ledger` com `offset`/`limit`/`hasMore` e descrição de `confirmed` implícito no mensal.
+- **Fora de escopo:** lógica de PATCH `scheduleSlots` (FUT-54), handlers `ball-holders` (FUT-54), `booking` (FUT-55), `task-settle`/`reverse` (FUT-56), paginação real `ledger` (FUT-57), editar `.sql` 002–007 ou `app/**`.
+- **Área de arquivos exclusiva:** `gateway/` (para `go-developer`)
+- **Arquivos permitidos:** `gateway/internal/team/**` (sem editar `.sql` existentes nem blocos antigos de `migrations.go`), `gateway/cmd/api/main.go` (só bloco `pool.Exec` da 008), `gateway/cmd/api/main_test.go`, `docs/arch/openapi-slice1.yaml`
+- **Critérios de Aceite:**
+  - Migration 008 roda 2x sem erro, `Lote7UxMigrationSQL` exportado e aplicado no boot; nenhuma tabela nova nem `.sql` antigo alterado.
+  - Create mensal com terça 10:00 e quinta 22:00 persiste/devolve ambos com horários próprios e sincronia legada; fallback só com `weekdays` aceito; inválidos/repetidos/>7 → `400`; GET deriva fallback para coluna `[]`.
+  - OpenAPI YAML válido com todo o delta acima e schemas/rotas anteriores intactos; `POST /teams` sem Bearer `401`; testes de `team`/`main` passam.
+  - **Racha diária mantém o comportamento atual** (criação/leitura diária não mudam `weekday`, `start_time` nem validações; `scheduleSlots` fica vazio/não usado na diária).
+- **Comando de teste:** `cd gateway && go test ./internal/team/... ./cmd/api/...` (foco) e aceite final `cd gateway && go vet ./... && go test ./...` e `cd gateway && go build ./...`
+- **Depende de:** nenhuma
+- **Pode rodar em paralelo com quais IDs:** FUT-58
+- **Prompt do agente:** `docs/arch/issues/fut-53-openapi-migration008-schedule-slots-base.md` — abrir com `kimi -w fut-53-ux-mensal-base --agent go-developer`.
+
+## FUT-54 — `PATCH` com `scheduleSlots` e múltiplas bolas em `team` Go
+
+- **ID:** `FUT-54`
+- **Título:** Edição de `scheduleSlots` no PATCH e flag de bola por membro/externo (`PUT /ball-holders` + `hasBall` nas listagens)
+- **Agente responsável:** `go-developer`
+- **História:** Como presidente ou tesoureira, quero atualizar os dias/horários do mensal e marcar várias pessoas com a bola por flag individual, para refletir a logística real sem apagar o legado da diária.
+- **Contexto:** `team` já tem `PATCH` com RBAC/logs e colunas `has_ball` de FUT-53. `PATCH /ball-holder` legado continua intocado.
+- **Escopo:**
+  - `PATCH` aceita `scheduleSlots` com RBAC de `weekdays` (só presidente), `lockedAt` 409, diária com slots não-vazio `400`, grava `schedule_slots` e sincroniza `weekdays`/`weekday`/`start_time` na tx com log append-only; `PATCH` só com `weekdays` preserva horários de dias mantidos.
+  - `PUT /api/teams/{teamId}/ball-holders` (`targetType`/`targetId`/`hasBall`): pres/tes (`membro` 403, cross-team 403/404, `lockedAt` 409, alvo inválido 422), atualiza `has_ball` em `memberships` ou `team_externals` permitindo várias bolas e retornando `200` `{ targetType, targetId, hasBall }`.
+  - `GET /members` e `GET /externals` incluem `hasBall` aditivo nos itens preservando envelopes e campos atuais.
+- **Fora de escopo:** editar `main.go`, OpenAPI, `migrations.go` ou `.sql`, `PATCH /ball-holder` legado, outros pacotes Go ou `app/**`.
+- **Área de arquivos exclusiva:** `gateway/` (para `go-developer`)
+- **Arquivos permitidos:** `gateway/internal/team/**` (proibido editar `.sql` em `migrations/` e `migrations.go`)
+- **Critérios de Aceite:**
+  - `PATCH` mensal salva horários por dia e sincroniza legados com RBAC/logs/locks corretos; `PATCH` só com `weekdays` preserva horários existentes; cross-team `403/404` testado.
+  - Várias bolas simultâneas funcionam via `PUT /ball-holders` com RBAC pres/tes e `hasBall` correto em `GET /members` e `GET /externals`.
+  - `cd gateway && go vet ./... && go test ./...` e `cd gateway && go build ./...` passam.
+  - **Racha diária mantém o comportamento atual** (`PATCH /ball-holder`, `ballHolder` e configuração diária intactos).
+- **Comando de teste:** `cd gateway && go test ./internal/team/...` (foco) e aceite final `cd gateway && go vet ./... && go test ./...` e `cd gateway && go build ./...`
+- **Depende de:** FUT-53
+- **Pode rodar em paralelo com quais IDs:** FUT-55, FUT-56, FUT-57 e todas as Angular da Wave 2
+- **Prompt do agente:** `docs/arch/issues/fut-54-team-schedule-slots-patch-e-bolas.md` — abrir com `kimi -w fut-54-slots-patch-bolas --agent go-developer`.
+
+## FUT-55 — `booking` Go: agenda por slot com horário próprio e confirmados implícitos no mensal
+
+- **ID:** `FUT-55`
+- **Título:** `EnsureNext` com horário de cada `scheduleSlot` e projeção de `confirmed` com não-declined no mensal
+- **Agente responsável:** `go-developer`
+- **História:** Como mensalista de um racha mensal, quero reservas nos horários de cada dia e constar confirmada por padrão a menos que diga "não vou", para fechar a lista e sortear times sem atrito.
+- **Contexto:** `monthlyWindowTargetsMulti` já gera mínimo 3 datas mas com 1 `startTime`. `SortearTimes` do front consome `game.confirmed`. Regras novas apenas para `payment_frequency = 'mensal'`.
+- **Escopo:**
+  - `TeamSchedule` lê `schedule_slots` jsonb (fallback `weekdays`/`start_time`); função pura calcula ocorrências com `startTime` de cada slot (mínimo 3 datas futuras intercaladas, dedup e ordem crescente; caso 1 slot/single-day preserva janela atual).
+  - `EnsureNext` mensal usa os novos alvos mantendo idempotência `EnsureGames` e `lockedAt` 409.
+  - Projeção `confirmed`/`confirmedCount` em `GET /games`, `GET /games/{id}` (e retorno de jogos de `ensure-next`): no mensal, inclui membros ativos e externos ativos sem RSVP `declined` (sem INSERT em `game_rsvps`, `rsvpId: ""` nas implícitas) + confirmados explícitos deduplicados; `confirmedCount` coerente; consultas em lote/eficientes.
+- **Fora de escopo:** editar produção de `team` (pode usar `team.Lote7UxMigrationSQL` só em testes da pasta), `main.go`, OpenAPI, migrations, `app/**` ou gravar RSVP padrão.
+- **Área de arquivos exclusiva:** `gateway/` (para `go-developer`)
+- **Arquivos permitidos:** `gateway/internal/booking/**`
+- **Critérios de Aceite:**
+  - Terça 10:00 e quinta 22:00 gera reservas futuras nesses dias/horários (`America/Bahia`), mínimo 3 datas, ordenadas e idempotentes; fallback `weekdays` funciona.
+  - No mensal, membro/externo sem RSVP aparece em `confirmed` e `confirmedCount` e entra no sorteio; quem marca `declined` sai e volta com `confirmed` antes do corte; sem RSVP fictício no banco; cross-team preservado.
+  - `cd gateway && go vet ./... && go test ./...` e `cd gateway && go build ./...` passam com testes legados verdes.
+  - **Racha diária mantém o comportamento atual** (`EnsureNext` diário retorna `[]`, `closes_at` -48h e `confirmed` só de RSVP explícito).
+- **Comando de teste:** `cd gateway && go test ./internal/booking/...` (foco) e aceite final `cd gateway && go vet ./... && go test ./...` e `cd gateway && go build ./...`
+- **Depende de:** FUT-53
+- **Pode rodar em paralelo com quais IDs:** FUT-54, FUT-56, FUT-57 e todas as Angular da Wave 2 (inclusive FUT-66)
+- **Prompt do agente:** `docs/arch/issues/fut-55-booking-horario-por-slot-e-confirmados-mensal.md` — abrir com `kimi -w fut-55-booking-slots-presenca --agent go-developer`.
+
+## FUT-56 — `fees` Go: baixa atômica com tarefa (`task-settle`) e estorno revertendo tarefa
+
+- **ID:** `FUT-56`
+- **Título:** `POST /monthly-fees/task-settle` transacional e `reverse` revertendo baixa + tarefa com auditoria append-only
+- **Agente responsável:** `go-developer`
+- **História:** Como presidente ou tesoureira, quero quitar a mensalidade por tarefa numa única operação e desfazer tudo no estorno, para não ficar com baixa e tarefa dessincronizadas.
+- **Contexto:** Hoje `payment-tasks` é overlay sem `PAID` nem Caixa. Decisão fechada: tarefa deixa mensalidade `PAID` e reduz `remainingCents`, **sem** crédito em `ledger_entries` (saldo do Caixa não muda). OpenAPI congelado em FUT-53.
+- **Escopo:**
+  - Rota `POST /api/teams/{teamId}/monthly-fees/task-settle` em `fees` (pres/tes, racha mensal, `month` `YYYY-MM`, `taskKey` nas 5 chaves, `note` 3–200 em `outros`/≤200 demais, alvo no time, `lockedAt` 409): tx única com `FOR UPDATE` atualiza `monthly_fees` para `PAID` (`payment_entry_id = NULL`), upsert via select-for-update+insert/update em `payment_task_settlements` do mês/alvo e insere log `fee.settle_task` em `team_finance_logs`; zero insert em `ledger_entries`; retorna `200` JSON com shape exato de `PaymentTaskItem` (`id` = id do settlement). `PAID` já paga em dinheiro → `409 MONTHLY_FEE_ALREADY_PAID`.
+  - `reverseFee` (membro e externo): se houver entrada financeira original vigente (`monthly_fee_payment` — mesmo quando `payment_entry_id` foi zerado em teste), mantém `reversal` negativo; se não houver entrada financeira mas houver tarefa associada, reverte sem lançar débito financeiro; sem entrada e sem tarefa → mantém `409 ALREADY_REVERSED`. Em todo estorno válido volta `PENDING`, apaga a linha de `payment_task_settlements` do mês/alvo e grava novo log append-only (`fee.reverse`/`fee.reverse_task` com motivo e `actor_username`); nunca apaga `ledger_entries` nem `team_finance_logs`.
+  - Fakes/testes atualizados para SQL direto sem importar `paymenttasks`/`ledger`.
+- **Fora de escopo:** editar `main.go`, OpenAPI, migrations, `paymenttasks/**`, `ledger/**`, `team/**`, `booking/**`, `app/**` ou overlay legado `POST /payment-tasks`.
+- **Área de arquivos exclusiva:** `gateway/` (para `go-developer`)
+- **Arquivos permitidos:** `gateway/internal/fees/**`
+- **Critérios de Aceite:**
+  - `task-settle` grava `PAID` + tarefa + log atomicamente sem entrada no Caixa (`balanceCents` inalterado) e reduzindo `remainingCents`; RBAC pres/tes (`membro` 403), cross-team 403/404, validações 400/422 e `lockedAt` 409 testados.
+  - `reverse` volta `PENDING` e remove tarefa com log novo append-only; ciclo tarefa→reverse→Pix e Pix→reverse→tarefa passa; duplo estorno `409` sem duplicar efeito; `reverse_pg_test.go` e specs antigos passam.
+  - `cd gateway && go vet ./... && go test ./...` e `cd gateway && go build ./...` passam.
+  - **Racha diária mantém o comportamento atual** (`task-settle` rejeita racha diário sem efeito; settle/reverse de `charges` e overlay `/payment-tasks` inalterados).
+- **Comando de teste:** `cd gateway && go test ./internal/fees/...` (foco) e aceite final `cd gateway && go vet ./... && go test ./...` e `cd gateway && go build ./...`
+- **Depende de:** FUT-53
+- **Pode rodar em paralelo com quais IDs:** FUT-54, FUT-55, FUT-57 e todas as Angular da Wave 2 (inclusive FUT-63)
+- **Prompt do agente:** `docs/arch/issues/fut-56-fees-task-settle-e-estorno-tarefa.md` — abrir com `kimi -w fut-56-fees-task-settle --agent go-developer`.
+
+## FUT-57 — `ledger` Go: `limit`/`offset`/`hasMore` em `GET /ledger`
+
+- **ID:** `FUT-57`
+- **Título:** Paginação `limit` (default 50, 1–100) e `offset` (`>=0`) com `hasMore` em `GET /api/teams/{teamId}/ledger`
+- **Agente responsável:** `go-developer`
+- **História:** Como membro de um racha mensal, quero carregar o extrato do Caixa de 10 em 10 lançamentos ao rolar a tela, para consultar o histórico rapidamente.
+- **Contexto:** `getLedger` já aceita `limit` (default 50) sem `offset`/`hasMore`; `balanceCents` é `SUM` total. Contrato congelado em FUT-53; `finance-logs` não muda.
+- **Escopo:**
+  - `handler.go` parseia `limit` (`1..100`, default 50) e `offset` (`>=0`, default 0), inválidos → `400 VALIDATION_ERROR`.
+  - `LedgerResponse` adiciona `HasMore bool` (`json:"hasMore"`); service/repo/busca SQL faz `LIMIT limit+1 OFFSET offset` com `ORDER BY e.created_at DESC, id DESC` (mesmos joins de `displayName`) calculando `hasMore` e fatiando; `balanceCents` segue `SUM` total; `entries` nunca `null`.
+  - Manter `GetLedger` exportado compatível (wrapper com `offset=0`) ou ajustar chamadores internos/fakes dentro de `ledger/**`; fakes com mesma ordenação/fatia.
+- **Fora de escopo:** filtro por tipo, mudar `finance-logs`, `main.go`, OpenAPI, migrations, outros pacotes ou `app/**`.
+- **Área de arquivos exclusiva:** `gateway/` (para `go-developer`)
+- **Arquivos permitidos:** `gateway/internal/ledger/**` (proibido alterar comportamento de `finance-logs` nem tocar fora do pacote)
+- **Critérios de Aceite:**
+  - `limit=10&offset=0/10` pagina sem repetir, `hasMore` correto na última página, `entries` nunca `null`, `balanceCents` sempre o saldo total do time; `limit` fora de 1–100 ou `offset` inválido → `400 VALIDATION_ERROR`; membership/cross-team preservado.
+  - Sem query params retorna até 50 como hoje (apenas chave aditiva `hasMore`); testes antigos de `ledger` passam e `cd gateway && go vet ./... && go test ./...` e `cd gateway && go build ./...` verdes.
+  - **Racha diária mantém o comportamento atual** (fetch sem params continua trazendo até 50 recentes e mesmo saldo; settle/reverse/rateio diários inalterados).
+- **Comando de teste:** `cd gateway && go test ./internal/ledger/...` (foco) e aceite final `cd gateway && go vet ./... && go test ./...` e `cd gateway && go build ./...`
+- **Depende de:** FUT-53
+- **Pode rodar em paralelo com quais IDs:** FUT-54, FUT-55, FUT-56 e todas as Angular da Wave 2 (inclusive FUT-68 via mocks)
+- **Prompt do agente:** `docs/arch/issues/fut-57-ledger-paginacao-offset-has-more.md` — abrir com `kimi -w fut-57-ledger-paginacao --agent go-developer`.
+
+---
+
+## FUT-58 — Tipos `ScheduleSlot` em `core/team` Angular
+
+- **ID:** `FUT-58`
+- **Título:** `ScheduleSlot` e `scheduleSlots?` opcional em `Team`, `CreateTeamRequest` e `UpdateTeamConfigRequest`
+- **Agente responsável:** `frontend-angular`
+- **História:** Como desenvolvedora das telas de racha mensal, quero tipos centralizados para pares dia/horário em `core/team`, para enviar e ler horários próprios sem duplicar interfaces nem quebrar literais antigos.
+- **Contexto:** `core/team/team.model.ts` já usa campos novos opcionais para compatibilidade de tipos; `TeamApiService` repassa body nos métodos existentes.
+- **Escopo:**
+  - Exportar `ScheduleSlot { weekday: string; startTime: string }` e `scheduleSlots?: ScheduleSlot[]` opcional em `Team`, `CreateTeamRequest` e `UpdateTeamConfigRequest`.
+  - Criar spec novo `team-schedule-slots.spec.ts` com `HttpTestingController` provando envio dos slots no `createTeam` e `updateTeamConfig` e compilação de literal legado sem `scheduleSlots`.
+- **Fora de escopo:** editar `team-api.service.ts` ou `team-context.ts`, campos em `SwitchFrequencyRequest`, componentes ou `gateway/**`.
+- **Área de arquivos exclusiva:** `app/` (para `frontend-angular`)
+- **Arquivos permitidos:** `app/src/app/core/team/team.model.ts` (só adição opcional) e `app/src/app/core/team/team-schedule-slots.spec.ts` (novo)
+- **Critérios de Aceite:**
+  - Tipos opcionais exatos; literais `Team` antigos compilam; specs provam body com `scheduleSlots` e headers Bearer em POST/PATCH.
+  - Sem `any`; `cd app && npm run test:run` e `cd app && npm run build` passam.
+  - **Racha diária mantém o comportamento atual** (payloads sem `scheduleSlots` continuam idênticos e válidos).
+- **Comando de teste:** `cd app && npm run test:run` e `cd app && npm run build`
+- **Depende de:** nenhuma
+- **Pode rodar em paralelo com quais IDs:** FUT-53
+- **Prompt do agente:** `docs/arch/issues/fut-58-core-team-schedule-slots-tipos.md` — abrir com `kimi -w fut-58-team-slots-types --agent frontend-angular`.
+
+## FUT-59 — Criar racha mensal: `Dias da semana do racha` com pares dia + horário
+
+- **ID:** `FUT-59`
+- **Título:** Substituir `dia da semana` único por `Dias da semana do racha` (múltiplos dias cada um com seu horário) no form mensal
+- **Agente responsável:** `frontend-angular`
+- **História:** Como organizadora de um racha mensal, quero escolher vários dias e o horário reservado de cada um, para criar a agenda real da quadra sem ficar presa a um único horário.
+- **Contexto:** Form mensal hoje usa checkboxes `weekdays` e `startTime` único; backend do lote aceita `scheduleSlots`. Diária usa select único `weekday` + `startTime`.
+- **Escopo:**
+  - `scheduleSlots: ScheduleSlot[]` no model (1 linha inicial derivada de `weekday`/`startTime` defaults), editor `<fieldset><legend>Dias da semana do racha</legend>` com linhas select 7 dias canônicos + input `time` (binding manual tipado sem `ngModel`) + remover (`LucideX`, mínimo 1) e botão adicionar (`LucidePlus`, máx 7) e erros após touched/submit bloqueando POST inválido.
+  - Validação pura: 1..7, dias canônicos sem repetir, `HH:MM` válido; mensal envia `scheduleSlots` + `weekdays` + `weekday` + `startTime` sincronizados do 1º slot; diária mostra campo único atual e envia body atual **sem** `scheduleSlots`; reset pós-201 limpa tudo.
+- **Fora de escopo:** `team.model.ts`, `team-config/**`, `rachas.*`, `gateway/**` ou dois horários no mesmo dia.
+- **Área de arquivos exclusiva:** `app/` (para `frontend-angular`)
+- **Arquivos permitidos:** `app/src/app/features/rachas/create-racha-form/**`
+- **Critérios de Aceite:**
+  - Mensal não mostra `weekday` único e exibe `Dias da semana do racha` com pares dia/horário; 1–7 linhas sem dia repetido e `HH:MM` válido, bloqueando POST com erro claro quando inválido.
+  - POST mensal envia `scheduleSlots` (ex.: terça 10:00/quinta 22:00) e `weekdays`/`weekday`/`startTime` sincronizados + campos mensais atuais; labels associadas, touch targets ≥44px, sem NG8022/`any`/`ngModel`; `test:run` e `build` verdes.
+  - **Racha diária mantém o comportamento atual** (campo único `weekday`/`startTime` e body diário legado intactos).
+- **Comando de teste:** `cd app && npm run test:run` e `cd app && npm run build`
+- **Depende de:** FUT-58
+- **Pode rodar em paralelo com quais IDs:** FUT-60, FUT-61, FUT-62, FUT-63, FUT-64, FUT-66, FUT-68 (e FUT-54..57)
+- **Prompt do agente:** `docs/arch/issues/fut-59-create-racha-dias-semana-horarios.md` — abrir com `kimi -w fut-59-create-slots --agent frontend-angular`.
+
+## FUT-60 — `TeamConfigPanel` editando `scheduleSlots` no mensal
+
+- **ID:** `FUT-60`
+- **Título:** Edição de pares `Dias da semana do racha` (dia + horário) no modal Configurar do racha mensal
+- **Agente responsável:** `frontend-angular`
+- **História:** Como presidente de um racha mensal, quero corrigir os horários individuais dos dias depois de criado, para manter as reservas alinhadas à quadra sem recriar o grupo.
+- **Contexto:** Painel de config já edita `weekdays` só para presidente no modal de edição. Virada `switch-frequency` é regra fechada do Lote 6 e não entra.
+- **Escopo:**
+  - `EditConfigModel` recebe `scheduleSlots` inicializado de `team.scheduleSlots` (fallback `weekdays`/`startTime`); na edição mensal de `presidente` mostra editor local de pares (select + time, 1–7, sem repetir, labels associadas) no lugar dos checkboxes `weekdays`, sem `ngModel`.
+  - Validação local impede PATCH inválido; PATCH mensal do presidente envia `scheduleSlots` + `weekdays` coerentes (e `weekday`/`startTime` de forma tipada se previstos no tipo — backend sincroniza); tesoureira e diária enviam exatamente payload de hoje.
+  - Testes na pasta para slots preenchidos/fallback, bloqueio inválido e RBAC tesoureira.
+- **Fora de escopo:** `SwitchConfigModel`/`switch-frequency`, `create-racha-form/**`, `core/**`, `rachas.*`, `racha-detail/**` (se spec externo `racha-detail-config.spec.ts` precisar ajuste de seletor, reportar e deixar para FUT-65 — não editar fora da pasta), `gateway/**`.
+- **Área de arquivos exclusiva:** `app/` (para `frontend-angular`)
+- **Arquivos permitidos:** `app/src/app/features/rachas/team-config/**`
+- **Critérios de Aceite:**
+  - Presidente edita pares `Dias da semana do racha` no mensal e salva PATCH com `scheduleSlots` e `weekdays` coerentes (fallback inicial preserva horários atuais); inválidos não enviam PATCH; tesoureira não vê o editor e mantém payload atual.
+  - Touch targets ≥44px, sem `any`/`ngModel`/NG8022; testes focados e build passam (qualquer spec fora da pasta não ajustável reportado explicitamente com evidência, sem editá-lo).
+  - **Racha diária mantém o comportamento atual** (campos e body de configuração da diária exatamente como hoje, sem `scheduleSlots`).
+- **Comando de teste:** `cd app && npm run test:run` e `cd app && npm run build`
+- **Depende de:** FUT-58 e FUT-53
+- **Pode rodar em paralelo com quais IDs:** FUT-59, FUT-61, FUT-62, FUT-63, FUT-64, FUT-66, FUT-68 (e FUT-54..57)
+- **Prompt do agente:** `docs/arch/issues/fut-60-team-config-schedule-slots-mensal.md` — abrir com `kimi -w fut-60-config-slots --agent frontend-angular`.
+
+## FUT-61 — `MembersTableComponent` isolado (tabela clean, 10 + scroll infinito, Lucide, mobile bottom sheet, bola e papel)
+
+- **ID:** `FUT-61`
+- **Título:** Componente `app-members-table` desacoplado com CSS minimalista, lotes de 10 por `IntersectionObserver` e ações por papel
+- **Agente responsável:** `frontend-angular`
+- **História:** Como organizadora de um racha mensal, quero uma tabela de mensalistas limpa, minimalista e confortável no celular, com ações discretas em ícones e a bola visível na linha, para gerenciar a lista sem poluição visual.
+- **Contexto:** CSS minimalista e de fácil componentização; épico só mensal; integração posterior via `input()`/`output()` por FUT-65. Fonte única de ações por linha compartilhada desktop/mobile; `Estornar` disponível para toda linha `PAID` (backend reverte tarefa junto).
+- **Escopo:**
+  - `MembersTable` + `MemberTableRow`/`MemberTableAction` locais e `memberTableActionsFor` puro; inputs (`rows`, `canManage`, `canEditBall`, `canManageExternals`, `canManageRoles`, `locked`, `busyRowKey`, `referenceDate`, `batchSize` default 10) e outputs (`settleRequested`, `reverseRequested`, `toggleBallRequested`, `inviteExternalRequested`, `removeExternalRequested`, `roleChangeRequested`).
+  - Tabela semântica `<table>` sem bordas laterais (só divisórias horizontais finas 1px, sem zebra pesada/sombra, hover/focus sutis), `limit 10` inicial + `IntersectionObserver` em lotes de 10 com `linkedSignal`/reset na troca de rows + botão fallback `Carregar mais` até o último membro e contador.
+  - Ícone `LucideVolleyball` inline ao nome (toggle `aria-pressed` para pres/tes, leitura para demais — múltiplas bolas OK); papel `Externo` e `<select>` de papel minimalista quando `canManageRoles` (preservar promoção de tesoureira); `ChargeButton` existente reutilizado como ícone quando aplicável; botões Lucide `circle-check` (`title="Dar baixa"`), `rotate-ccw` (`title="Estornar"`), `user-plus`, `X` com `aria-label` descritivo e ≥44px; **sem** botão `Pagar com tarefa` e sem `Desfazer` legado de overlay.
+  - Mobile (≤767px): kebab `LucideEllipsisVertical` por linha abrindo bottom sheet acessível (`role="dialog"`, Esc, backdrop, foco gerenciado) listando `memberTableActionsFor` em ícone+texto.
+- **Fora de escopo:** qualquer HTTP no componente, editar `rachas.*`, `summary/**`, `charge-button/**` ou adicionar Material/PrimeNG; botão `Pagar com tarefa` ou paginador Anterior/Próxima.
+- **Área de arquivos exclusiva:** `app/` (para `frontend-angular`)
+- **Arquivos permitidos:** `app/src/app/features/rachas/members-table/**` (novos arquivos apenas aqui)
+- **Critérios de Aceite:**
+  - Tabela clean sem bordas laterais renderiza inicialmente 10 linhas e carrega de 10 em 10 até o fim (testado via botão fallback e lógica de lotes); bola inline permite múltiplas bolas e toggle autorizado.
+  - `Dar baixa`/`Estornar` são ícones Lucide com `title` e `aria-label` ≥44px, sem `Pagar com tarefa` no DOM; mobile tem kebab abrindo bottom sheet com mesmas ações e fechamento por item/backdrop/Esc; select de papel emite evento só para presidente permitido.
+  - Testes Vitest na pasta cobrindo lotes, bola, captions, ausência de `Pagar com tarefa`, bottom sheet e papel passam; `cd app && npm run test:run` e `cd app && npm run build` verdes sem `any`/`ngModel`.
+  - **Racha diária mantém o comportamento atual** (componente novo isolado não edita nem é usado por `rachas.*` nesta issue).
+- **Comando de teste:** `cd app && npm run test:run` e `cd app && npm run build`
+- **Depende de:** nenhuma
+- **Pode rodar em paralelo com quais IDs:** todas as outras da Wave 2 e Wave 1 (FUT-53..64 exceto ela mesma, FUT-66, FUT-68)
+- **Prompt do agente:** `docs/arch/issues/fut-61-members-table-clean-componente.md` — abrir com `kimi -w fut-61-members-table --agent frontend-angular`.
+
+## FUT-62 — Modal isolado de membro externo (`ExternalMemberModal`)
+
+- **ID:** `FUT-62`
+- **Título:** Modal `app-external-member-modal` com Signal Forms (`nickname` 2–80) e service próprio `POST /externals`
+- **Agente responsável:** `frontend-angular`
+- **História:** Como integrante do racha mensal, quero abrir um modal acima da lista de membros para cadastrar alguém sem conta no app, para mantê-la na tabela sem poluir o Detalhe do racha.
+- **Contexto:** Endpoint `POST /api/teams/{teamId}/externals` (`{ nickname }` → item externo) já existe. Service próprio na pasta para não editar `racha-detail` em paralelo com FUT-64. Padrão de modal/foco do `TaskPaymentModal`.
+- **Escopo:**
+  - `ExternalMemberApiService` local `@Service()` com `addExternal(teamId, nickname)` trim 2–80 e Bearer do `AuthService` existente.
+  - `ExternalMemberModal` com inputs `open`, `teamId` e outputs `closed`, `saved` (emite item e não auto-fecha); único campo `nickname` (2–80 trim) com label associada e `[formField]` sem `name`/`maxlength` manual; botões `Adicionar membro externo` (submit) e fechar/cancelar.
+  - Acessibilidade: `role="dialog"`, `aria-modal`, foco inicial/trap Tab/Esc/restoreFocus, backdrop, bloqueio de fechamento durante `submitting()`, erro HTTP em `role="alert"` mantendo modal aberto; CSS minimalista local.
+- **Fora de escopo:** telefone/observação/papel no payload, editar `racha-detail/**` ou `rachas.*`, auto-fechar no `saved`.
+- **Área de arquivos exclusiva:** `app/` (para `frontend-angular`)
+- **Arquivos permitidos:** `app/src/app/features/rachas/external-modal/**` (novos arquivos apenas aqui)
+- **Critérios de Aceite:**
+  - Modal abre com campo único `nickname` 2–80 validado e labels/touch targets adequados; POST envia `{ nickname }` trim com Bearer e emite `saved` sem auto-fechar; inválido não posta; erro HTTP mostra mensagem e mantém aberto.
+  - Fecha por Cancelar/backdrop/Esc só quando `!submitting()`; specs com `HttpTestingController` e `httpMock.verify()` passam; `cd app && npm run test:run` e `cd app && npm run build` verdes.
+  - **Racha diária mantém o comportamento atual** (nenhum arquivo de `racha-detail` ou `rachas` alterado — form inline da diária segue igual).
+- **Comando de teste:** `cd app && npm run test:run` e `cd app && npm run build`
+- **Depende de:** nenhuma
+- **Pode rodar em paralelo com quais IDs:** todas as outras da Wave 2 e Wave 1
+- **Prompt do agente:** `docs/arch/issues/fut-62-external-member-modal.md` — abrir com `kimi -w fut-62-external-modal --agent frontend-angular`.
+
+## FUT-63 — `SettleConfirmModal` isolado + `monthlySettleMode` no `TaskPaymentModal`
+
+- **ID:** `FUT-63`
+- **Título:** Modal de confirmação `Dar baixa` → `Dar baixa com tarefa` e modo transacional em `TaskPaymentModal`
+- **Agente responsável:** `frontend-angular`
+- **História:** Como presidente ou tesoureira, quero clicar em Dar baixa e escolher entre confirmar recebimento ou pagar com tarefa no mesmo modal, para executar a baixa certa sem botão solto de tarefa.
+- **Contexto:** `TaskPaymentModal` tem 5 tarefas + Outros + observação e emite `saved(PaymentTaskItem)` sem auto-fechar. Endpoint atômico novo `/monthly-fees/task-settle` retorna esse mesmo JSON shape. Modo default `false` preserva diária.
+- **Escopo:**
+  - Criar `SettleConfirmModal` (`app-settle-confirm-modal`) com inputs `open`, `memberName`, `amountCents`, `monthLabel`, `canUseTask`, `busy` e outputs `confirmMoney`, `chooseTask`, `closed`; exibe nome/valor BRL/mês, botão `Confirmar baixa` e opção `Dar baixa com tarefa` (só se `canUseTask`), fecha por Cancelar/backdrop/Esc só quando `!busy`.
+  - `PaymentTasksApiService` adiciona `createMonthlySettle` fazendo POST `/api/teams/{teamId}/monthly-fees/task-settle` com `{ month, targetType, targetId, taskKey, note }` (sem `gameId`) retornando `Observable<PaymentTaskItem>`.
+  - `TaskPaymentModal` adiciona input `monthlySettleMode` default `false`: quando true e `month` presente usa **um único** `createMonthlySettle` e emite `saved` sem auto-close (sem chamar `create` legado); quando true sem `month` mostra erro sem HTTP; quando false caminho idêntico ao atual; nota explicativa discreta quando em modo baixa mensal.
+- **Fora de escopo:** editar `rachas.*`, chamar dois POSTs no modo tarefa, mudar `PAYMENT_TASK_OPTIONS` ou comportamento default (`false`).
+- **Área de arquivos exclusiva:** `app/` (para `frontend-angular`)
+- **Arquivos permitidos:** `app/src/app/features/rachas/settle-modal/**` (novo) e em `task-payment/` apenas `task-payment-modal.ts`, `task-payment-modal.html`, `task-payment-modal.css`, `payment-tasks-api.service.ts`, `task-payment-modal.spec.ts`, `payment-tasks-api.service.spec.ts`
+- **Critérios de Aceite:**
+  - `SettleConfirmModal` mostra valor/mês/nome, `Confirmar baixa` e `Dar baixa com tarefa` condicional a `canUseTask`, com outputs corretos e acessibilidade.
+  - `monthlySettleMode=true` faz 1 POST em `/monthly-fees/task-settle` com `month` e emite `saved` sem auto-fechar; `false` (default) continua postando `/payment-tasks` exatamente como antes e todos specs antigos de `task-payment` passam.
+  - `cd app && npm run test:run` e `cd app && npm run build` passam sem `any`/`ngModel`/NG8022.
+  - **Racha diária mantém o comportamento atual** (fluxo de tarefa da diária por `gameId` usa `monthlySettleMode=false` e endpoint/comportamento legados intactos).
+- **Comando de teste:** `cd app && npm run test:run` e `cd app && npm run build`
+- **Depende de:** FUT-53
+- **Pode rodar em paralelo com quais IDs:** FUT-54..62, FUT-64, FUT-66, FUT-68
+- **Prompt do agente:** `docs/arch/issues/fut-63-settle-modal-e-task-settle-mode.md` — abrir com `kimi -w fut-63-settle-task-modal --agent frontend-angular`.
+
+## FUT-64 — `RachaDetail` sem bola e sem externos no mensal
+
+- **ID:** `FUT-64`
+- **Título:** Ocultar `.ball-section` e `.externals-section` de `Detalhe do racha` quando `paymentFrequency` for `mensal`
+- **Agente responsável:** `frontend-angular`
+- **História:** Como organizadora de um racha mensal, quero o Detalhe do racha apenas com os dados do racha e configurações, sem blocos de bola nem cadastro de externos, para deixar a tela limpa.
+- **Contexto:** Bola irá para a linha da tabela e externo para modal + linha da tabela na integração FUT-65. Na diária essas sections são o único lugar dessas funções e devem continuar intactas. Inputs `canEditBall` e output `externalsChanged` mantidos por compatibilidade até FUT-65.
+- **Escopo:**
+  - Envolver `.ball-section` e `<section class="externals-section">` em `racha-detail.html` com `@if (!isMonthly()) { ... }` mantendo conteúdo diário idêntico.
+  - Manter dados do racha, modalidade, detalhes mensais e `<app-team-config-panel />` visíveis; manter `canEditBall` input, `externalsChanged` output e métodos de bola/externo na classe para diária e compilação do caller atual.
+  - Ajustar specs da própria pasta: mensal expandido sem essas sections; testes de interação de bola/externos rodando com fixture `diaria` provando que seguem funcionando.
+- **Fora de escopo:** mover `<app-racha-detail>` no `rachas.html`, remover inputs/outputs/métodos, editar `team-config/**` ou specs fora da pasta.
+- **Área de arquivos exclusiva:** `app/` (para `frontend-angular`)
+- **Arquivos permitidos:** `app/src/app/features/rachas/racha-detail/**` (somente arquivos dentro desta pasta)
+- **Critérios de Aceite:**
+  - Com mensal expandido não há `.ball-section` (`Quem tá com a bola`/`Salvar bola`) nem `.externals-section` (form/lista de externos), mantendo dados do racha e painel de config; classe mantém inputs/outputs compatíveis compilando.
+  - Specs da pasta cobrem mensal sem sections e diária com cadastro/edição funcionais; `cd app && npm run test:run` e `cd app && npm run build` passam.
+  - **Racha diária mantém o comportamento atual** (seções `Quem tá com a bola` e `Pessoas sem conta no app` completas e funcionais no Detalhe diário).
+- **Comando de teste:** `cd app && npm run test:run` e `cd app && npm run build`
+- **Depende de:** nenhuma
+- **Pode rodar em paralelo com quais IDs:** todas as outras da Wave 2 (e Wave 1)
+- **Prompt do agente:** `docs/arch/issues/fut-64-racha-detail-limpo-mensal.md` — abrir com `kimi -w fut-64-racha-detail-mensal --agent frontend-angular`.
+
+---
+
+## FUT-65 — Integração final HOME → Racha (mensal)
+
+- **ID:** `FUT-65`
+- **Título:** Integrar `MembersTable`, modal de externo e fluxo `dar baixa`/`tarefa`/`estorno` em `Rachas`, mover Detalhe abaixo e renomear card no mensal
+- **Agente responsável:** `frontend-angular`
+- **História:** Como membra da gestão ou mensalista de um racha mensal, quero usar a nova tabela e os modais integrados direto na Home Racha com o Detalhe abaixo e o card renomeado, para fechar mensalidades sem atrito e sem mudar a diária.
+- **Contexto:** Filhos isolados já mergeados (FUT-61..64). `settleMonthly` e `reverseMonthlyRow` já fazem POST + GET real sem otimismo; `monthly-fees` passa a ser fonte de status `PAID`/`PENDING` também para tarefa (sem overlay legado escondendo Estornar). `hasBall` vem de `listMembers`/`listExternals` e é mesclado às rows de `monthly-fees`.
+- **Escopo:**
+  - Aditivos em `summary.model.ts`/`racha-summary-api.service.ts`: `hasBall?` nos tipos e `listMembers` repassando `hasBall`, métodos `setBallFlag` (`PUT /ball-holders`) e `removeExternal` (`DELETE /externals/{id}`). `loadSummary` mensal busca `monthly-fees` + `listMembers` + `listExternals` e monta `hasBall` nas rows (sem `startPaymentTasksLoad` no mensal — diária mantém `startPaymentTasksLoad` normal).
+  - Montar `monthlyTableRows` tipadas `MemberTableRow` e renderizar `<app-members-table>` só no mensal com handlers: baixa abre `SettleConfirmModal` (`Confirmar baixa` → settle Pix atual fechando modal no sucesso; `Dar baixa com tarefa` → seta `taskPeriodState` `{ month }` e abre `TaskPaymentModal` com `[monthlySettleMode]="isMensalMode()"`; `onTaskSaved` mensal fecha e recarrega summary real, diária mantém `retryPaymentTasks`), estorno chama `reverseMonthlyRow` existente (sem `startPaymentTasksLoad`), bola chama `PUT /ball-holders` e recarrega, papel chama mesma lógica de `updateMemberRole`, externo convida WhatsApp existente/remove via service.
+  - Botão `Adicionar membro externo` acima da tabela abrindo `<app-external-member-modal>` (salvo → fecha e recarrega); `<app-racha-detail>` renderizado **abaixo** de `.members-block` no mensal e na posição original **acima** no diário (`@if` por modo); label `.remaining-card` `Valor de mensalidades restante para receber` no mensal e `Quanto falta para pagar a quadra` na diária (mesmo `remainingCents`).
+  - Atualizar specs mensais de `rachas*.spec.ts` (mocks das 3 URLs iniciais, clique em Confirmar no modal de baixa, fluxo novo de tarefa e estorno, conversão de queries para `aria-label`) preservando todos os testes da diária; criar `rachas-ux-mensal.spec.ts` comprovando ordem DOM por modo, Detalhe limpo mensal, externo via modal, bola, label e fluxo completo com `HttpTestingController`. Exceções estritas permitidas apenas se necessário: ajuste de seletor/mock em `racha-detail/racha-detail-config.spec.ts` e mocks de `/members`/`/externals` em `app.spec.ts`.
+- **Fora de escopo:** editar componentes filhos isolados (`members-table/**`, `external-modal/**`, `settle-modal/**`, `task-payment/**`), `create-racha-form/**`, `team-config/**`, `venue-summary/**`, código de produção de `racha-detail/**`, `summary-calc.ts`, `core/**` ou `gateway/**`.
+- **Área de arquivos exclusiva:** `app/` (para `frontend-angular`)
+- **Arquivos permitidos:** `app/src/app/features/rachas/rachas.ts`, `rachas.html`, `rachas.css`, `rachas*.spec.ts` (só raiz de `rachas/`), novos `rachas-ux-mensal.spec.ts`/`rachas-test-helpers.ts` em `rachas/`, `summary/summary.model.ts` e `summary/racha-summary-api.service.ts` (só adições descritas) + exceções condicionais estritas `racha-detail/racha-detail-config.spec.ts` (só seletor/mock config mensal) e `app/src/app/app.spec.ts` (só mocks HTTP mensais de `/members`/`/externals`)
+- **Critérios de Aceite:**
+  - No mensal: `app-members-table` renderizada, botão `Adicionar membro externo` acima da tabela abre modal que posta `/externals` e recarrega; bola múltipla na linha funciona via `PUT /ball-holders`; externos têm selo `Externo`; sem `Pagar com tarefa` nem overlay legado impedindo Estornar em linha `PAID` por tarefa.
+  - Fluxo `Dar baixa` → `SettleConfirmModal` → Pix (`/settle` existente) ou `Dar baixa com tarefa` (`TaskPaymentModal` → 1 POST `/monthly-fees/task-settle`) conclui e recarrega GET real sem otimismo; `Estornar` chama `/reverse` e volta a pendente; gestão de papel do presidente preservada.
+  - `<app-racha-detail>` está **abaixo** da lista de membros no mensal e sem bola/externos internos; card do mensal mostra exatamente `Valor de mensalidades restante para receber` com `remainingCents` inalterado.
+  - **Racha diária mantém o comportamento atual** (Detalhe acima com bola/externos, `<ul class="members-list">` + paginador Anterior/Próxima, label `Quanto falta para pagar a quadra`, botões de texto e overlay de tarefa atuais) e `cd app && npm run test:run` e `cd app && npm run build` passam 100%.
+- **Comando de teste:** `cd app && npm run test:run` e `cd app && npm run build` (foco prévio nos specs de `rachas/`)
+- **Depende de:** FUT-61, FUT-62, FUT-63 e FUT-64 (recomendado também FUT-54/FUT-56 no backend para integração real)
+- **Pode rodar em paralelo com quais IDs:** FUT-67
+- **Prompt do agente:** `docs/arch/issues/fut-65-integracao-home-racha-ux-mensal.md` — abrir com `kimi -w fut-65-home-racha-integration --agent frontend-angular`.
+
+## FUT-66 — HOME → Jogos (mensal): botão `Não vou comparecer` com desfazer
+
+- **ID:** `FUT-66`
+- **Título:** Substituir `Vou comparecer`/`Não vou` por `Não vou comparecer` + `Desfazer` apenas no próximo jogo de racha mensal
+- **Agente responsável:** `frontend-angular`
+- **História:** Como mensalista, quero já constar confirmada por padrão e só precisar clicar em "Não vou comparecer" quando não for, podendo desfazer, para confirmar presença com simplicidade.
+- **Contexto:** API mensal projeta em `game.confirmed` todos que não marcaram `declined` (FUT-55), logo `isOwnConfirmed(card)` falso para membro equivale a `declined`. `sendOwnRsvp` já usa `POST .../games/{gameId}/rsvp` e recarrega cards, com guarda atual bloqueando `confirmed` após corte (`listClosed`).
+- **Escopo:**
+  - `isMonthly` computed de `activeTeam()?.paymentFrequency`; no ramo `@else if (isNextTarget(card))` de `proximos-jogos.html` dividir `.rsvp-buttons` em mensal vs `@else` diário: mensal mostra `Não vou comparecer` (quando `isOwnConfirmed`) ou nota de não comparecimento + `Desfazer` (quando `!isOwnConfirmed`, chamando `sendOwnRsvp(card, 'confirmed')`, desabilitado quando `currentListClosed(card)` ou `submittingId()`); diária mantém HTML exato dos 2 botões atuais. Ramo de previsão (`!isPersisted`/`Confirmar data`) inalterado.
+  - Testes na pasta com `HttpTestingController` para mensal (render condicional, POST `declined`, `Desfazer` POST `confirmed` com lista aberta, desabilitado com lista fechada) e diária (botões `Vou comparecer`/`Não vou` e bodies antigos).
+- **Fora de escopo:** `jogo.ts/html`, `sortear-times/**`, `avulsos/**` (integração de posição dos botões é FUT-67), mudar corte de lista ou inserir RSVP padrão.
+- **Área de arquivos exclusiva:** `app/` (para `frontend-angular`)
+- **Arquivos permitidos:** `app/src/app/features/jogo/proximos-jogos/**`
+- **Critérios de Aceite:**
+  - Mensal exibe `Não vou comparecer` para confirmado/não-declined e `Desfazer` para quem está `declined`, sem os botões antigos `Vou comparecer`/`Não vou` nesse card; `Desfazer` envia `confirmed` quando lista aberta e fica desabilitado após fechamento; ações usam `POST /rsvp` existente e recarga real dos cards.
+  - Specs cobrem mensal e diária passando; `cd app && npm run test:run` e `cd app && npm run build` verdes sem `any`/NG8022.
+  - **Racha diária mantém o comportamento atual** (botões `Vou comparecer` com ícone e `Não vou`, guards de lista fechada e calls de RSVP idênticos aos atuais).
+- **Comando de teste:** `cd app && npm run test:run` e `cd app && npm run build`
+- **Depende de:** nenhuma (usa `HttpTestingController` em testes; backend FUT-55 recomendado para integração real do `confirmed` implícito)
+- **Pode rodar em paralelo com quais IDs:** todas as demais da Wave 2 e FUT-54..57 (não paralelizar com FUT-67, que roda na Wave 3 após FUT-66)
+- **Prompt do agente:** `docs/arch/issues/fut-66-jogos-nao-vou-comparecer-mensal.md` — abrir com `kimi -w fut-66-nao-vou-mensal --agent frontend-angular`.
+
+## FUT-67 — Integração Jogos (mensal): `sortear` e `adicionar avulso` dentro do card do próximo jogo
+
+- **ID:** `FUT-67`
+- **Título:** Renderizar gatilhos `Sortear` e `Adicionar avulso` dentro do card do próximo jogo via projeção, reutilizando os modais existentes
+- **Agente responsável:** `frontend-angular`
+- **História:** Como organizadora de um racha mensal, quero os botões de sortear e adicionar avulso dentro do card do próximo jogo, para executar as ações do jogo direto onde ele está exibido.
+- **Contexto:** FUT-66 já mergeada (`proximos-jogos` com `Não vou comparecer` preservado). `SortearTimes` é botão gatilho + modal; `JogoAvulsos` tem `openModal()` e o modal de avulso. Projeção `<ng-content select="[gameCardActions]">` posiciona os gatilhos dentro do card sem duplicar componentes/modais nem tocar `draw-teams.ts`.
+- **Escopo:**
+  - Em `ProximosJogos`, `<div class="game-card-inline-actions"><ng-content select="[gameCardActions]"></ng-content></div>` único no topo de `article.game-card` exibido para `isNextTarget(card)` (CSS flex alinhado à direita com wrap e `:empty { display: none; }` para diária não ter vão).
+  - `SortearTimes` adiciona `triggerLabel = input('Sortear times')` usado no `<span>` do gatilho (título do modal segue `Sortear times`); `JogoAvulsos` torna `openModal()` `public` e ganha input `hideAddButton` default `false` que oculta apenas `.add-avulso-btn` do header mantendo lista de avulsos/baixas e modal intactos.
+  - Em `jogo.html`: `<app-proximos-jogos>` passa a ter conteúdo projetado `<div gameCardActions>` só no mensal com `nextPersistedGame()` contendo botão `Adicionar avulso` (`LucideUserPlus` + label) que chama `openNextAvulsoModal()` (via `viewChild(JogoAvulsos)`) e `<app-sortear-times [gameId]="next.id" triggerLabel="Sortear" />`; `<app-sortear-times>` externo fica em `@if (!isMonthly())` e `<app-jogo-avulsos>` mensal recebe `[hideAddButton]="true"`. Diária mantém `<app-sortear-times>` fora do card e `guest-panel` inalterados.
+- **Fora de escopo:** `draw-teams.ts` (Fisher–Yates), segundo modal de avulso/sorteio, remover lista/baixas de avulsos, `features/rachas/**` ou `app.spec.ts`, reverter FUT-66.
+- **Área de arquivos exclusiva:** `app/` (para `frontend-angular`)
+- **Arquivos permitidos:** em `app/src/app/features/jogo/` apenas `jogo.ts`, `jogo.html`, `jogo.css`, `jogo.spec.ts`, `jogo-create.spec.ts` (só se necessário), `proximos-jogos/proximos-jogos.html`, `proximos-jogos/proximos-jogos.css`, `proximos-jogos/proximos-jogos.ts` (só se helper existente), `proximos-jogos/proximos-jogos.spec.ts` (só seletores), `sortear-times/sortear-times.ts`, `sortear-times/sortear-times.html`, `sortear-times/sortear-times.spec.ts` (só se necessário), `avulsos/jogo-avulsos.ts`, `avulsos/jogo-avulsos.html`, `avulsos/jogo-avulsos.spec.ts` (só se necessário) — nenhum outro arquivo
+- **Critérios de Aceite:**
+  - No mensal os botões `Sortear` e `Adicionar avulso` (ícone `user-plus` + label) estão dentro do `article.game-card` do próximo jogo, sem gatilho externo de `Sortear` nem botão duplicado `Adicionar avulso` no painel de avulsos.
+  - Clicar `Adicionar avulso` dentro do card abre o mesmo modal existente (`nome` + primeira vez) e o submit posta para o `gameId` do próximo jogo; clicar `Sortear` abre o modal existente do sorteio; lista de avulsos/baixas segue visível; `Não vou comparecer` de FUT-66 permanece.
+  - Specs cobrindo mensal e diária passam e `cd app && npm run test:run` e `cd app && npm run build` passam sem `any`/NG8022; touch targets ≥44px a 375px.
+  - **Racha diária mantém o comportamento atual** (gatilho `Sortear times` fora do card no lugar original, `guest-panel` intacto e RSVP da diária inalterado).
+- **Comando de teste:** `cd app && npm run test:run` e `cd app && npm run build` (foco prévio em `src/app/features/jogo/**`)
+- **Depende de:** FUT-66
+- **Pode rodar em paralelo com quais IDs:** FUT-65 (e backend Go já mergeado/em separado — não toca `gateway/`)
+- **Prompt do agente:** `docs/arch/issues/fut-67-jogos-sortear-avulso-no-card-mensal.md` — abrir com `kimi -w fut-67-jogos-card-actions --agent frontend-angular`.
+
+## FUT-68 — HOME → Caixa (mensal): remover `Rateio do aluguel` e Extrato com scroll infinito `limit 10`
+
+- **ID:** `FUT-68`
+- **Título:** Ocultar `charges-section` no mensal e paginar `Extrato do caixa` com `limit=10`/`offset` e `IntersectionObserver` mantendo estética
+- **Agente responsável:** `frontend-angular`
+- **História:** Como membra de um racha mensal, quero ver no Caixa o saldo e o extrato carregando aos poucos ao rolar a tela, sem a seção de rateio que não se aplica ao mensal, para acompanhar o caixa sem distração.
+- **Contexto:** `isMonthly()` já existe em `caixa.ts`. `getLedger(teamId)` chama `GET /ledger` sem params; backend FUT-57 aceita `limit`/`offset` e retorna `hasMore` com `balanceCents` total. Pode codar com mocks em paralelo com FUT-57.
+- **Escopo:**
+  - Envolver `<section class="charges-section">` inteira em `@if (!isMonthly()) { ... }` (sem substituto); diária renderiza section idêntica.
+  - `LedgerResponse` com `hasMore?: boolean`; `getLedger(teamId, page?: { limit: number; offset: number })` passa `HttpParams` `limit`/`offset` só quando `page` informado (sem `page` mantém request sem `params` exato da diária).
+  - `loadLedger` no mensal busca `limit: 10, offset: 0` e seta `hasMore` (fallback `entries.length === 10`); `loadMoreLedger()` guardado por `isMonthly()`, `hasMore` e `loadingMore` busca próximo `offset = entries().length` e acumula deduplicando por `id`, atualizando `balanceCents` fresco e resetando ao trocar de racha; `IntersectionObserver` no sentinel com cleanup do `effect` + botão fallback `Carregar mais` (`data-testid="load-more-ledger"`) enquanto `isMonthly() && ledgerHasMore()`. Lista `.ledger-list`/`.ledger-item` e `<app-finance-logs />` intactos.
+  - Ajustar mocks/expectativas apenas do mensal em specs permitidos para novos params de `/ledger` e ausência de rateio; testes novos em `caixa-infinite-scroll.spec.ts` para paginação/dedup/`hasMore=false` e diária inalterada.
+- **Fora de escopo:** editar `finance-logs/**` (de produção), `gateway/**`, `core/**`, filtro por tipo de lançamento ou mudar `balanceCents`.
+- **Área de arquivos exclusiva:** `app/` (para `frontend-angular`)
+- **Arquivos permitidos:** em `app/src/app/features/caixa/` apenas `caixa.ts`, `caixa.html`, `caixa.css`, `caixa.model.ts`, `caixa-api.service.ts`, `caixa.spec.ts`, `caixa-actions.spec.ts`, `caixa-test-utils.ts` (só se indispensável para mock), novo `caixa-infinite-scroll.spec.ts`, e exceção limitada `caixa-finance-logs.spec.ts` (**somente** ajuste de URL/query params do mock de `/ledger`, sem tocar testes de `FinanceLogsSection`) — proibido editar `finance-logs/**`
+- **Critérios de Aceite:**
+  - No mensal `Rateio do aluguel` (`charges-section`) desaparece completamente sem substituto; saldo e `Extrato do caixa` continuam visíveis com a mesma estrutura/classes `ledger-list`/`ledger-item`.
+  - Histórico mensal busca `GET /ledger?limit=10&offset=0` e próximas páginas de 10 via scroll infinito (`IntersectionObserver` + fallback `Carregar mais`) até `hasMore=false`, sem duplicar IDs, resetando na troca de time e com `balanceCents` total do servidor; `FinanceLogsSection` inalterada.
+  - Specs passam e `cd app && npm run test:run` e `cd app && npm run build` verdes sem `any`/`ngModel`/NG8022.
+  - **Racha diária mantém o comportamento atual** (`Rateio do aluguel` com gerar/baixa/estorno completo, `GET /ledger` sem `limit`/`offset` e extrato exibido sem botão de paginação adicional).
+- **Comando de teste:** `cd app && npm run test:run` e `cd app && npm run build`
+- **Depende de:** FUT-53 (contrato; backend FUT-57 recomendado mergeado antes da homologação real)
+- **Pode rodar em paralelo com quais IDs:** FUT-54, FUT-55, FUT-56, FUT-57, FUT-59, FUT-60, FUT-61, FUT-62, FUT-63, FUT-64, FUT-66
+- **Prompt do agente:** `docs/arch/issues/fut-68-caixa-sem-rateio-e-extrato-infinite-scroll.md` — abrir com `kimi -w fut-68-caixa-infinite --agent frontend-angular`.
