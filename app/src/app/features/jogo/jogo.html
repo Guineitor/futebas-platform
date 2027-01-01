@@ -9,6 +9,15 @@
       <p>Selecione ou crie um racha para ver a agenda e confirmar presença no jogo da semana.</p>
     </div>
   } @else {
+    @if (fixedWeekdaysLabel(); as daysLabel) {
+      <div class="racha-fixed-days" data-testid="fixed-weekdays">
+        <span class="label-text">Dias fixos:</span> <strong>{{ daysLabel }}</strong>
+        @if (hasMultipleFixedDays()) {
+          <p class="fixed-days-note">A mensalidade mensal cobre todos os dias selecionados, sem custo adicional.</p>
+        }
+      </div>
+    }
+
     <app-proximos-jogos (nextGameChange)="onNextGameChange($event)" />
 
     @if (nextPersistedGame(); as next) {
