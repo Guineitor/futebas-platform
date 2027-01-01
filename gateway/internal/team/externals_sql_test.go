@@ -63,7 +63,7 @@ func setupExternalSQLFixture(t *testing.T) *externalSQLFixture {
 	}
 	t.Cleanup(pool.Close)
 
-	for _, m := range []struct{ name, ddl string }{{"auth", auth.MigrationSQL}, {"002", MigrationSQL}, {"003", PaymentMigrationSQL}, {"004", Lote5MigrationSQL}, {"005", LedgerBaixasMigrationSQL}, {"007", MensalConfigAuditMigrationSQL}} {
+	for _, m := range []struct{ name, ddl string }{{"auth", auth.MigrationSQL}, {"002", MigrationSQL}, {"003", PaymentMigrationSQL}, {"004", Lote5MigrationSQL}, {"005", LedgerBaixasMigrationSQL}, {"007", MensalConfigAuditMigrationSQL}, {"008", Lote7UxMigrationSQL}} {
 		if _, err := pool.Exec(ctx, m.ddl); err != nil {
 			t.Fatalf("aplicar migration %s: %v", m.name, err)
 		}

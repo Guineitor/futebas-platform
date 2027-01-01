@@ -67,7 +67,7 @@ func setupConfigSQLFixture(t *testing.T) *configSQLFixture {
 	migs := []struct{ name, ddl string }{
 		{"auth", auth.MigrationSQL}, {"002", MigrationSQL}, {"003", PaymentMigrationSQL},
 		{"004", Lote5MigrationSQL}, {"005", LedgerBaixasMigrationSQL}, {"006", MensalCutoffMigrationSQL},
-		{"007", MensalConfigAuditMigrationSQL},
+		{"007", MensalConfigAuditMigrationSQL}, {"008", Lote7UxMigrationSQL},
 	}
 	for _, m := range migs {
 		if _, err := pool.Exec(ctx, m.ddl); err != nil {

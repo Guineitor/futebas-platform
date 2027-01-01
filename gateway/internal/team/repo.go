@@ -12,7 +12,7 @@ import (
 const teamColumns = `t.id, t.name, t.kind, t.weekday, t.start_time, t.venue_name, t.rent_amount_cents, t.welcome_text, t.invite_code, t.created_by, t.created_at, t.payment_frequency, t.payment_due_day, t.valor_avulso_cents, t.modality, t.weekdays, t.member_monthly_fee_cents, t.expected_members, t.origin_team_id, t.locked_at,
 	CASE WHEN t.ball_holder_user_id IS NOT NULL THEN 'member' WHEN t.ball_holder_external_id IS NOT NULL THEN 'external' END,
 	COALESCE(t.ball_holder_user_id::text, t.ball_holder_external_id::text),
-	COALESCE((SELECT u.name FROM users u WHERE u.id = t.ball_holder_user_id), (SELECT e.nickname FROM team_externals e WHERE e.id = t.ball_holder_external_id))`
+	COALESCE((SELECT u.name FROM users u WHERE u.id = t.ball_holder_user_id), (SELECT e.nickname FROM team_externals e WHERE e.id = t.ball_holder_external_id)), t.schedule_slots`
 const memberColumns = `m.user_id, u.name, u.email, m.role, m.created_at`
 
 type scanner interface {
@@ -29,11 +29,13 @@ func NewPgRepository(pool *pgxpool.Pool) *PgRepository { return &PgRepository{po
 func scanTeam(row scanner, extra ...any) (*Team, error) {
 	var t Team
 	var holderKind, holderID, holderName *string
-	dest := []any{&t.ID, &t.Name, &t.Kind, &t.Weekday, &t.StartTime, &t.VenueName, &t.RentAmountCents, &t.WelcomeText, &t.InviteCode, &t.CreatedBy, &t.CreatedAt, &t.PaymentFrequency, &t.PaymentDueDay, &t.ValorAvulsoCents, &t.Modality, &t.Weekdays, &t.MemberMonthlyFeeCents, &t.ExpectedMembers, &t.OriginTeamID, &t.LockedAt, &holderKind, &holderID, &holderName}
+	var rawSlots []byte
+	dest := []any{&t.ID, &t.Name, &t.Kind, &t.Weekday, &t.StartTime, &t.VenueName, &t.RentAmountCents, &t.WelcomeText, &t.InviteCode, &t.CreatedBy, &t.CreatedAt, &t.PaymentFrequency, &t.PaymentDueDay, &t.ValorAvulsoCents, &t.Modality, &t.Weekdays, &t.MemberMonthlyFeeCents, &t.ExpectedMembers, &t.OriginTeamID, &t.LockedAt, &holderKind, &holderID, &holderName, &rawSlots}
 	dest = append(dest, extra...)
 	if err := row.Scan(dest...); err != nil {
 		return nil, err
 	}
+	t.ScheduleSlots = decodeScheduleSlots(rawSlots)
 	ensureTeamDefaults(&t)
 	if holderID != nil {
 		h := BallHolderInfo{ID: *holderID}
@@ -61,10 +63,10 @@ func (r *PgRepository) CreateTeam(ctx context.Context, t *Team) (*Team, error) {
 	}
 	defer func() { _ = tx.Rollback(ctx) }()
 
-	const insert = `INSERT INTO teams (name, kind, weekday, start_time, venue_name, rent_amount_cents, welcome_text, invite_code, created_by, payment_frequency, payment_due_day, valor_avulso_cents, modality, weekdays, member_monthly_fee_cents, expected_members, origin_team_id, locked_at)
-		VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17, $18)
-		RETURNING id, name, kind, weekday, start_time, venue_name, rent_amount_cents, welcome_text, invite_code, created_by, created_at, payment_frequency, payment_due_day, valor_avulso_cents, modality, weekdays, member_monthly_fee_cents, expected_members, origin_team_id, locked_at, NULL::text, NULL::text, NULL::text`
-	created, err := scanTeam(tx.QueryRow(ctx, insert, t.Name, t.Kind, t.Weekday, t.StartTime, t.VenueName, t.RentAmountCents, t.WelcomeText, t.InviteCode, t.CreatedBy, t.PaymentFrequency, t.PaymentDueDay, t.ValorAvulsoCents, t.Modality, t.Weekdays, t.MemberMonthlyFeeCents, t.ExpectedMembers, t.OriginTeamID, t.LockedAt))
+	const insert = `INSERT INTO teams (name, kind, weekday, start_time, venue_name, rent_amount_cents, welcome_text, invite_code, created_by, payment_frequency, payment_due_day, valor_avulso_cents, modality, weekdays, member_monthly_fee_cents, expected_members, origin_team_id, locked_at, schedule_slots)
+		VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17, $18, $19)
+		RETURNING id, name, kind, weekday, start_time, venue_name, rent_amount_cents, welcome_text, invite_code, created_by, created_at, payment_frequency, payment_due_day, valor_avulso_cents, modality, weekdays, member_monthly_fee_cents, expected_members, origin_team_id, locked_at, NULL::text, NULL::text, NULL::text, schedule_slots`
+	created, err := scanTeam(tx.QueryRow(ctx, insert, t.Name, t.Kind, t.Weekday, t.StartTime, t.VenueName, t.RentAmountCents, t.WelcomeText, t.InviteCode, t.CreatedBy, t.PaymentFrequency, t.PaymentDueDay, t.ValorAvulsoCents, t.Modality, t.Weekdays, t.MemberMonthlyFeeCents, t.ExpectedMembers, t.OriginTeamID, t.LockedAt, encodeScheduleSlots(t.ScheduleSlots)))
 	if err != nil {
 		var pgErr *pgconn.PgError
 		if errors.As(err, &pgErr) && pgErr.Code == "23505" {

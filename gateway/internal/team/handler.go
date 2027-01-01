@@ -37,6 +37,7 @@ type createTeamRequest struct {
 	Kind                  string          `json:"kind"`
 	Weekday               string          `json:"weekday"`
 	Weekdays              []string        `json:"weekdays"`
+	ScheduleSlots         []ScheduleSlot  `json:"scheduleSlots,omitempty"`
 	StartTime             string          `json:"startTime"`
 	VenueName             string          `json:"venueName"`
 	RentAmountCents       *int64          `json:"rentAmountCents"`
@@ -125,7 +126,7 @@ func (h *Handler) createTeam(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	t, err := h.svc.Create(r.Context(), userID, CreateTeamInput{
-		Name: body.Name, Kind: body.Kind, Weekday: body.Weekday, Weekdays: body.Weekdays, StartTime: body.StartTime,
+		Name: body.Name, Kind: body.Kind, Weekday: body.Weekday, Weekdays: body.Weekdays, ScheduleSlots: body.ScheduleSlots, StartTime: body.StartTime,
 		VenueName: body.VenueName, RentAmountCents: *body.RentAmountCents, WelcomeText: body.WelcomeText,
 		PaymentFrequency: body.PaymentFrequency, PaymentDueDay: body.PaymentDueDay,
 		Modality: body.Modality, MemberMonthlyFeeCents: body.MemberMonthlyFeeCents, ExpectedMembers: body.ExpectedMembers,

@@ -49,6 +49,7 @@ type Team struct {
 	PaymentDueDay         *int            `json:"paymentDueDay"`
 	Modality              string          `json:"modality"`
 	Weekdays              []string        `json:"weekdays"`
+	ScheduleSlots         []ScheduleSlot  `json:"scheduleSlots"`
 	MemberMonthlyFeeCents *int64          `json:"memberMonthlyFeeCents"`
 	ExpectedMembers       *int            `json:"expectedMembers"`
 	OriginTeamID          *string         `json:"originTeamId"`
@@ -89,6 +90,7 @@ type CreateTeamInput struct {
 	PaymentDueDay         *int
 	Modality              string
 	Weekdays              []string
+	ScheduleSlots         []ScheduleSlot `json:"scheduleSlots,omitempty"`
 	MemberMonthlyFeeCents *int64
 	ExpectedMembers       *int
 	ValorAvulsoCents      int64 `json:"valorAvulsoCents"`

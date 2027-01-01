@@ -627,16 +627,21 @@ paths:
     get:
       tags: [Ledger]
       summary: Saldo interno e extrato do racha (qualquer membra)
-      description: "`balanceCents` é sempre `COALESCE(SUM(signed_amount_cents), 0)` das entradas do `team_id` (inclui baixas de mensalidade, avulsos e cobranças, menos estornos). Saldo interno do racha, sem qualquer relação com Stripe. Payment-tasks não alteram este saldo."
+      description: "`balanceCents` é sempre `COALESCE(SUM(signed_amount_cents), 0)` das entradas do `team_id` (inclui baixas de mensalidade, avulsos e cobranças, menos estornos), sobre todo o ledger do time. Saldo interno do racha, sem qualquer relação com Stripe. Payment-tasks não alteram este saldo. Ordenação `created_at DESC, id DESC`; `limit` aceita 1..100 (default 50 quando omitido) e `offset` aceita >= 0 (default 0). Sem `limit`/`offset` explícitos preserva o envelope atual com adição de `hasMore`."
       parameters:
         - { $ref: "#/components/parameters/TeamId" }
         - name: limit
           in: query
           required: false
-          schema: { type: integer, minimum: 1, maximum: 200, default: 50 }
+          description: "Quantidade máxima de entradas da página (1..100; default 50 quando omitido; fora da faixa retorna 400 VALIDATION_ERROR)"
+          schema: { type: integer, minimum: 1, maximum: 100, default: 50 }
+        - name: offset
+          in: query
+          required: false
+          schema: { type: integer, minimum: 0, default: 0 }
       responses:
         "200":
-          description: Saldo interno e extrato ordenado por createdAt DESC
+          description: Saldo interno e extrato ordenado por `created_at DESC, id DESC`, com `hasMore` indicando se há próxima página
           content:
             application/json:
               schema: { $ref: "#/components/schemas/LedgerResponse" }
@@ -708,6 +713,7 @@ paths:
     patch:
       tags: [Teams]
       summary: Definir ou limpar quem está com a bola (exclusivo de presidente ou tesoureira)
+      description: "Endpoint legado de portador único: permanece inalterado e coexiste com `PUT /ball-holders`. O campo legado `ballHolder` de `Team` também permanece inalterado."
       security: [{ bearerAuth: [] }]
       parameters: [{ $ref: "#/components/parameters/TeamId" }]
       requestBody:
@@ -726,6 +732,42 @@ paths:
         "403": { $ref: "#/components/responses/Forbidden" }
         "404": { $ref: "#/components/responses/NotFound" }
         "422": { $ref: "#/components/responses/Unprocessable" }
+
+  /api/teams/{teamId}/ball-holders:
+    put:
+      tags: [Teams]
+      summary: Marcar ou desmarcar um membro ou externo como portador da bola (múltiplos portadores; presidente ou tesoureira)
+      description: "Aditivo do Lote 7: não substitui nem altera o legado `PATCH /ball-holder` nem `Team.ballHolder`. Atualiza `memberships.has_ball` (`targetType=member`) ou `team_externals.has_ball` (`targetType=external`, apenas externo ativo). `membro` recebe `403 FORBIDDEN_ROLE`; cross-team retorna `403`/`404`. Listagens `GET /members` e `GET /externals` sempre emitem `hasBall` (default false). Não altera `ballHolder` legado de `Team`."
+      security: [{ bearerAuth: [] }]
+      parameters: [{ $ref: "#/components/parameters/TeamId" }]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/BallHolderFlagRequest" }
+      responses:
+        "200":
+          description: Flag `hasBall` atualizada para o alvo
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/BallHolderFlagResponse" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403":
+          description: Não é membra do time (`FORBIDDEN`) ou papel insuficiente (`FORBIDDEN_ROLE` — exige `presidente` ou `tesoureira`)
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Error" }
+        "404": { $ref: "#/components/responses/NotFound" }
+        "409":
+          description: Racha bloqueado para alterações (`TEAM_LOCKED`)
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Error" }
+        "422":
+          description: Alvo não pertence ao time ou externo inativo (`TARGET_NOT_IN_TEAM`)
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Error" }
 
   /api/teams/{teamId}/externals:
     get:
@@ -855,13 +897,60 @@ paths:
             application/json:
               schema: { $ref: "#/components/schemas/Error" }
 
+  /api/teams/{teamId}/monthly-fees/task-settle:
+    post:
+      tags: [Teams]
+      summary: Dar baixa em mensalidade por tarefa (sem entrada no Caixa) — presidente ou tesoureira
+      description: |
+        Exclusivo de racha `mensal` (na `diaria` retorna erro de validação); exige membership e papel `presidente` ou `tesoureira` (`membro` → `403 FORBIDDEN_ROLE`).
+        Marca `monthly_fees` como `PAID` com `payment_entry_id = NULL` (NÃO cria entrada em `ledger_entries`/Caixa) e reduz `remainingCents` da mensalidade para zerá-la.
+        Faz upsert em `payment_task_settlements` por mês (`reference_month`) e alvo (membro ou externo) com `game_id = NULL`, e grava log append-only em `team_finance_logs` (`action='fee.settle_task'`).
+        `month` estrito `YYYY-MM`; `taskKey='outros'` exige `note` de 3..200 caracteres após trim (demais keys permitem `note` opcional até 200). Se `MONTHLY_FEE_ALREADY_PAID` (`PAID` com `payment_entry_id` não-nulo), retorna `409`.
+        As rotas `/reverse` de mensalidade existentes passam a reverter também a tarefa associada.
+      security: [{ bearerAuth: [] }]
+      parameters: [{ $ref: "#/components/parameters/TeamId" }]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/TaskSettleMonthlyFeeRequest" }
+      responses:
+        "200":
+          description: Baixa por tarefa registrada, no mesmo formato de `PaymentTaskItem`
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/PaymentTaskItem" }
+        "400":
+          description: Payload inválido (`VALIDATION_ERROR` — month fora de YYYY-MM, taskKey inválida, note inválida, racha diária etc.)
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Error" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403":
+          description: Sem membership (`FORBIDDEN`) ou papel insuficiente (`FORBIDDEN_ROLE` — `presidente`/`tesoureira` exigidos)
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Error" }
+        "404": { $ref: "#/components/responses/NotFound" }
+        "409":
+          description: Racha bloqueado (`TEAM_LOCKED`) ou mensalidade já paga financeiramente (`MONTHLY_FEE_ALREADY_PAID`)
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Error" }
+        "422":
+          description: Alvo não pertence ao time (`TARGET_NOT_IN_TEAM`)
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Error" }
+
   /api/teams/{teamId}/monthly-fees/{userId}/reverse:
     post:
       tags: [Teams]
       summary: Estornar baixa da mensalidade de um membro — presidente ou tesoureira
       security: [{ bearerAuth: [] }]
       description: |
-        Reverte a baixa da mensalidade do mês (default mês corrente), estorna o lançamento no caixa na mesma transação e devolve o status a `PENDING`.
+        Reverte a baixa da mensalidade do mês (default mês corrente), estorna o lançamento no caixa na mesma transação (quando houver entrada financeira original; baixa por tarefa com `payment_entry_id IS NULL` não lança estorno financeiro) e devolve o status a `PENDING`.
+        Reverte também a tarefa associada removendo a linha correspondente de `payment_task_settlements` (por mês e alvo) e grava log append-only (`fee.reverse`/`fee.reverse_task`).
         Conflitos em `409`: `MONTHLY_FEE_NOT_PAID`, `ALREADY_REVERSED`, `TEAM_LOCKED`.
       parameters:
         - { $ref: "#/components/parameters/TeamId" }
@@ -894,6 +983,7 @@ paths:
       security: [{ bearerAuth: [] }]
       description: |
         Reverte a baixa da mensalidade do externo fixo no mês (default mês corrente) e retorna `isExternal=true` e `userId=null`.
+        Reverte também a tarefa associada removendo a linha correspondente de `payment_task_settlements` do externo no mês (quando baixa por tarefa com `payment_entry_id IS NULL`, não lança estorno financeiro no Caixa) e grava log append-only.
         Conflitos em `409`: `MONTHLY_FEE_NOT_PAID`, `ALREADY_REVERSED`, `TEAM_LOCKED`.
       parameters:
         - { $ref: "#/components/parameters/TeamId" }
@@ -1381,10 +1471,17 @@ components:
       type: string
       enum: [society, futsal, varzea, outros]
 
+    ScheduleSlot:
+      type: object
+      required: [weekday, startTime]
+      properties:
+        weekday: { type: string }
+        startTime: { type: string, pattern: '^([01]\d|2[0-3]):[0-5]\d$', example: "10:00" }
+
     Team:
       type: object
-      description: Racha. `paymentDueDay` é sempre `null` quando `paymentFrequency == 'diaria'`.
-      required: [id, name, kind, weekday, startTime, venueName, rentAmountCents, welcomeText, inviteCode, role, createdBy, createdAt, paymentFrequency, valorAvulsoCents, ballHolder, modality, weekdays, memberMonthlyFeeCents, expectedMembers, originTeamId, lockedAt]
+      description: Racha. `paymentDueDay` é sempre `null` quando `paymentFrequency == 'diaria'`. `ballHolder` legado (portador único) permanece inalterado e coexiste com `hasBall` de members/externals.
+      required: [id, name, kind, weekday, startTime, venueName, rentAmountCents, welcomeText, inviteCode, role, createdBy, createdAt, paymentFrequency, valorAvulsoCents, ballHolder, modality, weekdays, scheduleSlots, memberMonthlyFeeCents, expectedMembers, originTeamId, lockedAt]
       properties:
         id: { type: string, format: uuid }
         name: { type: string }
@@ -1409,6 +1506,12 @@ components:
           type: array
           items: { type: string }
           description: 'Nomes canônicos pt-BR, ex.: "terça-feira"; ordenados seg→dom e deduplicados'
+        scheduleSlots:
+          type: array
+          items: { $ref: "#/components/schemas/ScheduleSlot" }
+          nullable: false
+          default: []
+          description: "Pares dia+horário do racha mensal; sempre array (vazio `[]` na diaria). Quando `schedule_slots` persistido estiver vazio no mensal, o servidor calcula fallback derivado de `weekdays`/`weekday` e `startTime` sem gravar no banco."
         memberMonthlyFeeCents: { type: integer, format: int64, minimum: 0, nullable: true, description: "Mensalidade individual fixa por mensalista/externo em centavos; null na diaria ou legado" }
         expectedMembers: { type: integer, minimum: 1, nullable: true, description: "Meta de mensalistas (não divide cobranças); null na diaria ou legado" }
         originTeamId: { type: string, format: uuid, nullable: true }
@@ -1438,6 +1541,10 @@ components:
           allOf: [{ $ref: "#/components/schemas/Modality" }]
           default: society
         weekdays: { type: array, items: { type: string }, description: "Múltiplos dias no mensal; sincronizado com weekday = weekdays[0]" }
+        scheduleSlots:
+          type: array
+          items: { $ref: "#/components/schemas/ScheduleSlot" }
+          description: "Opcional no mensal (1..7 pares sem dia repetido, startTime HH:MM 24h); quando enviado, sincroniza weekdays (ordem enviada), weekday e startTime com slots[0]. Omitido/vazio usa fallback de weekdays. Na diaria é ignorado e responde []."
 
     UpdateTeamConfigRequest:
       type: object
@@ -1452,6 +1559,13 @@ components:
         weekdays: { type: array, minItems: 1, items: { type: string } }
         modality: { $ref: "#/components/schemas/Modality" }
         applyToCurrentMonth: { type: boolean, default: false }
+        scheduleSlots:
+          type: array
+          minItems: 1
+          maxItems: 7
+          uniqueItems: false
+          items: { $ref: "#/components/schemas/ScheduleSlot" }
+          description: "Opcional, exclusivo de `presidente` (e de racha mensal); unicidade por `weekday` (dia da semana repetido retorna 400 mesmo com `uniqueItems: false` para o objeto). Ao gravar, sincroniza `weekdays` (ordem enviada), `weekday = slots[0].weekday` e `startTime = slots[0].startTime`. Implementação do PATCH na FUT-54."
 
     SwitchFrequencyRequest:
       type: object
@@ -1600,6 +1714,7 @@ components:
         email: { type: string, format: email }
         role: { $ref: "#/components/schemas/Role" }
         joinedAt: { type: string, format: date-time }
+        hasBall: { type: boolean, default: false, description: "Se o membro está com a bola (`memberships.has_ball`); opcional no contrato para compatibilidade com clients antigos, mas sempre enviado pelo servidor." }
 
     UpdateRoleRequest:
       type: object
@@ -1630,6 +1745,7 @@ components:
 
     Game:
       type: object
+      description: "Jogo do racha. Em racha `mensal`, `confirmed` e `confirmedCount` projetam todos os membros e externos ativos que não marcaram `declined` (além dos RSVPs `confirmed` explícitos), deduplicados e SEM gravar RSVP fictício no banco; em `diaria`, `confirmed`/`confirmedCount` mantêm exatamente o RSVP explícito (`confirmed`)."
       required: [id, teamId, startsAt, closesAt, venueName, rentAmountCents, listClosed, confirmedCount, firstTimeCount, confirmed, createdBy, createdAt]
       properties:
         id: { type: string, format: uuid }
@@ -1705,12 +1821,13 @@ components:
 
     LedgerResponse:
       type: object
-      required: [balanceCents, entries]
+      required: [balanceCents, entries, hasMore]
       properties:
         balanceCents: { type: integer, format: int64, description: SUM(signed_amount_cents) do time }
         entries:
           type: array
           items: { $ref: "#/components/schemas/LedgerEntry" }
+        hasMore: { type: boolean, default: false }
 
     TaskKind:
       type: string
@@ -1753,10 +1870,26 @@ components:
 
     SetBallHolderRequest:
       type: object
-      description: Ambos omitidos ou null limpa o responsável pela bola; os dois preenchidos simultaneamente retorna 400 VALIDATION_ERROR.
+      description: "Legado de portador único (permanece inalterado): ambos omitidos ou null limpa o responsável pela bola; os dois preenchidos simultaneamente retorna 400 VALIDATION_ERROR."
       properties:
         userId: { type: string, format: uuid, nullable: true }
         externalId: { type: string, format: uuid, nullable: true }
+
+    BallHolderFlagRequest:
+      type: object
+      required: [targetType, targetId, hasBall]
+      properties:
+        targetType: { type: string, enum: [member, external] }
+        targetId: { type: string, format: uuid }
+        hasBall: { type: boolean }
+
+    BallHolderFlagResponse:
+      type: object
+      required: [targetType, targetId, hasBall]
+      properties:
+        targetType: { type: string, enum: [member, external] }
+        targetId: { type: string, format: uuid }
+        hasBall: { type: boolean }
 
     ExternalParticipant:
       type: object
@@ -1767,6 +1900,7 @@ components:
         nickname: { type: string }
         active: { type: boolean }
         createdAt: { type: string, format: date-time }
+        hasBall: { type: boolean, default: false, description: "Se o externo está com a bola (`team_externals.has_ball`); opcional no contrato para compatibilidade com clients antigos, mas sempre enviado pelo servidor." }
 
     ExternalsResponse:
       type: object
@@ -1845,6 +1979,16 @@ components:
         note: { type: string }
         confirmedBy: { type: string, format: uuid }
         createdAt: { type: string, format: date-time }
+
+    TaskSettleMonthlyFeeRequest:
+      type: object
+      required: [month, targetType, targetId, taskKey]
+      properties:
+        month: { type: string, pattern: '^\d{4}-\d{2}$', example: "2027-01" }
+        targetType: { type: string, enum: [member, external] }
+        targetId: { type: string, format: uuid }
+        taskKey: { type: string, enum: [lavar_coletes, costurar_coletes, levar_bola, sumula_caixa, outros] }
+        note: { type: string, maxLength: 200 }
 
     PaymentTasksResponse:
       type: object

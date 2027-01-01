@@ -108,4 +108,12 @@ func ensureTeamDefaults(t *Team) {
 	if t.Weekdays == nil {
 		t.Weekdays = []string{}
 	}
+	if t.ScheduleSlots == nil {
+		t.ScheduleSlots = []ScheduleSlot{}
+	}
+	if t.PaymentFrequency == PaymentFrequencyMensal && len(t.ScheduleSlots) == 0 {
+		if slots, _, _, _, err := fallbackScheduleSlots(t.Weekdays, t.Weekday, t.StartTime); err == nil {
+			t.ScheduleSlots = slots
+		}
+	}
 }
