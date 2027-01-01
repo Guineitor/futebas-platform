@@ -4,8 +4,16 @@ import { provideHttpClient } from '@angular/common/http';
 import { HttpTestingController, provideHttpClientTesting } from '@angular/common/http/testing';
 import { AuthService } from '../../../core/auth/auth.service';
 import { TeamContext } from '../../../core/team/team-context';
-import { Team } from '../../../core/team/team.model';
-import { CreateRachaForm, firstDueDateIso, formatIsoDateBr, parseRentAmountToCents } from './create-racha-form';
+import { ScheduleSlot, Team } from '../../../core/team/team.model';
+import {
+  CreateRachaForm,
+  buildCreateSchedulePayload,
+  firstDueDateIso,
+  formatIsoDateBr,
+  isValidScheduleSlots,
+  parseRentAmountToCents,
+  scheduleSlotsError
+} from './create-racha-form';
 
 function makeTeam(overrides: Partial<Team> = {}): Team {
   return {
@@ -88,6 +96,7 @@ describe('CreateRachaForm', () => {
     if (!input) throw new Error(`Campo não encontrado: ${selector}`);
     input.value = value;
     input.dispatchEvent(new Event('input', { bubbles: true }));
+    input.dispatchEvent(new Event('change', { bubbles: true }));
     await fixture.whenStable();
     fixture.detectChanges();
   }
@@ -102,10 +111,10 @@ describe('CreateRachaForm', () => {
     fixture.detectChanges();
   }
 
-  async function clickCheckbox(selector: string): Promise<void> {
-    const checkbox = root().querySelector<HTMLInputElement>(selector);
-    if (!checkbox) throw new Error(`Checkbox não encontrado: ${selector}`);
-    checkbox.click();
+  async function clickButton(selector: string): Promise<void> {
+    const button = root().querySelector<HTMLButtonElement>(selector);
+    if (!button) throw new Error(`Botão não encontrado: ${selector}`);
+    button.click();
     await fixture.whenStable();
     fixture.detectChanges();
   }
@@ -126,6 +135,7 @@ describe('CreateRachaForm', () => {
     await typeInto('#team-name', 'Racha Mensal');
     await typeInto('#team-rent', '200,50');
     await typeInto('#team-member-monthly-fee', '50,00');
+    await selectOption('#schedule-weekday-0', 'quinta-feira');
   }
 
   it('inicia em mensal (1ª opção), Society pré-selecionada, campos mensais visíveis e label da quadra mensal', () => {
@@ -158,26 +168,24 @@ describe('CreateRachaForm', () => {
     expect(root().querySelector<HTMLSelectElement>('#team-modality')?.value).toBe('varzea');
   });
 
-  it('renderiza 7 checkboxes com ids slugs, labels associados e múltipla seleção terça + quinta', async () => {
-    const checkboxes = Array.from(root().querySelectorAll<HTMLInputElement>('.weekday-check input[type="checkbox"]'));
-    expect(checkboxes.map((c) => c.id)).toEqual([
-      'weekday-segunda',
-      'weekday-terca',
-      'weekday-quarta',
-      'weekday-quinta',
-      'weekday-sexta',
-      'weekday-sabado',
-      'weekday-domingo'
-    ]);
-    expect(checkboxes.every((c) => !c.hasAttribute('name'))).toBe(true);
-    for (const id of checkboxes.map((c) => c.id)) {
-      expect(root().querySelector(`label[for="${id}"]`)).toBeTruthy();
-    }
+  it('mensal exibe Dias da semana do racha (sem campo único) e envia pares terça 10:00 + quinta 22:00 sincronizados', async () => {
+    expect(root().querySelector('#team-weekday')).toBeNull();
+    expect(root().querySelector('#team-start-time')).toBeNull();
+    expect(root().querySelector('.schedule-slots-group legend')?.textContent?.trim()).toBe('Dias da semana do racha');
+    expect(root().querySelectorAll('.schedule-slot-row')).toHaveLength(1);
+    expect(root().querySelector('label[for="schedule-weekday-0"]')).toBeTruthy();
+    expect(root().querySelector('label[for="schedule-time-0"]')).toBeTruthy();
+    expect(root().querySelector<HTMLButtonElement>('.remove-slot-btn')?.disabled).toBe(true);
 
-    await clickCheckbox('#weekday-quinta');
-    await clickCheckbox('#weekday-terca');
-    expect(root().querySelector<HTMLInputElement>('#weekday-quinta')?.checked).toBe(true);
-    expect(root().querySelector<HTMLInputElement>('#weekday-terca')?.checked).toBe(true);
+    await clickButton('.add-slot-btn');
+    expect(root().querySelectorAll('.schedule-slot-row')).toHaveLength(2);
+    expect(root().querySelector('label[for="schedule-weekday-1"]')).toBeTruthy();
+    expect(root().querySelector('label[for="schedule-time-1"]')).toBeTruthy();
+
+    await selectOption('#schedule-weekday-0', 'terça-feira');
+    await typeInto('#schedule-time-0', '10:00');
+    await selectOption('#schedule-weekday-1', 'quinta-feira');
+    await typeInto('#schedule-time-1', '22:00');
 
     await typeInto('#team-name', 'Racha Terça e Quinta');
     await typeInto('#team-rent', '600,00');
@@ -195,8 +203,13 @@ describe('CreateRachaForm', () => {
       memberMonthlyFeeCents: 8000,
       expectedMembers: 16,
       modality: 'futsal',
+      scheduleSlots: [
+        { weekday: 'terça-feira', startTime: '10:00' },
+        { weekday: 'quinta-feira', startTime: '22:00' }
+      ],
       weekdays: ['terça-feira', 'quinta-feira'],
-      weekday: 'terça-feira'
+      weekday: 'terça-feira',
+      startTime: '10:00'
     });
     post.flush(makeTeam({ paymentFrequency: 'mensal' }), { status: 201, statusText: 'Created' });
     await fixture.whenStable();
@@ -204,26 +217,74 @@ describe('CreateRachaForm', () => {
 
     expect(root().querySelector<HTMLSelectElement>('#team-payment-frequency')?.value).toBe('mensal');
     expect(root().querySelector<HTMLSelectElement>('#team-modality')?.value).toBe('society');
-    expect(root().querySelector<HTMLInputElement>('#weekday-terca')?.checked).toBe(false);
-    expect(root().querySelector<HTMLInputElement>('#weekday-quinta')?.checked).toBe(false);
+    expect(root().querySelectorAll('.schedule-slot-row')).toHaveLength(1);
+    expect(root().querySelector<HTMLSelectElement>('#schedule-weekday-0')?.value).toBe('');
+    expect(root().querySelector<HTMLInputElement>('#schedule-time-0')?.value).toBe('20:00');
     expect(root().querySelector<HTMLInputElement>('#team-member-monthly-fee')?.value).toBe('0,00');
     expect(root().querySelector<HTMLInputElement>('#team-expected-members')?.value).toBe('10');
     expect(root().querySelector<HTMLInputElement>('#team-payment-due-day')?.value).toBe('10');
   });
 
-  it('usa fallback do select weekday quando nenhum checkbox está marcado no mensal', async () => {
+  it('mensal bloqueia dia repetido sem POST e exibe mensagem de erro', async () => {
+    expect(root().textContent).not.toContain('Escolha dias da semana diferentes para cada horário.');
     await fillValidMensal();
-    await selectOption('#team-weekday', 'sábado');
-    await clickSubmit();
+    await clickButton('.add-slot-btn');
+    await selectOption('#schedule-weekday-1', 'quinta-feira');
+    await typeInto('#team-name', 'Dias Repetidos');
+    expect(root().textContent).toContain('Escolha dias da semana diferentes para cada horário.');
 
-    const post = httpMock.expectOne((r) => r.method === 'POST' && r.url.endsWith('/api/teams'));
-    expect(post.request.body).toMatchObject({
-      paymentFrequency: 'mensal',
-      weekdays: ['sábado'],
-      weekday: 'sábado'
-    });
-    post.flush(makeTeam(), { status: 201, statusText: 'Created' });
+    await clickSubmit();
+    expect(httpMock.match(() => true)).toHaveLength(0);
+
+    await selectOption('#schedule-weekday-0', 'terça-feira');
+    await selectOption('#schedule-weekday-1', 'terça-feira');
+    await clickSubmit();
+    expect(httpMock.match(() => true)).toHaveLength(0);
+
+    await selectOption('#schedule-weekday-1', 'quarta-feira');
+    expect(root().textContent).not.toContain('Escolha dias da semana diferentes para cada horário.');
+  });
+
+  it('mensal bloqueia horário vazio sem POST e exige horário para adicionar linha nova', async () => {
+    await fillValidMensal();
+    await typeInto('#schedule-time-0', '');
+    await clickSubmit();
+    expect(httpMock.match(() => true)).toHaveLength(0);
+    expect(root().querySelector('p[role="alert"]')?.textContent).toContain('Informe um horário válido');
+
+    await clickButton('.add-slot-btn');
+    expect(root().querySelector<HTMLSelectElement>('#schedule-weekday-1')?.value).toBe('segunda-feira');
+    await selectOption('#schedule-weekday-1', '');
+    await selectOption('#schedule-weekday-0', 'quinta-feira');
+    await typeInto('#schedule-time-0', '20:00');
+    await clickSubmit();
+    expect(httpMock.match(() => true)).toHaveLength(0);
+    expect(root().textContent).toContain('Escolha um dia da semana válido para cada horário.');
+  });
+
+  it('mensal limita a 7 linhas, adiciona dias livres e remove linhas sem ficar com 0', async () => {
+    for (let i = 0; i < 6; i++) {
+      await clickButton('.add-slot-btn');
+    }
+    expect(root().querySelectorAll('.schedule-slot-row')).toHaveLength(7);
+    const addBtn = root().querySelector<HTMLButtonElement>('.add-slot-btn');
+    expect(addBtn?.disabled).toBe(true);
+    expect(root().querySelector<HTMLSelectElement>('#schedule-weekday-1')?.value).toBe('segunda-feira');
+
+    addBtn?.click();
     await fixture.whenStable();
+    fixture.detectChanges();
+    expect(root().querySelectorAll('.schedule-slot-row')).toHaveLength(7);
+
+    await clickButton('button[aria-label="Remover dia da semana 1"]');
+    expect(root().querySelectorAll('.schedule-slot-row')).toHaveLength(6);
+    expect(root().querySelector<HTMLButtonElement>('.add-slot-btn')?.disabled).toBe(false);
+
+    for (let i = 0; i < 10; i++) {
+      await clickButton('button[aria-label="Remover dia da semana 1"]');
+    }
+    expect(root().querySelectorAll('.schedule-slot-row')).toHaveLength(1);
+    expect(root().querySelector<HTMLButtonElement>('.remove-slot-btn')?.disabled).toBe(true);
   });
 
   it('em diaria esconde campos mensais, preserva weekday único, paymentDueDay null, modality e reseta para mensal', async () => {
@@ -234,26 +295,34 @@ describe('CreateRachaForm', () => {
     expect(root().querySelector('#team-payment-due-day')).toBeNull();
     expect(root().querySelector('#team-member-monthly-fee')).toBeNull();
     expect(root().querySelector('#team-expected-members')).toBeNull();
-    expect(root().querySelector('.weekday-check')).toBeNull();
+    expect(root().querySelector('.schedule-slots-group')).toBeNull();
+    expect(root().querySelector('#team-weekday')).toBeTruthy();
+    expect(root().querySelector('#team-start-time')).toBeTruthy();
     expect(root().querySelector('label[for="team-rent"]')?.textContent?.trim()).toBe('Aluguel (R$)');
     expect(root().querySelector('#team-modality')).toBeTruthy();
 
     await typeInto('#team-name', 'Racha das Quintas');
     await typeInto('#team-rent', '200,50');
     await selectOption('#team-weekday', 'quinta-feira');
+    await typeInto('#team-start-time', '21:00');
     await clickSubmit();
 
     const post = httpMock.expectOne((r) => r.method === 'POST' && r.url.endsWith('/api/teams'));
     const body = post.request.body as Record<string, unknown>;
-    expect(body).toMatchObject({
+    expect(body).toEqual({
       name: 'Racha das Quintas',
       kind: 'racha_ancora',
       rentAmountCents: 20050,
+      valorAvulsoCents: 0,
+      venueName: '',
+      welcomeText: '',
       paymentFrequency: 'diaria',
       paymentDueDay: null,
       weekday: 'quinta-feira',
+      startTime: '21:00',
       modality: 'society'
     });
+    expect('scheduleSlots' in body).toBe(false);
     expect('weekdays' in body).toBe(false);
 
     const team = makeTeam({ paymentFrequency: 'diaria', paymentDueDay: null });
@@ -494,7 +563,50 @@ describe('CreateRachaForm', () => {
     expect('memberMonthlyFeeCents' in body).toBe(false);
     expect('expectedMembers' in body).toBe(false);
     expect('weekdays' in body).toBe(false);
+    expect('scheduleSlots' in body).toBe(false);
     post.flush(makeTeam(), { status: 201, statusText: 'Created' });
     await fixture.whenStable();
+  });
+});
+
+describe('scheduleSlots helpers', () => {
+  it('valida quantidade, dias canônicos sem repetição e horários HH:MM', () => {
+    const valid: ScheduleSlot[] = [
+      { weekday: 'terça-feira', startTime: '10:00' },
+      { weekday: 'quinta-feira', startTime: '22:00' }
+    ];
+    expect(isValidScheduleSlots(valid)).toBe(true);
+    expect(isValidScheduleSlots([])).toBe(false);
+    expect(isValidScheduleSlots([{ weekday: 'terca-feira', startTime: '10:00' }])).toBe(false);
+    expect(isValidScheduleSlots([
+      { weekday: 'sábado', startTime: '10:00' },
+      { weekday: 'sábado', startTime: '11:00' }
+    ])).toBe(false);
+    expect(scheduleSlotsError([
+      { weekday: 'sábado', startTime: '10:00' },
+      { weekday: 'sábado', startTime: '11:00' }
+    ])).toBe('Escolha dias da semana diferentes para cada horário.');
+    expect(isValidScheduleSlots([{ weekday: 'sábado', startTime: '24:00' }])).toBe(false);
+    expect(isValidScheduleSlots([{ weekday: 'sábado', startTime: '' }])).toBe(false);
+    expect(isValidScheduleSlots(Array.from({ length: 8 }, (_, i) => ({
+      weekday: ['segunda-feira', 'terça-feira', 'quarta-feira', 'quinta-feira', 'sexta-feira', 'sábado', 'domingo'][i % 7]!,
+      startTime: '10:00'
+    })))).toBe(false);
+  });
+
+  it('buildCreateSchedulePayload normaliza pares e sincroniza weekdays/weekday/startTime', () => {
+    const result = buildCreateSchedulePayload([
+      { weekday: ' terça-feira ', startTime: ' 10:00 ' },
+      { weekday: 'quinta-feira', startTime: '22:00' }
+    ]);
+    expect(result).toEqual({
+      scheduleSlots: [
+        { weekday: 'terça-feira', startTime: '10:00' },
+        { weekday: 'quinta-feira', startTime: '22:00' }
+      ],
+      weekdays: ['terça-feira', 'quinta-feira'],
+      weekday: 'terça-feira',
+      startTime: '10:00'
+    });
   });
 });
