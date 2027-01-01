@@ -74,6 +74,12 @@ func (s *Service) Create(ctx context.Context, userID string, in CreateTeamInput)
 		return nil, err
 	}
 
+	slots, weekdaysOut, weekdayOut, startTimeOut, err := normalizeScheduleSlots(in.ScheduleSlots, in.Weekdays, in.Weekday, in.StartTime, in.PaymentFrequency == PaymentFrequencyMensal)
+	if err != nil {
+		return nil, err
+	}
+	in.ScheduleSlots, in.Weekdays, in.Weekday, in.StartTime = slots, weekdaysOut, weekdayOut, startTimeOut
+
 	for range 3 {
 		code, err := newInviteCode()
 		if err != nil {
@@ -84,7 +90,7 @@ func (s *Service) Create(ctx context.Context, userID string, in CreateTeamInput)
 			VenueName: in.VenueName, RentAmountCents: in.RentAmountCents, WelcomeText: in.WelcomeText,
 			InviteCode: code, CreatedBy: userID,
 			PaymentFrequency: in.PaymentFrequency, PaymentDueDay: in.PaymentDueDay,
-			Modality: in.Modality, Weekdays: in.Weekdays,
+			Modality: in.Modality, Weekdays: in.Weekdays, ScheduleSlots: in.ScheduleSlots,
 			MemberMonthlyFeeCents: in.MemberMonthlyFeeCents, ExpectedMembers: in.ExpectedMembers,
 			ValorAvulsoCents: in.ValorAvulsoCents,
 		})

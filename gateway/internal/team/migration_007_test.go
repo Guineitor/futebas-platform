@@ -78,6 +78,9 @@ func TestMensalConfigAuditMigration007IntegracaoPostgres(t *testing.T) {
 			t.Fatalf("executar 007 rodada %d: %v", run, err)
 		}
 	}
+	if _, err := pool.Exec(ctx, Lote7UxMigrationSQL); err != nil {
+		t.Fatalf("executar 008 pós-007: %v", err)
+	}
 
 	var backfilled *string
 	if err := pool.QueryRow(ctx, `SELECT payment_entry_id::text FROM monthly_fees WHERE id = $1`, feeID).Scan(&backfilled); err != nil || backfilled == nil || *backfilled != entryID {

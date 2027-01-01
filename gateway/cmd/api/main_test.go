@@ -75,6 +75,31 @@ func TestWithAPICORSPreflightAllowsDelete(t *testing.T) {
 	}
 }
 
+func TestNewPoolAplicaMigration008Idempotente(t *testing.T) {
+	dbURL := os.Getenv("TEST_DATABASE_URL")
+	if dbURL == "" {
+		t.Skip("TEST_DATABASE_URL nao definido")
+	}
+	pool, err := newPool(dbURL)
+	if err != nil {
+		t.Fatalf("newPool: %v", err)
+	}
+	defer pool.Close()
+	if _, err := pool.Exec(context.Background(), team.Lote7UxMigrationSQL); err != nil {
+		t.Fatalf("reaplicar Lote7UxMigrationSQL: %v", err)
+	}
+	for _, col := range [][2]string{
+		{"teams", "schedule_slots"}, {"memberships", "has_ball"}, {"team_externals", "has_ball"},
+	} {
+		var exists bool
+		if err := pool.QueryRow(context.Background(), `SELECT EXISTS (
+			SELECT 1 FROM information_schema.columns WHERE table_schema = current_schema() AND table_name = $1 AND column_name = $2
+		)`, col[0], col[1]).Scan(&exists); err != nil || !exists {
+			t.Fatalf("coluna %s.%s ausente após newPool: exists=%v err=%v", col[0], col[1], exists, err)
+		}
+	}
+}
+
 func TestAPIRequiresBearerOnAllRoutes(t *testing.T) {
 	ctx := context.Background()
 	pool, err := pgxpool.New(ctx, "postgres://futebas:futebas@127.0.0.1:1/nao_conecta?sslmode=disable")

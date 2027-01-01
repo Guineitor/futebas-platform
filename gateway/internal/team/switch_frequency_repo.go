@@ -93,12 +93,12 @@ func lockSwitchOrigin(ctx context.Context, tx pgx.Tx, teamID, actorUserID string
 }
 
 func insertDerivedTeam(ctx context.Context, tx pgx.Tx, teamID, actorUserID string, b *Team) (*Team, error) {
-	const insert = `INSERT INTO teams (name, kind, weekday, start_time, venue_name, rent_amount_cents, welcome_text, invite_code, created_by, payment_frequency, payment_due_day, valor_avulso_cents, modality, weekdays, member_monthly_fee_cents, expected_members, origin_team_id, locked_at)
-		VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17, NULL)
-		RETURNING id, name, kind, weekday, start_time, venue_name, rent_amount_cents, welcome_text, invite_code, created_by, created_at, payment_frequency, payment_due_day, valor_avulso_cents, modality, weekdays, member_monthly_fee_cents, expected_members, origin_team_id, locked_at, NULL::text, NULL::text, NULL::text`
+	const insert = `INSERT INTO teams (name, kind, weekday, start_time, venue_name, rent_amount_cents, welcome_text, invite_code, created_by, payment_frequency, payment_due_day, valor_avulso_cents, modality, weekdays, member_monthly_fee_cents, expected_members, origin_team_id, locked_at, schedule_slots)
+		VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17, NULL, $18)
+		RETURNING id, name, kind, weekday, start_time, venue_name, rent_amount_cents, welcome_text, invite_code, created_by, created_at, payment_frequency, payment_due_day, valor_avulso_cents, modality, weekdays, member_monthly_fee_cents, expected_members, origin_team_id, locked_at, NULL::text, NULL::text, NULL::text, schedule_slots`
 	created, err := scanTeam(tx.QueryRow(ctx, insert,
 		b.Name, b.Kind, b.Weekday, b.StartTime, b.VenueName, b.RentAmountCents, b.WelcomeText, b.InviteCode, actorUserID,
-		b.PaymentFrequency, b.PaymentDueDay, b.ValorAvulsoCents, b.Modality, b.Weekdays, b.MemberMonthlyFeeCents, b.ExpectedMembers, teamID))
+		b.PaymentFrequency, b.PaymentDueDay, b.ValorAvulsoCents, b.Modality, b.Weekdays, b.MemberMonthlyFeeCents, b.ExpectedMembers, teamID, encodeScheduleSlots(b.ScheduleSlots)))
 	if err != nil {
 		var pgErr *pgconn.PgError
 		if errors.As(err, &pgErr) && pgErr.Code == "23505" {

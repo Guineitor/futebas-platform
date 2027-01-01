@@ -7,15 +7,16 @@ import (
 
 // UpdateTeamConfigInput representa o corpo JSON de PATCH /api/teams/{teamId}.
 type UpdateTeamConfigInput struct {
-	MemberMonthlyFeeCents *int64    `json:"memberMonthlyFeeCents"`
-	RentAmountCents       *int64    `json:"rentAmountCents"`
-	ValorAvulsoCents      *int64    `json:"valorAvulsoCents"`
-	ExpectedMembers       *int      `json:"expectedMembers"`
-	PaymentDueDay         *int      `json:"paymentDueDay"`
-	Weekdays              *[]string `json:"weekdays"`
-	Modality              *string   `json:"modality"`
-	ApplyToCurrentMonth   *bool     `json:"applyToCurrentMonth"`
-	PaymentFrequency      *string   `json:"paymentFrequency"`
+	MemberMonthlyFeeCents *int64          `json:"memberMonthlyFeeCents"`
+	RentAmountCents       *int64          `json:"rentAmountCents"`
+	ValorAvulsoCents      *int64          `json:"valorAvulsoCents"`
+	ExpectedMembers       *int            `json:"expectedMembers"`
+	PaymentDueDay         *int            `json:"paymentDueDay"`
+	Weekdays              *[]string       `json:"weekdays"`
+	Modality              *string         `json:"modality"`
+	ApplyToCurrentMonth   *bool           `json:"applyToCurrentMonth"`
+	PaymentFrequency      *string         `json:"paymentFrequency"`
+	ScheduleSlots         *[]ScheduleSlot `json:"scheduleSlots,omitempty"`
 }
 
 func (in UpdateTeamConfigInput) hasConfigField() bool {

@@ -31,3 +31,8 @@ var MensalCutoffMigrationSQL string
 //
 //go:embed migrations/007_mensal_config_audit.sql
 var MensalConfigAuditMigrationSQL string
+
+// Lote7UxMigrationSQL adiciona schedule_slots e flags has_ball de múltiplos portadores de bola do Lote 7.
+//
+//go:embed migrations/008_ux_mensal.sql
+var Lote7UxMigrationSQL string

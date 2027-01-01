@@ -121,7 +121,7 @@ func TestLote5Migration004IntegracaoPostgres(t *testing.T) {
 	}
 
 	// CRUD/repositório Go: todas as leituras e o PATCH hidratam valorAvulsoCents e ballHolder.
-	for _, m := range []struct{ name, ddl string }{{"005", LedgerBaixasMigrationSQL}, {"007", MensalConfigAuditMigrationSQL}} {
+	for _, m := range []struct{ name, ddl string }{{"005", LedgerBaixasMigrationSQL}, {"007", MensalConfigAuditMigrationSQL}, {"008", Lote7UxMigrationSQL}} {
 		if _, err := pool.Exec(ctx, m.ddl); err != nil {
 			t.Fatalf("executar %s: %v", m.name, err)
 		}
