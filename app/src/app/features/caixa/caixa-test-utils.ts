@@ -21,9 +21,18 @@ export async function mountCaixa(
       .expectOne((r) => r.method === 'GET' && r.url === `/api/teams/team-1/games/${firstId}/charges`)
       .flush({ gameId: firstId, rentAmountCents: 20000, charges: options.charges ?? [] });
   }
+  flushFinanceLogs(httpMock);
+  await fixture.whenStable();
+  flushFinanceLogs(httpMock);
   await fixture.whenStable();
   fixture.detectChanges();
   return fixture;
+}
+
+export function flushFinanceLogs(httpMock: HttpTestingController): void {
+  httpMock
+    .match((r) => r.method === 'GET' && r.url.endsWith('/finance-logs'))
+    .forEach((req) => req.flush({ logs: [] }));
 }
 
 export function makeGame(overrides: Partial<CaixaGame> = {}): CaixaGame {

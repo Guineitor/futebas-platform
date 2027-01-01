@@ -147,9 +147,11 @@ describe('Caixa — exibição, permissões e offline', () => {
     const gamesReq = httpMock.expectOne((r) => r.method === 'GET' && r.url === '/api/teams/team-1/games');
     expect(gamesReq.request.urlWithParams).toContain('upcoming=true');
     gamesReq.flush({ games: [makeGame()] });
-    await fixture.whenStable();
+    await new Promise((resolve) => setTimeout(resolve, 0));
     httpMock.expectOne((r) => r.method === 'GET' && r.url.endsWith('/games/game-1/charges'))
       .flush({ gameId: 'game-1', rentAmountCents: 20000, charges: [] });
+    httpMock.match((r) => r.method === 'GET' && r.url.endsWith('/finance-logs'))
+      .forEach((req) => req.flush({ logs: [] }));
     await fixture.whenStable();
   });
 

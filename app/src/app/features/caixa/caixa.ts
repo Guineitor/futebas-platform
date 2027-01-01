@@ -4,6 +4,17 @@ import { firstValueFrom } from 'rxjs';
 import { TeamContext } from '../../core/team/team-context';
 import { CaixaApiService } from './caixa-api.service';
 import { CaixaGame, Charge, LedgerEntry } from './caixa.model';
+import { FinanceLogsSection } from './finance-logs/finance-logs';
+
+const KIND_LABELS: Record<string, string> = {
+  charge_payment: 'Pagamento Pix',
+  reversal: 'Estorno',
+  monthly_fee_payment: 'Mensalidade recebida',
+  avulso_payment: 'Avulso recebido',
+  venue_payment: 'Mensalidade da quadra',
+  transfer_in: 'Saldo recebido do racha anterior',
+  transfer_out: 'Saldo transferido para novo racha'
+};
 
 const BRL = new Intl.NumberFormat('pt-BR', { style: 'currency', currency: 'BRL' });
 const DATE_TIME = new Intl.DateTimeFormat('pt-BR', {
@@ -62,6 +73,7 @@ function describeError(err: unknown): string {
 @Component({
   selector: 'app-caixa',
   templateUrl: './caixa.html',
+  imports: [FinanceLogsSection],
   styleUrl: './caixa.css'
 })
 export class Caixa implements OnInit {
@@ -195,7 +207,7 @@ export class Caixa implements OnInit {
   }
 
   kindLabel(kind: LedgerEntry['kind']): string {
-    return kind === 'charge_payment' ? 'Pagamento Pix' : 'Estorno';
+    return KIND_LABELS[kind] ?? kind;
   }
 
   entryName(entry: LedgerEntry): string {
