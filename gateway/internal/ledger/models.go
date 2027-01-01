@@ -57,6 +57,7 @@ type LedgerEntry struct {
 type LedgerResponse struct {
 	BalanceCents int64         `json:"balanceCents"`
 	Entries      []LedgerEntry `json:"entries"`
+	HasMore      bool          `json:"hasMore"`
 }
 
 type Error struct {
