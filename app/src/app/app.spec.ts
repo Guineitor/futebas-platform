@@ -319,6 +319,12 @@ describe('App shell MVP', () => {
       await fixture.whenStable();
     };
     await setField('#team-name', 'Racha Criado na Ajuste');
+    const weekdaySlot = el(fixture).querySelector<HTMLSelectElement>('#schedule-weekday-0');
+    if (weekdaySlot) {
+      weekdaySlot.value = 'sábado';
+      weekdaySlot.dispatchEvent(new Event('change', { bubbles: true }));
+    }
+    await fixture.whenStable();
     await setField('#team-rent', '200,50');
     await setField('#team-member-monthly-fee', '160,00');
 

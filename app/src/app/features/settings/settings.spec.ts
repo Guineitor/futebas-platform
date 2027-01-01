@@ -101,7 +101,11 @@ describe('Settings', () => {
     fixture.detectChanges();
 
     await typeInto('#team-name', 'Racha Nova');
-    await typeInto('#team-weekday', 'terça-feira');
+    const weekdaySlot = root().querySelector<HTMLSelectElement>('#schedule-weekday-0');
+    if (!weekdaySlot) throw new Error('Select não encontrado: #schedule-weekday-0');
+    weekdaySlot.value = 'terça-feira';
+    weekdaySlot.dispatchEvent(new Event('change', { bubbles: true }));
+    await fixture.whenStable();
     await typeInto('#team-rent', '150,00');
     await typeInto('#team-member-monthly-fee', '160,00');
 

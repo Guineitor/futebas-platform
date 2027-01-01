@@ -258,8 +258,14 @@ describe('Rachas', () => {
   it('criação de racha em 0 rachas continua funcionando e abre o resumo', async () => {
     await mount([]);
     await typeInto(fixture, '#team-name', 'Racha Criado');
-    await typeInto(fixture, '#team-weekday', 'sábado');
-    await typeInto(fixture, '#team-start-time', '19:30');
+    const weekdaySlot = el<HTMLSelectElement>(fixture, '#schedule-weekday-0');
+    weekdaySlot.value = 'sábado';
+    weekdaySlot.dispatchEvent(new Event('change', { bubbles: true }));
+    await fixture.whenStable();
+    const timeSlot = el<HTMLInputElement>(fixture, '#schedule-time-0');
+    timeSlot.value = '19:30';
+    timeSlot.dispatchEvent(new Event('change', { bubbles: true }));
+    await fixture.whenStable();
     await typeInto(fixture, '#team-venue', 'Quadra Norte');
     await typeInto(fixture, '#team-rent', '200,50');
     await typeInto(fixture, '#team-member-monthly-fee', '160,00');
