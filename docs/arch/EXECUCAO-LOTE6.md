@@ -1,6 +1,6 @@
 # Execução do Lote 6 — Estado para retomada pós-compactação
 
-Status: **LOTE 3 CONCLUÍDO E TESTADO (120/120 na integração r1, E2E 31/31). PARADO aguardando compactação e `sim` do usuário para iniciar o Lote 4 (FUT-50 e FUT-51).**
+Status: **LOTE 6 INTEIRO CONCLUÍDO E TESTADO — Lotes 1, 2, 3 e 4 mergeados na `main` local (sem `git push`), gates verdes e integração L4 120/120 com E2E 31/31.**
 
 ## Regras fixas do usuário (prevalecem sobre PLANO-LOTE6.md, QA-INTEGRACAO.md, mkqa.py e qa-reviewer.md)
 - Lançamento real: `./scripts/run-session.sh <agente> <prompt.md> <timeout_min> <worktree>` via Bash `run_in_background=true` (impl 45–50 min, QA 25 min, fix 20–25 min). Modelo default em `~/.kimi-code/config.toml` já é `kimi-code/k3.2-flash`. Node do host `v22.23.4`, Go `1.27.5`.
@@ -89,24 +89,24 @@ Todas com QA por história `APROVADO` sem Docker (FUT-43 com banco Postgres excl
 - Angular (após 4 merges): `npm run test:run` **45 arquivos / 348 testes passaram** e `npm run build` OK (`602,60 kB` inicial, só warnings conhecidos de budget abaixo de `maximumError`).
 - **Integração final L3 (r1, build fresco sem `--skip-build`):** `./scripts/qa-integration.sh --project futebas-qa-l6-lote3 --out-dir /tmp/futebas-it-l6-lote3` → **`total:120, passed:120, bug_reproduced:0, failed:0, failed_infra:0, skipped:0`, `infraFailed:false`**, E2E browser **31/31** (`consoleErr=0, pageErr=0, httpErr=0`, só 401 esperados de teste). Stack `futebas-qa-l6-lote3` derrubada com `down -v` automaticamente; zero containers `futebas-qa-*` residuais. Sem `git push`.
 
-## Próximo passo ao retomar — LOTE 4 (quando usuário disser `sim` pós-compactação)
-Issues: **FUT-50** (`frontend-angular`) e **FUT-51** (`frontend-angular`). Pré-condições (37–49 e 52 mergeadas) **já cumpridas** na `main`. OpenAPI CONGELADO. `gen.py` em `/tmp/futebas-l6-prompts/gen.py` gera impl/QA a partir de `/home/fedora/Documentos/Projetos/futebas-new-app/docs/arch/issues/fut-50-*.md` e `fut-51-*.md` (não existem nas worktrees — `gen.py` já escreve caminho absoluto só-leitura).
-1. Ler `docs/arch/PLANO-LOTE6.md` (trecho L4, se precisar) e os cabeçalhos/whitelist das issues 50 e 51 (NUNCA `BACKLOG.md` nem cronogramas).
-2. Criar worktrees de `main` atual (commit do fechamento L3, último antes era `a3966a3`) em `/home/fedora/.kimi-code/worktrees/wd_futebas-new-app_bdd4a828c5d5/`:
-   - Sugestão de branches (passar MESMO nome ao `gen.py impl`): `fut-50-home-mensal` e `fut-51-caixa-log` (conferir se `gen.py impl` fixa nome de branch — se fixar, usar o nome que o prompt imprimir).
-   - `git worktree add <path> -b <branch> main` + `ln -sfn /home/fedora/Documentos/Projetos/futebas-new-app/app/node_modules <path>/app/node_modules`.
-   - Gerar: `python3 /tmp/futebas-l6-prompts/gen.py impl FUT-50 fe <branch50>` e `gen.py impl FUT-51 fe <branch51>` (ambas FE, sem `--db`).
-3. Rodar impl 50 e impl 51 em paralelo (2/3 slots). Whitelists:
-   - FUT-50: `rachas.ts/html/css` + `rachas*.spec.ts` raiz + **única dona** de `app/src/app/app.spec.ts`.
-   - FUT-51: `caixa.{ts,html,css}`, `caixa.model.ts` e `*.spec.ts` **diretamente** em `app/src/app/features/caixa/` — **proibido** `app.spec.ts` e **proibido** tocar `caixa/finance-logs/**` (FUT-47 criou `caixa/finance-logs/finance-logs.spec.ts` dentro de subpasta: FUT-51 não pode editar/apagar, só manter passando). Conferir whitelist exata que `gen.py` extraiu do prompt da issue antes de commitar.
-   - `app.spec.ts` e `rachas.spec.ts` já estão ajustados na `main` desde FUT-44 (`#team-member-monthly-fee` `'160,00'`).
-4. Commitar com `git add` explícito (nunca `app/node_modules`) e rodar QAs FE **estritamente serializados** (1 por vez, timeout 30 min: `gen.py qa FUT-50 fe <wt_abs>` e idem 51; nenhum `test:run`/`build` Angular concorrente na `main` ou em outra worktree durante o `test:run` do QA). Se houver overlap de arquivos entre 50 e 51 (ambas podem querer spec em `rachas*` vs `caixa*`), `gen.py` já gerou whitelist da issue; verificar conflito de merge antes do 2º merge.
-5. Merges `--no-ff` na `main` local (sem push). Gates completos na `main`: Go (`gofmt`, `go vet`, `go build`, `futebas_test_main_l6` recriado + `go test -p 1 ./... -count=1`) e Angular sequencial (`test:run` + `build` sem outros processos Angular rodando).
-   - **Atenção E2E na FUT-50 (Home Racha):** FUT-50 muda card Home mensal (remove/ajusta "Valor por membro" ou card de vencimento — fora de escopo da FUT-48). E2E usa linhas de `Dar baixa` (`Pago`, `R$`), seletores de mensalidade e abas (`rachas.html` / `caixa.html`). Se FUT-50 ou FUT-51 mudarem seletores usados por `scripts/qa/e2e_browser.mjs` ou `smoke_http.py`, corrigir o harness na `main` em commit separado explícito só de `scripts/qa/*` (preservando evidência r1).
-6. Integração com build fresco: `./scripts/qa-integration.sh --project futebas-qa-l6-lote4 --out-dir /tmp/futebas-it-l6-lote4` (exigir `passed==total`, `bug_reproduced=0`, `failed=0`, `failed_infra=0`, `infraFailed=false`). Se precisar re-rodar, usar `--out-dir ...-r2`. Atualizar e commitar **só** `docs/arch/EXECUCAO-LOTE6.md` (ou junto com `scripts/qa/*` em commits separados explícitos) → STOP pedindo compactação (Lote 6 inteiro concluído).
+## LOTE 4 — execução (FUT-50 e FUT-51)
+Impl 50 e 51 rodaram em paralelo (2/3 slots, ~10m42s e ~8m44s, ambas exit 0), QAs FE estritamente serializados em janela limpa (3m26s e 3m34s), ambos `PARECER: APROVADO` sem Docker.
+
+| Issue | Branch / worktree | Commit impl | Merge `--no-ff` na `main` | QA |
+|---|---|---|---|---|
+| FUT-50 | `fut-50-home-mensal` | `99d6349` | `3ab336d` | APROVADO (358/358 no branch; 0 P0/P1/P2; P3: `rachas-mensal-lote6.spec.ts:48` cast duplo `as unknown as MonthlyFeeSummaryItem` por `userId: null` em fixture de externo — só tipagem de teste) |
+| FUT-51 | `fut-51-caixa-log` | `a20efbd` | `1c588ac` | APROVADO (353/353 no branch; 0 achados P0–P3; `app.spec.ts` e `finance-logs/**` intocados) |
+
+- **Ajuste de harness E2E pré-integração:** commit separado `27e5113` alterando **somente** `scripts/qa/e2e_browser.mjs` (caso `A3`): FUT-50 remove `.per-member-card` no mensal por CA, então A3 passou a validar o valor individual em `.member-amount` da linha do externo + `perMemberCount === 0` + `venueSummaryCount > 0` (em vez de ler `.per-member-card .value-amount` no mensal).
+- OpenAPI (`docs/arch/openapi-slice1.yaml`) e migrations `.sql` intactos; 4 diffs pré-existentes do usuário e prompts untracked fora dos commits; sem `git push`.
+
+### Portões na `main` pós-merges L4
+- Go: `gofmt -l .` vazio, `go vet`, `go build` OK e `go test -p 1 ./... -count=1` **10/10 pacotes `ok`** (0 skips) com `futebas_test_main_l6` recriado.
+- Angular: `npm run test:run` **47 arquivos / 363 testes passaram** e `npm run build` OK (`617,89 kB` inicial, só warnings conhecidos de budget abaixo de `maximumError`).
+- **Integração final L4 (r1, build fresco sem `--skip-build`):** `./scripts/qa-integration.sh --project futebas-qa-l6-lote4 --out-dir /tmp/futebas-it-l6-lote4` → **`total:120, passed:120, bug_reproduced:0, failed:0, failed_infra:0, skipped:0`, `infraFailed:false`**; Go dentro do container com `goTestPassed:true`, 10 pacotes `ok`, 0 skips e `sqlProofOk:true` (11/11 SQL obrigatórios); E2E browser **31/31** (`consoleErr=0, pageErr=0, httpErr=0`). Stack `futebas-qa-l6-lote4` derrubada com `down -v` automaticamente. Sem `git push`.
 
 ## Lotes
 - **Lote 1:** CONCLUÍDO (FUT-37, FUT-38 mergeadas, 120/120 integração).
 - **Lote 2:** CONCLUÍDO (39–42 e 44–47 mergeadas, gates Go/Angular verdes, 120/120 na integração r2).
 - **Lote 3:** CONCLUÍDO (43, 48, 49, 52 mergeadas, gates Go/Angular verdes, 120/120 na integração r1 com E2E 31/31).
-- **Lote 4:** pendente (50, 51; FUT-50 única dona de `app/src/app/app.spec.ts` e de `rachas.*`; FUT-51 edita `caixa.*` raiz e specs diretos de `caixa/` — lembrar que FUT-47 criou `caixa/finance-logs/` com spec dentro da subpasta que FUT-51 NÃO pode editar).
+- **Lote 4:** CONCLUÍDO (50, 51 mergeadas, gates Go/Angular verdes, 120/120 na integração r1 com E2E 31/31). **Lote 6 completo (FUT-37 a FUT-52).**
