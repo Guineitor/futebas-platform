@@ -17,6 +17,7 @@ type Repository interface {
 	SettleExternal(ctx context.Context, teamID, externalID, actorUserID string, refMonth time.Time, paidAt time.Time) (*ExternalSettleResponse, error)
 	Reverse(ctx context.Context, teamID, targetUserID, actorUserID string, refMonth time.Time, reason string, now time.Time) (*ReverseResponse, error)
 	ReverseExternal(ctx context.Context, teamID, externalID, actorUserID string, refMonth time.Time, reason string, now time.Time) (*ReverseResponse, error)
+	SettleTask(ctx context.Context, teamID, actorUserID string, in TaskSettleInput, refMonth time.Time, paidAt time.Time) (*TaskSettleItem, error)
 }
 
 type Service struct {

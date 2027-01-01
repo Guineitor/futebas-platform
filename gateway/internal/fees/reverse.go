@@ -72,29 +72,64 @@ WHERE team_id = $1 AND reference_month = $2 AND `+col+` = $3 FOR UPDATE`,
 		return nil, domainError(409, "MONTHLY_FEE_NOT_PAID", "Mensalidade ainda não está paga.")
 	}
 
+	var userTargetID, extTargetID *string
+	if isExternal {
+		extTargetID = &targetID
+	} else {
+		userTargetID = &targetID
+	}
+
 	origID, err := findOriginalPaymentEntry(ctx, tx, feeID, paymentEntryID)
 	if err != nil && !errors.Is(err, pgx.ErrNoRows) {
 		return nil, err
 	}
-	if origID == "" {
-		return nil, domainError(409, "ALREADY_REVERSED", "Lançamento original não encontrado para estorno.")
-	}
-
-	note := effectiveReverseReason(reason)
-	if _, err := tx.Exec(ctx, `INSERT INTO ledger_entries (id, team_id, kind, signed_amount_cents, note, created_by, monthly_fee_id, reverses_entry_id)
-VALUES (gen_random_uuid(), $1, 'reversal', $2, $3, $4, $5, $6)`,
-		teamID, -amount, note, actorUserID, feeID, origID); err != nil {
-		var pgErr *pgconn.PgError
-		if errors.As(err, &pgErr) && pgErr.Code == "23505" {
-			return nil, domainError(409, "ALREADY_REVERSED", "Baixa já estornada.")
+	origActive := false
+	if origID != "" {
+		if err := tx.QueryRow(ctx, `SELECT NOT EXISTS(SELECT 1 FROM ledger_entries WHERE kind = 'reversal' AND reverses_entry_id = $1)`,
+			origID).Scan(&origActive); err != nil {
+			return nil, err
 		}
-		return nil, err
+	}
+	note := effectiveReverseReason(reason)
+	isTaskReverse := !origActive
+	if isTaskReverse {
+		var taskID string
+		err := tx.QueryRow(ctx, `SELECT id FROM payment_task_settlements
+WHERE team_id = $1 AND reference_month = $2 AND game_id IS NULL
+  AND target_user_id IS NOT DISTINCT FROM $3 AND target_external_id IS NOT DISTINCT FROM $4
+LIMIT 1`, teamID, refMonth, userTargetID, extTargetID).Scan(&taskID)
+		if errors.Is(err, pgx.ErrNoRows) {
+			return nil, domainError(409, "ALREADY_REVERSED", "Lançamento original não encontrado para estorno.")
+		}
+		if err != nil {
+			return nil, err
+		}
+	} else {
+		if _, err := tx.Exec(ctx, `INSERT INTO ledger_entries (id, team_id, kind, signed_amount_cents, note, created_by, monthly_fee_id, reverses_entry_id)
+VALUES (gen_random_uuid(), $1, 'reversal', $2, $3, $4, $5, $6)`,
+			teamID, -amount, note, actorUserID, feeID, origID); err != nil {
+			var pgErr *pgconn.PgError
+			if errors.As(err, &pgErr) && pgErr.Code == "23505" {
+				return nil, domainError(409, "ALREADY_REVERSED", "Baixa já estornada.")
+			}
+			return nil, err
+		}
 	}
 	if _, err := tx.Exec(ctx, `UPDATE monthly_fees SET status = 'PENDING', paid_at = NULL, paid_by = NULL, payment_entry_id = NULL WHERE id = $1`,
 		feeID); err != nil {
 		return nil, err
 	}
+	if _, err := tx.Exec(ctx, `DELETE FROM payment_task_settlements
+WHERE team_id = $1 AND reference_month = $2 AND game_id IS NULL
+  AND target_user_id IS NOT DISTINCT FROM $3 AND target_external_id IS NOT DISTINCT FROM $4`,
+		teamID, refMonth, userTargetID, extTargetID); err != nil {
+		return nil, err
+	}
 	_, actionReverse, field := feeFieldAndActions(isExternal)
+	if isTaskReverse {
+		actionReverse = "fee.reverse_task"
+		note = note + " (reversão de baixa por tarefa)"
+	}
 	if err := insertFinanceLog(ctx, tx, financeLogEntry{
 		teamID: teamID, actorID: actorUserID, action: actionReverse, field: field,
 		oldValue: StatusPaid, newValue: StatusPending, month: refMonth.Format("2006-01"), note: note,

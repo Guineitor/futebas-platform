@@ -29,6 +29,7 @@ func RegisterRoutes(mux *http.ServeMux, h *Handler) {
 	mux.HandleFunc("GET /api/teams/{teamId}/monthly-fees", h.getMonthlyFees)
 	mux.HandleFunc("POST /api/teams/{teamId}/monthly-fees/{userId}/settle", h.settle)
 	mux.HandleFunc("POST /api/teams/{teamId}/monthly-fees/externals/{externalId}/settle", h.settleExternal)
+	mux.HandleFunc("POST /api/teams/{teamId}/monthly-fees/task-settle", h.taskSettle)
 	mux.HandleFunc("POST /api/teams/{teamId}/monthly-fees/{userId}/reverse", h.reverse)
 	mux.HandleFunc("POST /api/teams/{teamId}/monthly-fees/externals/{externalId}/reverse", h.reverseExternal)
 }
@@ -111,6 +112,37 @@ func (h *Handler) settle(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	res, err := h.svc.Settle(r.Context(), r.PathValue("teamId"), r.PathValue("userId"), userID, month)
+	if err != nil {
+		writeServiceError(w, err)
+		return
+	}
+	writeJSON(w, http.StatusOK, res)
+}
+
+func (h *Handler) taskSettle(w http.ResponseWriter, r *http.Request) {
+	userID, ok := requestUserID(w, r)
+	if !ok {
+		return
+	}
+	data, err := io.ReadAll(http.MaxBytesReader(w, r.Body, 1<<20))
+	if err != nil {
+		writeError(w, http.StatusBadRequest, "VALIDATION_ERROR", "Corpo da requisição inválido.")
+		return
+	}
+	var body struct {
+		Month      string `json:"month"`
+		TargetType string `json:"targetType"`
+		TargetID   string `json:"targetId"`
+		TaskKey    string `json:"taskKey"`
+		Note       string `json:"note"`
+	}
+	if err := json.Unmarshal(data, &body); err != nil {
+		writeError(w, http.StatusBadRequest, "VALIDATION_ERROR", "Corpo da requisição inválido.")
+		return
+	}
+	res, err := h.svc.SettleTask(r.Context(), r.PathValue("teamId"), userID, TaskSettleInput{
+		Month: body.Month, TargetType: body.TargetType, TargetID: body.TargetID, TaskKey: body.TaskKey, Note: body.Note,
+	})
 	if err != nil {
 		writeServiceError(w, err)
 		return
