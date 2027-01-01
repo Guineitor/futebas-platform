@@ -72,7 +72,9 @@ describe('Rachas — trava de baixa durante recarga mensal (P3-05)', () => {
 
   afterEach(() => {
     for (const req of httpMock.match((r) => r.method === 'GET')) {
-      if (!req.cancelled) req.flush(req.request.url.endsWith('/monthly-fees') ? monthlyResponse(initialFees) : {});
+      if (!req.cancelled) {
+        req.flush(req.request.url.includes('/payment-tasks') ? { items: [] } : req.request.url.endsWith('/monthly-fees') ? monthlyResponse(initialFees) : {});
+      }
     }
     httpMock.verify();
     localStorage.clear();
@@ -100,6 +102,7 @@ describe('Rachas — trava de baixa durante recarga mensal (P3-05)', () => {
   async function mountMonthly(): Promise<void> {
     fixture = TestBed.createComponent(Rachas);
     fixture.detectChanges();
+    const taskMonths: (string | null)[] = [];
     for (let i = 0; i < 6; i++) {
       for (const req of httpMock.match((r) => r.method === 'GET')) {
         if (req.request.url.endsWith('/api/teams')) req.flush({ teams: [makeTeam()] });
@@ -107,15 +110,18 @@ describe('Rachas — trava de baixa durante recarga mensal (P3-05)', () => {
         else if (req.request.url.endsWith('/venue-accounts')) req.flush({ accounts: [], highlight: null, overdueCount: 0 });
         else if (req.request.url.endsWith('/members')) req.flush({ members: initialFees.map((f) => ({ userId: f.userId, name: f.name, role: f.role })) });
         else if (req.request.url.endsWith('/externals')) req.flush({ externals: [] });
-        else if (req.request.url.includes('/payment-tasks')) req.flush({ items: [] });
-        else req.flush({});
+        else if (req.request.url.includes('/payment-tasks')) {
+          taskMonths.push(req.request.params.get('month'));
+          req.flush({ items: [] });
+        } else req.flush({});
       }
       await new Promise((resolve) => setTimeout(resolve, 0));
       fixture.detectChanges();
     }
     await fixture.whenStable();
     fixture.detectChanges();
-    httpMock.expectNone((r) => r.url.includes('/payment-tasks'));
+    expect(taskMonths).toContain('2027-01');
+    expect(httpMock.match((r) => r.method === 'POST' && r.url.includes('/payment-tasks'))).toHaveLength(0);
   }
 
   async function flushPostAndAwaitReloadGet(postStatus = 200): Promise<TestRequest | null> {

@@ -437,7 +437,9 @@ describe('Rachas', () => {
     expect(host.querySelector('.remaining-card')?.textContent).toContain('Valor de mensalidades restante para receber');
     expect(text).not.toContain('Pagar com tarefa');
     httpMock.expectNone((r) => r.url.includes('/games'));
-    httpMock.expectNone((r) => r.url.includes('/payment-tasks'));
+    // FUT-65: payment-tasks pode ser lido só para hint de texto, nunca como overlay de status/badge.
+    expect(text).not.toContain('Pago via tarefa');
+    expect(host.querySelector('button[aria-label="Estornar mensalidade de Mensalista 1"]')).not.toBeNull();
   });
 
   it('erro principal exibe role="alert" e Tentar novamente recarrega com sucesso', async () => {

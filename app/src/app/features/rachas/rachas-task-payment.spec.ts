@@ -1,7 +1,7 @@
 import { provideZonelessChangeDetection } from '@angular/core';
 import { ComponentFixture, TestBed } from '@angular/core/testing';
 import { provideHttpClient } from '@angular/common/http';
-import { HttpTestingController, provideHttpClientTesting } from '@angular/common/http/testing';
+import { HttpTestingController, TestRequest, provideHttpClientTesting } from '@angular/common/http/testing';
 import { AuthService } from '../../core/auth/auth.service';
 import { TeamContext } from '../../core/team/team-context';
 import { Role, Team } from '../../core/team/team.model';
@@ -98,6 +98,7 @@ describe('Rachas — pagamento por tarefa (FUT-35 / FUT-65)', () => {
   let fixture: ComponentFixture<Rachas>;
   let config: MockConfig;
   let seenTaskGetQueries: string[];
+  let pendingManualTasks: TestRequest[] = [];
 
   beforeEach(() => {
     localStorage.clear();
@@ -112,9 +113,14 @@ describe('Rachas — pagamento por tarefa (FUT-35 / FUT-65)', () => {
     });
     httpMock = TestBed.inject(HttpTestingController);
     seenTaskGetQueries = [];
+    pendingManualTasks = [];
   });
 
   afterEach(() => {
+    for (const req of pendingManualTasks) {
+      if (!req.cancelled) req.flush({ items: [] });
+    }
+    pendingManualTasks = [];
     flushOpen(true);
     httpMock.verify();
     localStorage.clear();
@@ -139,7 +145,10 @@ describe('Rachas — pagamento por tarefa (FUT-35 / FUT-65)', () => {
         req.flush({ externals: [] });
       } else if (url.includes('/payment-tasks')) {
         seenTaskGetQueries.push(`${teamId}|${req.request.params.toString()}`);
-        if (config.manualTasks && !forceTasks) continue;
+        if (config.manualTasks && !forceTasks) {
+          pendingManualTasks.push(req);
+          continue;
+        }
         if (config.tasksFail) {
           req.flush({ error: { message: 'Falha tarefas' } }, { status: 500, statusText: 'Server Error' });
         } else {
@@ -360,12 +369,18 @@ describe('Rachas — pagamento por tarefa (FUT-35 / FUT-65)', () => {
         fee({ userId: 'user-2', name: 'Bia', status: 'PAID', paidAt: '2027-01-10T12:00:00Z' })
       ]
     });
+    config.tasks = [makeTask({ targetId: 'user-2', taskLabel: 'Lavar coletes', note: 'Entregar na sexta' })];
     await pump(4);
 
-    expect(rowByName('Bia').textContent).toContain('Pago');
+    const biaRow = rowByName('Bia');
+    expect(biaRow.textContent).toContain('Pago');
+    expect(biaRow.querySelector('.status-badge')?.textContent?.trim()).toBe('Pago');
+    expect(biaRow.querySelector('.task-hint')?.textContent?.trim()).toBe('Lavar coletes');
+    expect(biaRow.querySelector('.task-note')?.textContent?.trim()).toBe('Entregar na sexta');
+    expect(biaRow.textContent).not.toContain('Pago via tarefa');
     expect(buttonByLabel('Estornar mensalidade de Bia')).toBeTruthy();
     expect(remainingText()).toBe(formatBrlCents(100000));
-    expect(httpMock.match((r) => r.url.includes('/payment-tasks'))).toHaveLength(0);
+    expect(seenTaskGetQueries.some((q) => q.startsWith('team-a|') && q.includes('month=2027-01'))).toBe(true);
   });
 
   it('mensal: Dar baixa em dinheiro via Confirmar baixa chama POST settle e recarrega monthly-fees sem overlay de tarefa', async () => {
@@ -385,7 +400,129 @@ describe('Rachas — pagamento por tarefa (FUT-35 / FUT-65)', () => {
     await pump(4);
     expect(rowByName('Bia').textContent).toContain('Pago');
     expect(rowByName('Bia').textContent).not.toContain('Pago via tarefa');
-    expect(httpMock.match((r) => r.url.includes('/payment-tasks'))).toHaveLength(0);
+    expect(rowByName('Bia').querySelector('.task-hint')).toBeNull();
+    expect(buttonByLabel('Estornar mensalidade de Bia')).toBeTruthy();
+  });
+
+  it('mensal: taskLabel/note casam por targetType + targetId, sem colisão entre membro e externo, sem alterar status', async () => {
+    const externalPaid = {
+      userId: null,
+      externalId: 'colide-1',
+      isExternal: true,
+      name: 'Externo Colidido',
+      role: null,
+      amountCents: 20000,
+      status: 'PAID',
+      paidAt: '2027-01-05T10:00:00Z'
+    } as unknown as MonthlyFeeSummaryItem;
+    const m = monthly({
+      paidCents: 60000,
+      remainingCents: 40000,
+      fees: [
+        fee({ userId: 'colide-1', name: 'Membro Colidido', status: 'PAID' }),
+        externalPaid,
+        fee({ userId: 'user-caio', name: 'Caio', status: 'PENDING' })
+      ]
+    });
+    config = {
+      teams: [makeTeam({ role: 'presidente' })],
+      monthlyByTeam: { 'team-a': m },
+      tasks: [
+        makeTask({ targetType: 'external', targetId: 'colide-1', taskLabel: 'Levar a bola', note: 'Bola reserva' }),
+        makeTask({ targetType: 'member', targetId: 'user-caio', taskLabel: 'Súmula', note: '' })
+      ]
+    };
+    fixture = TestBed.createComponent(Rachas);
+    fixture.detectChanges();
+    await pump(6);
+
+    const memberRow = rowByName('Membro Colidido');
+    expect(memberRow.querySelector('.status-badge')?.textContent?.trim()).toBe('Pago');
+    expect(memberRow.querySelector('.task-hint')).toBeNull();
+    expect(buttonByLabel('Estornar mensalidade de Membro Colidido')).toBeTruthy();
+
+    const externalRow = rowByName('Externo Colidido');
+    expect(externalRow.querySelector('.status-badge')?.textContent?.trim()).toBe('Pago');
+    expect(externalRow.querySelector('.task-hint')?.textContent?.trim()).toBe('Levar a bola');
+    expect(externalRow.querySelector('.task-note')?.textContent?.trim()).toBe('Bola reserva');
+    expect(buttonByLabel('Estornar mensalidade de Externo Colidido')).toBeTruthy();
+
+    const pendingRow = rowByName('Caio');
+    expect(pendingRow.querySelector('.status-badge')?.textContent?.trim()).toBe('Pendente');
+    expect(buttonByLabel('Dar baixa na mensalidade de Caio')).toBeTruthy();
+    expect((fixture.nativeElement as HTMLElement).textContent).not.toContain('Pago via tarefa');
+    expect(remainingText()).toBe(formatBrlCents(40000));
+  });
+
+  it('mensal: falha no GET /payment-tasks não quebra tabela, não exibe alerta de tarefa e preserva monthly-fees', async () => {
+    const m = monthly({
+      paidCents: 20000,
+      remainingCents: 100000,
+      fees: [
+        fee({ userId: 'user-1', name: 'Ana', status: 'PENDING' }),
+        fee({ userId: 'user-2', name: 'Bia', status: 'PAID', paidAt: '2027-01-10T12:00:00Z' })
+      ]
+    });
+    config = {
+      teams: [makeTeam({ role: 'tesoureira' })],
+      monthlyByTeam: { 'team-a': m },
+      tasksFail: true
+    };
+    fixture = TestBed.createComponent(Rachas);
+    fixture.detectChanges();
+    await pump(6);
+
+    expect(rowByName('Ana').querySelector('.status-badge')?.textContent?.trim()).toBe('Pendente');
+    expect(buttonByLabel('Dar baixa na mensalidade de Ana')).toBeTruthy();
+    expect(rowByName('Bia').querySelector('.status-badge')?.textContent?.trim()).toBe('Pago');
+    expect(buttonByLabel('Estornar mensalidade de Bia')).toBeTruthy();
+    expect(rowByName('Bia').querySelector('.task-hint')).toBeNull();
+    const host = fixture.nativeElement as HTMLElement;
+    expect(host.querySelector('.task-payment-error')).toBeNull();
+    expect(host.querySelector('.members-block [role="alert"]')).toBeNull();
+    expect(seenTaskGetQueries.some((q) => q.startsWith('team-a|') && q.includes('month=2027-01'))).toBe(true);
+  });
+
+  it('mensal: resposta atrasada de payment-tasks de outro racha não contamina o racha ativo', async () => {
+    const teamB = makeTeam({ id: 'team-b', name: 'Racha B', paymentFrequency: 'mensal' });
+    config = {
+      teams: [makeTeam(), teamB],
+      monthlyByTeam: { 'team-a': monthly(), 'team-b': monthly({ month: '2027-02' }) },
+      manualTasks: true
+    };
+    fixture = TestBed.createComponent(Rachas);
+    fixture.detectChanges();
+    for (let i = 0; i < 6; i++) {
+      flushOpen();
+      fixture.detectChanges();
+      await new Promise((resolve) => setTimeout(resolve, 0));
+    }
+
+    TestBed.inject(TeamContext).selectTeam('team-b');
+    for (let i = 0; i < 6; i++) {
+      flushOpen();
+      fixture.detectChanges();
+      await new Promise((resolve) => setTimeout(resolve, 0));
+    }
+
+    const reqA = pendingManualTasks.filter((r) => !r.cancelled && r.request.url.includes('/teams/team-a/payment-tasks'));
+    const reqB = pendingManualTasks.filter((r) => !r.cancelled && r.request.url.includes('/teams/team-b/payment-tasks'));
+    expect(reqA.length).toBeGreaterThan(0);
+    expect(reqB.length).toBeGreaterThan(0);
+
+    reqB.forEach((req) => req.flush({ items: [makeTask({ taskLabel: 'Tarefa do B', note: '' })] }));
+    await new Promise((resolve) => setTimeout(resolve, 0));
+    fixture.detectChanges();
+    reqA.forEach((req) => req.flush({ items: [makeTask({ taskLabel: 'Tarefa atrasada do A', note: '' })] }));
+    const flushedTasks = new Set([...reqA, ...reqB]);
+    pendingManualTasks = pendingManualTasks.filter((r) => !flushedTasks.has(r));
+    config.manualTasks = false;
+    config.tasks = [makeTask({ taskLabel: 'Tarefa do B', note: '' })];
+    await pump(4);
+
+    const host = fixture.nativeElement as HTMLElement;
+    expect(host.textContent).toContain('Tarefa do B');
+    expect(host.textContent).not.toContain('Tarefa atrasada do A');
   });
 
   it('fluxo via modal no diário usa gameId do próximo jogo exibido', async () => {
