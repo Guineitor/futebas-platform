@@ -71,11 +71,8 @@ describe('Rachas — trava de baixa durante recarga mensal (P3-05)', () => {
   });
 
   afterEach(() => {
-    for (const req of httpMock.match((r) => r.method === 'GET' && r.url.includes('/payment-tasks'))) {
-      if (!req.cancelled) req.flush({ items: [] });
-    }
-    for (const req of httpMock.match((r) => r.method === 'GET' && r.url.endsWith('/venue-accounts'))) {
-      if (!req.cancelled) req.flush({ accounts: [], highlight: null, overdueCount: 0 });
+    for (const req of httpMock.match((r) => r.method === 'GET')) {
+      if (!req.cancelled) req.flush(req.request.url.endsWith('/monthly-fees') ? monthlyResponse(initialFees) : {});
     }
     httpMock.verify();
     localStorage.clear();
@@ -86,12 +83,16 @@ describe('Rachas — trava de baixa durante recarga mensal (P3-05)', () => {
   }
 
   function settleButtons(): HTMLButtonElement[] {
-    return Array.from(host().querySelectorAll<HTMLButtonElement>('.settle-monthly-btn'));
+    return Array.from(host().querySelectorAll<HTMLButtonElement>('app-members-table button[aria-label^="Dar baixa na mensalidade de"]'));
+  }
+
+  function anaSettleButton(): HTMLButtonElement {
+    return host().querySelector<HTMLButtonElement>('button[aria-label="Dar baixa na mensalidade de Ana"]')!;
   }
 
   function rowByName(name: string): HTMLElement {
-    const row = Array.from(host().querySelectorAll<HTMLElement>('.members-list li'))
-      .find((item) => item.textContent?.includes(name));
+    const row = Array.from(host().querySelectorAll<HTMLElement>('app-members-table tr.member-row'))
+      .find((item) => item.querySelector('.member-name')?.textContent?.trim() === name);
     if (!row) throw new Error(`Linha não encontrada: ${name}`);
     return row;
   }
@@ -104,6 +105,8 @@ describe('Rachas — trava de baixa durante recarga mensal (P3-05)', () => {
         if (req.request.url.endsWith('/api/teams')) req.flush({ teams: [makeTeam()] });
         else if (req.request.url.includes('/monthly-fees')) req.flush(monthlyResponse(initialFees));
         else if (req.request.url.endsWith('/venue-accounts')) req.flush({ accounts: [], highlight: null, overdueCount: 0 });
+        else if (req.request.url.endsWith('/members')) req.flush({ members: initialFees.map((f) => ({ userId: f.userId, name: f.name, role: f.role })) });
+        else if (req.request.url.endsWith('/externals')) req.flush({ externals: [] });
         else if (req.request.url.includes('/payment-tasks')) req.flush({ items: [] });
         else req.flush({});
       }
@@ -112,10 +115,15 @@ describe('Rachas — trava de baixa durante recarga mensal (P3-05)', () => {
     }
     await fixture.whenStable();
     fixture.detectChanges();
+    httpMock.expectNone((r) => r.url.includes('/payment-tasks'));
   }
 
   async function flushPostAndAwaitReloadGet(postStatus = 200): Promise<TestRequest | null> {
-    settleButtons()[0].click();
+    anaSettleButton().click();
+    fixture.detectChanges();
+    const dialog = host().querySelector('app-settle-confirm-modal [role="dialog"]');
+    expect(dialog).not.toBeNull();
+    Array.from(dialog!.querySelectorAll('button')).find((b) => b.textContent?.trim() === 'Confirmar baixa')!.click();
     fixture.detectChanges();
     const post = httpMock.expectOne((r) => r.method === 'POST' && r.url.includes('/settle'));
     if (postStatus === 200) {
@@ -136,33 +144,32 @@ describe('Rachas — trava de baixa durante recarga mensal (P3-05)', () => {
     return reloadGet;
   }
 
-  it('mantém settlingUserId e todos os Dar baixa desabilitados até o GET de recarga concluir', async () => {
+  it('mantém settlingUserId e o Dar baixa da linha travada até o GET de recarga concluir', async () => {
     await mountMonthly();
     const reloadGet = await flushPostAndAwaitReloadGet();
 
     expect(reloadGet).not.toBeNull();
     expect(fixture.componentInstance.settlingUserId()).not.toBeNull();
     expect(settleButtons()).toHaveLength(2);
-    expect(settleButtons().every((btn) => btn.disabled)).toBe(true);
+    expect(anaSettleButton().disabled).toBe(true);
     expect(rowByName('Ana').textContent).toContain('Pendente');
 
     reloadGet?.flush(monthlyResponse([fee('user-ana', 'Ana', 'PAID'), fee('user-bia', 'Bia', 'PENDING')]));
-    for (const req of httpMock.match((r) => r.method === 'GET' && r.url.includes('/payment-tasks'))) {
-      req.flush({ items: [] });
-    }
+    await new Promise((resolve) => setTimeout(resolve, 0));
     await fixture.whenStable();
     fixture.detectChanges();
 
     expect(fixture.componentInstance.settlingUserId()).toBeNull();
+    expect(host().querySelector('app-settle-confirm-modal [role="dialog"]')).toBeNull();
     expect(rowByName('Ana').textContent).toContain('Pago');
-    expect(rowByName('Ana').querySelector('.settle-monthly-btn')).toBeNull();
-    expect(rowByName('Ana').querySelector('app-charge-button')).toBeNull();
+    expect(host().querySelector('button[aria-label="Dar baixa na mensalidade de Ana"]')).toBeNull();
+    expect(host().querySelector('button[aria-label="Estornar mensalidade de Ana"]')).not.toBeNull();
     const remainingButtons = settleButtons();
     expect(remainingButtons).toHaveLength(1);
     expect(remainingButtons[0].disabled).toBe(false);
   });
 
-  it('libera a trava e exibe role="alert" quando o GET de recarga falha', async () => {
+  it('libera a trava, mantém modal aberto e exibe role="alert" quando o GET de recarga falha', async () => {
     await mountMonthly();
     const reloadGet = await flushPostAndAwaitReloadGet();
 
@@ -173,19 +180,21 @@ describe('Rachas — trava de baixa durante recarga mensal (P3-05)', () => {
 
     expect(fixture.componentInstance.settlingUserId()).toBeNull();
     expect(settleButtons()).toHaveLength(2);
-    expect(settleButtons().every((btn) => !btn.disabled)).toBe(true);
+    expect(anaSettleButton().disabled).toBe(false);
+    expect(host().querySelector('app-settle-confirm-modal [role="dialog"]')).not.toBeNull();
     expect(host().querySelector('.members-block [role="alert"]')?.textContent?.trim())
       .toBe('Falha ao recarregar mensalidades');
   });
 
-  it('libera a trava e exibe role="alert" em erro do POST sem recarregar o resumo', async () => {
+  it('libera a trava, mantém modal aberto e exibe role="alert" em erro do POST sem recarregar o resumo', async () => {
     await mountMonthly();
     const reloadGet = await flushPostAndAwaitReloadGet(403);
 
     expect(reloadGet).toBeNull();
     expect(fixture.componentInstance.settlingUserId()).toBeNull();
     expect(httpMock.match((r) => r.method === 'GET' && r.url.includes('/monthly-fees'))).toHaveLength(0);
-    expect(settleButtons().every((btn) => !btn.disabled)).toBe(true);
+    expect(anaSettleButton().disabled).toBe(false);
     expect(host().querySelector('.members-block [role="alert"]')).not.toBeNull();
+    expect(host().querySelector('app-settle-confirm-modal [role="dialog"]')).not.toBeNull();
   });
 });

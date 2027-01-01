@@ -392,7 +392,7 @@ describe('Rachas', () => {
     expect(badges).toEqual(['Presidente', 'Tesoureira', 'Membro']);
   });
 
-  it('modo mensal usa só monthly-fees, mostra card da quadra e lista sem Valor por membro e pagina', async () => {
+  it('modo mensal usa tabela clean com monthly-fees/members/externals, card da quadra e sem paginação antiga', async () => {
     const fees: MonthlyFeeSummaryItem[] = Array.from({ length: 7 }, (_, i) => ({
       userId: `fee-user-${i}`,
       name: `Mensalista ${i + 1}`,
@@ -430,13 +430,14 @@ describe('Rachas', () => {
     expect(host.querySelector('app-venue-summary')).toBeTruthy();
     expect(host.querySelector('.per-member-card')).toBeNull();
     expect(text).not.toContain('Valor por membro');
-    expect(el(fixture, '.members-list').querySelectorAll('li')).toHaveLength(5);
-    httpMock.expectNone((r) => r.url.includes('/games') || r.url.endsWith('/members'));
-
-    buttonByLabel(fixture, 'Próxima página').click();
-    fixture.detectChanges();
-    expect(el(fixture, '.members-list').querySelectorAll('li')).toHaveLength(2);
-    expect((fixture.nativeElement as HTMLElement).textContent).toContain('Página 2 de 2');
+    expect(host.querySelector('app-members-table')).not.toBeNull();
+    expect(host.querySelectorAll('app-members-table tr.member-row')).toHaveLength(7);
+    expect(host.querySelector('.members-list')).toBeNull();
+    expect(host.querySelector('.pagination-bar')).toBeNull();
+    expect(host.querySelector('.remaining-card')?.textContent).toContain('Valor de mensalidades restante para receber');
+    expect(text).not.toContain('Pagar com tarefa');
+    httpMock.expectNone((r) => r.url.includes('/games'));
+    httpMock.expectNone((r) => r.url.includes('/payment-tasks'));
   });
 
   it('erro principal exibe role="alert" e Tentar novamente recarrega com sucesso', async () => {

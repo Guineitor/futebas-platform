@@ -55,10 +55,24 @@ export class RachaSummaryApiService {
           (response.members ?? []).map((member) => ({
             userId: member.userId,
             name: member.name,
-            role: member.role
+            role: member.role,
+            hasBall: member.hasBall ?? false
           }))
         )
       );
+  }
+
+  setBallFlag(
+    teamId: string,
+    body: { targetType: 'member' | 'external'; targetId: string; hasBall: boolean }
+  ): Observable<unknown> {
+    return this.http.put(`${this.baseUrl}/${teamId}/ball-holders`, body, { headers: this.headers() });
+  }
+
+  removeExternal(teamId: string, externalId: string): Observable<void> {
+    return this.http.delete<void>(`${this.baseUrl}/${teamId}/externals/${externalId}`, {
+      headers: this.headers()
+    });
   }
 
   getMonthlyFees(teamId: string, month?: string): Observable<MonthlyFeesSummaryResponse> {

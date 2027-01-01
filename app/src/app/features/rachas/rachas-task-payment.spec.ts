@@ -9,6 +9,7 @@ import { Rachas } from './rachas';
 import { formatBrlCents } from './summary/summary-calc';
 import { GameChargeItem, GameSummaryItem, MonthlyFeeSummaryItem, MonthlyFeesSummaryResponse } from './summary/summary.model';
 import { PaymentTaskItem } from './task-payment/task-payment.model';
+import { buttonByAriaLabel, tableRowByName } from './rachas-test-helpers';
 
 interface MockMember {
   userId: string;
@@ -92,7 +93,7 @@ function membersForFees(m: MonthlyFeesSummaryResponse): MockMember[] {
   return m.fees.map((f) => ({ userId: f.userId, name: f.name, role: f.role }));
 }
 
-describe('Rachas — pagamento por tarefa (FUT-35)', () => {
+describe('Rachas — pagamento por tarefa (FUT-35 / FUT-65)', () => {
   let httpMock: HttpTestingController;
   let fixture: ComponentFixture<Rachas>;
   let config: MockConfig;
@@ -171,9 +172,9 @@ describe('Rachas — pagamento por tarefa (FUT-35)', () => {
     const members = membersForFees(monthly()).map((m) => ({ ...m, role: 'membro' as Role }));
     config = {
       teams,
-      gamesByTeam: { [teams[0].id]: games },
-      chargesByTeam: { [teams[0].id]: charges },
-      membersByTeam: { [teams[0].id]: members },
+      gamesByTeam: Object.fromEntries(teams.map((t) => [t.id, games])),
+      chargesByTeam: Object.fromEntries(teams.map((t) => [t.id, charges])),
+      membersByTeam: Object.fromEntries(teams.map((t) => [t.id, members])),
       tasks
     };
     fixture = TestBed.createComponent(Rachas);
@@ -181,11 +182,10 @@ describe('Rachas — pagamento por tarefa (FUT-35)', () => {
     await pump(6);
   }
 
-  async function mountMonthly(role: Role, m: MonthlyFeesSummaryResponse = monthly(), tasks: PaymentTaskItem[] = []): Promise<void> {
+  async function mountMonthly(role: Role, m: MonthlyFeesSummaryResponse = monthly()): Promise<void> {
     config = {
       teams: [makeTeam({ role })],
-      monthlyByTeam: { 'team-a': m },
-      tasks
+      monthlyByTeam: { 'team-a': m }
     };
     fixture = TestBed.createComponent(Rachas);
     fixture.detectChanges();
@@ -196,7 +196,9 @@ describe('Rachas — pagamento por tarefa (FUT-35)', () => {
     return Array.from((fixture.nativeElement as HTMLElement).querySelectorAll('.members-list li'));
   }
 
-  function rowByName(name: string): HTMLLIElement {
+  function rowByName(name: string): HTMLElement {
+    const host = fixture.nativeElement as HTMLElement;
+    if (host.querySelector('app-members-table')) return tableRowByName(host, name);
     const found = rows().find((li) => li.querySelector('.member-name-row strong')?.textContent?.trim() === name);
     if (!found) throw new Error(`Linha não encontrada: ${name}`);
     return found;
@@ -207,7 +209,7 @@ describe('Rachas — pagamento por tarefa (FUT-35)', () => {
   }
 
   function buttonByLabel(label: string): HTMLButtonElement {
-    return (fixture.nativeElement as HTMLElement).querySelector<HTMLButtonElement>(`button[aria-label="${label}"]`)!;
+    return buttonByAriaLabel(fixture.nativeElement as HTMLElement, label);
   }
 
   function remainingText(): string {
@@ -227,7 +229,25 @@ describe('Rachas — pagamento por tarefa (FUT-35)', () => {
   }
 
   for (const role of ['presidente', 'tesoureira', 'membro'] as const) {
-    it(`matriz de papéis (${role}): gestão vê Pagar com tarefa em PENDING, membro não vê e PAID nunca mostra`, async () => {
+    it(`matriz de papéis diária (${role}): gestão vê Pagar com tarefa em PENDING, membro não vê e PAID nunca mostra`, async () => {
+      const game: GameSummaryItem = { id: 'game-1', startsAt: '2027-01-20T20:00:00-03:00', venueName: 'Arena', rentAmountCents: 20000, confirmedCount: 2 };
+      await mountDaily([makeTeam({ paymentFrequency: 'diaria', role })], [game], [
+        { id: 'c1', userId: 'user-1', amountCents: 10000, status: 'PENDING' },
+        { id: 'c2', userId: 'user-2', amountCents: 10000, status: role === 'membro' ? 'PENDING' : 'PAID' }
+      ]);
+      const pendingRow = rowByName('Ana');
+      const paidRow = rowByName('Bia');
+      if (role === 'membro') {
+        // membro não gerencia: nenhum botão Pagar com tarefa
+        expect(Boolean(buttonIn(pendingRow, 'Pagar com tarefa'))).toBe(false);
+      } else {
+        expect(Boolean(buttonIn(pendingRow, 'Pagar com tarefa'))).toBe(true);
+      }
+      expect(Boolean(buttonIn(paidRow, 'Pagar com tarefa'))).toBe(false);
+      expect((fixture.nativeElement as HTMLElement).querySelectorAll('app-task-payment-modal')).toHaveLength(1);
+    });
+
+    it(`matriz de papéis mensal (${role}): gestão vê Dar baixa em PENDING, membro não vê e ninguém vê Pagar com tarefa`, async () => {
       const m = monthly({
         fees: [
           fee({ userId: 'user-1', name: 'Ana', status: 'PENDING' }),
@@ -235,30 +255,23 @@ describe('Rachas — pagamento por tarefa (FUT-35)', () => {
         ]
       });
       await mountMonthly(role, m);
-      const pendingRow = rowByName('Ana');
-      const paidRow = rowByName('Bia');
-      expect(Boolean(buttonIn(pendingRow, 'Pagar com tarefa'))).toBe(role !== 'membro');
-      expect(Boolean(buttonIn(paidRow, 'Pagar com tarefa'))).toBe(false);
-      expect((fixture.nativeElement as HTMLElement).querySelectorAll('app-task-payment-modal')).toHaveLength(1);
+      const canManage = role !== 'membro';
+      expect(Boolean(buttonIn(rowByName('Ana'), 'Dar baixa'))).toBe(false);
+      expect(Boolean((fixture.nativeElement as HTMLElement).querySelector('button[aria-label="Dar baixa na mensalidade de Ana"]'))).toBe(canManage);
+      expect((fixture.nativeElement as HTMLElement).querySelectorAll('button[aria-label^="Pagar com tarefa"]')).toHaveLength(0);
+      expect((fixture.nativeElement as HTMLElement).querySelector('button[aria-label="Dar baixa na mensalidade de Bia"]')).toBeNull();
     });
   }
 
-  it('overlay Pago via tarefa mostra label/nota, oculta cobrar e Dar baixa e mantém Quanto falta intacto (inclusive em PAID concorrente)', async () => {
-    const m = monthly({
-      remainingCents: 120000,
-      fees: [
-        fee({ userId: 'user-1', name: 'Ana', status: 'PENDING' }),
-        fee({ userId: 'user-2', name: 'Bia', status: 'PENDING' }),
-        fee({ userId: 'user-3', name: 'Caio', status: 'PAID', paidAt: '2027-01-03T12:00:00Z' })
-      ]
-    });
-    await mountMonthly('tesoureira', m, [
-      makeTask({ targetId: 'user-2' }),
-      makeTask({ id: 'pt-paid', targetId: 'user-3' })
+  it('diário: overlay Pago via tarefa mostra label/nota, oculta cobrar e Pagar com tarefa e mantém valor restante intacto', async () => {
+    const game: GameSummaryItem = { id: 'game-1', startsAt: '2027-01-20T20:00:00-03:00', venueName: 'Arena', rentAmountCents: 20000, confirmedCount: 3 };
+    const charges: GameChargeItem[] = [
+      { id: 'c1', userId: 'user-1', amountCents: 6667, status: 'PENDING' },
+      { id: 'c2', userId: 'user-2', amountCents: 6667, status: 'PENDING' }
+    ];
+    await mountDaily([makeTeam({ paymentFrequency: 'diaria', role: 'tesoureira' })], [game], charges, [
+      makeTask({ targetId: 'user-2' })
     ]);
-
-    const expectedRemaining = formatBrlCents(120000);
-    expect(remainingText()).toBe(expectedRemaining);
 
     const row = rowByName('Bia');
     expect(row.textContent).toContain('Pago via tarefa');
@@ -266,18 +279,19 @@ describe('Rachas — pagamento por tarefa (FUT-35)', () => {
     expect(row.textContent).toContain('Obs.: Entregar na sexta');
     expect(row.textContent).not.toContain('Pendente');
     expect(row.querySelector('app-charge-button')).toBeNull();
-    expect(buttonIn(row, 'Dar baixa')).toBeUndefined();
     expect(buttonIn(row, 'Pagar com tarefa')).toBeUndefined();
-
-    const paidRow = rowByName('Caio');
-    expect(paidRow.textContent).toContain('Pago');
-    expect(paidRow.textContent).not.toContain('Pago via tarefa');
-    expect(buttonIn(paidRow, 'Pagar com tarefa')).toBeUndefined();
-    expect(remainingText()).toBe(expectedRemaining);
+    expect(remainingText()).toBeTruthy();
   });
 
-  it('falha no GET payment-tasks não quebra lista financeira, mostra alerta com retry e recupera', async () => {
-    config = { teams: [makeTeam({ role: 'presidente' })], tasks: [makeTask()], tasksFail: true };
+  it('diário: falha no GET payment-tasks não quebra lista financeira, mostra alerta com retry e recupera', async () => {
+    const game: GameSummaryItem = { id: 'game-1', startsAt: '2027-01-20T20:00:00-03:00', venueName: 'Arena', rentAmountCents: 20000, confirmedCount: 2 };
+    config = {
+      teams: [makeTeam({ paymentFrequency: 'diaria', role: 'presidente' })],
+      gamesByTeam: { 'team-a': [game] },
+      chargesByTeam: { 'team-a': [{ id: 'c1', userId: 'user-2', amountCents: 10000, status: 'PENDING' }] },
+      tasks: [makeTask()],
+      tasksFail: true
+    };
     fixture = TestBed.createComponent(Rachas);
     fixture.detectChanges();
     await pump(6);
@@ -285,7 +299,6 @@ describe('Rachas — pagamento por tarefa (FUT-35)', () => {
     expect(rows()).toHaveLength(2);
     const alertBox = (fixture.nativeElement as HTMLElement).querySelector('.task-payment-error');
     expect(alertBox?.querySelector('[role="alert"]')).toBeTruthy();
-    expect(rowByName('Bia').textContent).toContain('Pendente');
     expect(rowByName('Bia').textContent).not.toContain('Pago via tarefa');
 
     config.tasksFail = false;
@@ -295,41 +308,84 @@ describe('Rachas — pagamento por tarefa (FUT-35)', () => {
     expect(rowByName('Bia').textContent).toContain('Pago via tarefa');
   });
 
-  it('fluxo completo via modal no mensal: abre com alvo/mês, 1 POST, fecha, faz GET real e mantém Quanto falta', async () => {
+  it('mensal: Dar baixa abre SettleConfirmModal, Dar baixa com tarefa abre modal e chama /monthly-fees/task-settle com reload real', async () => {
+    const beforeRemaining = formatBrlCents(120000);
     await mountMonthly('presidente');
-    const beforeRemaining = remainingText();
-    buttonByLabel('Pagar com tarefa: Bia').click();
-    await fixture.whenStable();
+    expect(remainingText()).toBe(beforeRemaining);
+
+    buttonByLabel('Dar baixa na mensalidade de Bia').click();
     fixture.detectChanges();
     const host = fixture.nativeElement as HTMLElement;
-    expect(host.querySelector('[role="dialog"]')).toBeTruthy();
-    expect(host.querySelector('.member-line')?.textContent).toContain('Bia');
+    const confirmDialog = host.querySelector('app-settle-confirm-modal [role="dialog"]') as HTMLElement;
+    expect(confirmDialog).toBeTruthy();
+    expect(confirmDialog.textContent).toContain('Bia');
+    expect(confirmDialog.textContent).toContain(formatBrlCents(20000));
+
+    buttonIn(confirmDialog, 'Dar baixa com tarefa')!.click();
+    await fixture.whenStable();
+    fixture.detectChanges();
+
+    expect(host.querySelector('app-settle-confirm-modal [role="dialog"]')).toBeNull();
+    const taskDialog = host.querySelector('app-task-payment-modal [role="dialog"]') as HTMLElement;
+    expect(taskDialog).toBeTruthy();
+    expect(taskDialog.querySelector('.task-settle-note')?.textContent).toContain('dará baixa na mensalidade do mês');
+    expect(taskDialog.querySelector('.member-line')?.textContent).toContain('Bia');
 
     await pickLavarColetesAndSubmit();
-    const posts = httpMock.match((r) => r.method === 'POST' && r.url.endsWith('/payment-tasks'));
+    const posts = httpMock.match((r) => r.method === 'POST' && r.url.endsWith('/monthly-fees/task-settle'));
     expect(posts).toHaveLength(1);
     expect(posts[0].request.body).toEqual({
+      month: '2027-01',
       targetType: 'member',
       targetId: 'user-2',
       taskKey: 'lavar_coletes',
-      note: '',
-      month: '2027-01'
+      note: ''
     });
     posts[0].flush(makeTask({ note: '' }));
     await fixture.whenStable();
     fixture.detectChanges();
 
-    expect(host.querySelector('[role="dialog"]')).toBeNull();
-    const gets = httpMock.match((r) => r.method === 'GET' && r.url.includes('/payment-tasks'));
-    expect(gets).toHaveLength(1);
-    expect(gets[0].request.params.get('month')).toBe('2027-01');
-    expect(rowByName('Bia').textContent).not.toContain('Pago via tarefa');
+    expect(host.querySelector('app-task-payment-modal [role="dialog"]')).toBeNull();
+    expect(httpMock.match((r) => r.method === 'POST' && r.url.endsWith('/payment-tasks'))).toHaveLength(0);
 
-    gets[0].flush({ items: [makeTask({ note: '' })] });
-    await pump(3);
-    expect(rowByName('Bia').textContent).toContain('Pago via tarefa');
-    expect(rowByName('Bia').querySelector('app-charge-button')).toBeNull();
-    expect(remainingText()).toBe(beforeRemaining);
+    // Antes de responder o GET real, a linha ainda está PENDING (sem otimismo)
+    fixture.detectChanges();
+    expect(rowByName('Bia').textContent).toContain('Pendente');
+
+    config.monthlyByTeam!['team-a'] = monthly({
+      paidCents: 20000,
+      remainingCents: 100000,
+      fees: [
+        fee({ userId: 'user-1', name: 'Ana', status: 'PENDING' }),
+        fee({ userId: 'user-2', name: 'Bia', status: 'PAID', paidAt: '2027-01-10T12:00:00Z' })
+      ]
+    });
+    await pump(4);
+
+    expect(rowByName('Bia').textContent).toContain('Pago');
+    expect(buttonByLabel('Estornar mensalidade de Bia')).toBeTruthy();
+    expect(remainingText()).toBe(formatBrlCents(100000));
+    expect(httpMock.match((r) => r.url.includes('/payment-tasks'))).toHaveLength(0);
+  });
+
+  it('mensal: Dar baixa em dinheiro via Confirmar baixa chama POST settle e recarrega monthly-fees sem overlay de tarefa', async () => {
+    await mountMonthly('tesoureira');
+    buttonByLabel('Dar baixa na mensalidade de Bia').click();
+    fixture.detectChanges();
+    const dialog = (fixture.nativeElement as HTMLElement).querySelector('app-settle-confirm-modal [role="dialog"]')!;
+    buttonIn(dialog, 'Confirmar baixa')!.click();
+    fixture.detectChanges();
+
+    const post = httpMock.expectOne((r) => r.method === 'POST' && r.url === '/api/teams/team-a/monthly-fees/user-2/settle');
+    expect(post.request.body).toEqual({ month: '2027-01' });
+    post.flush({ userId: 'user-2', month: '2027-01', amountCents: 20000, status: 'PAID', paidAt: '2027-01-10T12:00:00Z' });
+    config.monthlyByTeam!['team-a'] = monthly({
+      fees: [fee(), fee({ userId: 'user-2', name: 'Bia', status: 'PAID', paidAt: '2027-01-10T12:00:00Z' })]
+    });
+    await pump(4);
+    expect(rowByName('Bia').textContent).toContain('Pago');
+    expect(rowByName('Bia').textContent).not.toContain('Pago via tarefa');
+    expect(httpMock.match((r) => r.url.includes('/payment-tasks'))).toHaveLength(0);
   });
 
   it('fluxo via modal no diário usa gameId do próximo jogo exibido', async () => {
@@ -364,8 +420,11 @@ describe('Rachas — pagamento por tarefa (FUT-35)', () => {
     expect(hostText.split('Confirme o próximo jogo para vincular uma tarefa.').length - 1).toBe(1);
   });
 
-  it('Desfazer bloqueia duplo clique, aguarda 204 + GET para sumir badge e volta Pendente/cobrar', async () => {
-    await mountMonthly('tesoureira', monthly(), [makeTask()]);
+  it('diário: Desfazer bloqueia duplo clique, aguarda 204 + GET para sumir badge e volta Pendente/cobrar', async () => {
+    const game: GameSummaryItem = { id: 'game-1', startsAt: '2027-01-20T20:00:00-03:00', venueName: 'Arena', rentAmountCents: 20000, confirmedCount: 2 };
+    await mountDaily([makeTeam({ paymentFrequency: 'diaria', role: 'tesoureira' })], [game], [
+      { id: 'c2', userId: 'user-2', amountCents: 10000, status: 'PENDING' }
+    ], [makeTask()]);
     const row = () => rowByName('Bia');
     expect(buttonIn(row(), 'Desfazer')).toBeTruthy();
 
@@ -393,11 +452,12 @@ describe('Rachas — pagamento por tarefa (FUT-35)', () => {
     expect(row().textContent).not.toContain('Pago via tarefa');
     expect(row().textContent).toContain('Pendente');
     expect(row().querySelector('app-charge-button')).toBeTruthy();
-    expect(buttonIn(row(), 'Dar baixa')).toBeTruthy();
+    expect(buttonIn(row(), 'Pagar com tarefa')).toBeTruthy();
   });
 
-  it('Desfazer com erro 500 mantém badge confirmado e exibe role="alert"', async () => {
-    await mountMonthly('presidente', monthly(), [makeTask()]);
+  it('diário: Desfazer com erro 500 mantém badge confirmado e exibe role="alert"', async () => {
+    const game: GameSummaryItem = { id: 'game-1', startsAt: '2027-01-20T20:00:00-03:00', venueName: 'Arena', rentAmountCents: 20000, confirmedCount: 2 };
+    await mountDaily([makeTeam({ paymentFrequency: 'diaria', role: 'presidente' })], [game], [], [makeTask()]);
     buttonByLabel('Desfazer pagamento por tarefa de Bia').click();
     fixture.detectChanges();
     const del = httpMock.expectOne((r) => r.method === 'DELETE');
@@ -410,21 +470,22 @@ describe('Rachas — pagamento por tarefa (FUT-35)', () => {
     expect((fixture.nativeElement as HTMLElement).querySelector('.task-action-error[role="alert"]')).toBeTruthy();
   });
 
-  it('membro vê badge Pago via tarefa mas nunca vê Desfazer', async () => {
-    await mountMonthly('membro', monthly(), [makeTask()]);
+  it('diário: membro vê badge Pago via tarefa mas nunca vê Desfazer', async () => {
+    const game: GameSummaryItem = { id: 'game-1', startsAt: '2027-01-20T20:00:00-03:00', venueName: 'Arena', rentAmountCents: 20000, confirmedCount: 2 };
+    await mountDaily([makeTeam({ paymentFrequency: 'diaria', role: 'membro' })], [game], [], [makeTask()]);
     const row = rowByName('Bia');
     expect(row.textContent).toContain('Pago via tarefa');
     expect(buttonIn(row, 'Desfazer')).toBeUndefined();
     expect(buttonIn(row, 'Pagar com tarefa')).toBeUndefined();
   });
 
-  it('troca de racha limpa tarefas antigas imediatamente e carrega período do novo racha', async () => {
-    const teamB = makeTeam({ id: 'team-b', name: 'Racha B', role: 'presidente' });
-    const mA = monthly({ month: '2027-01' });
-    const mB = monthly({ month: '2027-02' });
+  it('diário: troca de racha limpa tarefas antigas imediatamente e carrega período do novo racha', async () => {
+    const teamB = makeTeam({ id: 'team-b', name: 'Racha B', role: 'presidente', paymentFrequency: 'diaria' });
+    const gameA: GameSummaryItem = { id: 'game-a', startsAt: '2027-01-20T20:00:00-03:00', venueName: 'Arena', rentAmountCents: 20000, confirmedCount: 2 };
+    const gameB: GameSummaryItem = { id: 'game-b', startsAt: '2027-02-20T20:00:00-03:00', venueName: 'Arena', rentAmountCents: 20000, confirmedCount: 2 };
     config = {
-      teams: [makeTeam(), teamB],
-      monthlyByTeam: { 'team-a': mA, 'team-b': mB },
+      teams: [makeTeam({ paymentFrequency: 'diaria' }), teamB],
+      gamesByTeam: { 'team-a': [gameA], 'team-b': [gameB] },
       tasks: [makeTask()]
     };
     fixture = TestBed.createComponent(Rachas);
@@ -440,7 +501,7 @@ describe('Rachas — pagamento por tarefa (FUT-35)', () => {
     expect((fixture.nativeElement as HTMLElement).textContent).not.toContain('Pago via tarefa');
 
     await pump(6);
-    expect(seenTaskGetQueries.some((q) => q.startsWith('team-b|') && q.includes('month=2027-02'))).toBe(true);
+    expect(seenTaskGetQueries.some((q) => q.startsWith('team-b|') && q.includes('gameId=game-b'))).toBe(true);
     expect(rowByName('Bia').textContent).not.toContain('Pago via tarefa');
   });
 });

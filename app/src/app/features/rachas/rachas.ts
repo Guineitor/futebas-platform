@@ -8,7 +8,11 @@ import { TeamContext } from '../../core/team/team-context';
 import { Role, Team } from '../../core/team/team.model';
 import { ChargeButton } from './charge-button/charge-button';
 import { CreateRachaForm } from './create-racha-form/create-racha-form';
+import { ExternalMemberModal } from './external-modal/external-member-modal';
+import { MembersTable } from './members-table/members-table';
+import { MemberTableRow } from './members-table/members-table.model';
 import { RachaDetail } from './racha-detail/racha-detail';
+import { SettleConfirmModal } from './settle-modal/settle-modal';
 import { buildExternalInviteMessage, buildInviteWhatsappUrl } from './racha-detail/invite-message';
 import { RachaSummaryApiService } from './summary/racha-summary-api.service';
 import { mapExternalDailyRow, mapMonthlyFeeRow } from './summary/racha-rows';
@@ -68,7 +72,18 @@ function statusForUser(userId: string, charges: GameChargeItem[]): PaymentStatus
 
 @Component({
   selector: 'app-rachas',
-  imports: [FormField, CreateRachaForm, ChargeButton, RachaDetail, LucideUserPlus, TaskPaymentModal, VenueSummaryCard],
+  imports: [
+    FormField,
+    CreateRachaForm,
+    ChargeButton,
+    RachaDetail,
+    LucideUserPlus,
+    TaskPaymentModal,
+    VenueSummaryCard,
+    MembersTable,
+    ExternalMemberModal,
+    SettleConfirmModal
+  ],
   templateUrl: './rachas.html',
   styleUrl: './rachas.css'
 })
@@ -150,6 +165,51 @@ export class Rachas implements OnInit {
     this.summaryResource.hasValue() ? this.summaryResource.value() : undefined
   );
   protected readonly members = computed(() => this.summary()?.members ?? []);
+  protected readonly isMensalMode = computed(() => this.summary()?.mode === 'mensal');
+  protected readonly externalModalOpen = signal(false);
+  protected readonly settleModalTarget = signal<RachaMemberSummary | null>(null);
+  private readonly rowActionBusyState = signal<string | null>(null);
+
+  protected readonly monthlyTableRows = computed<MemberTableRow[]>(() => {
+    if (this.summary()?.mode !== 'mensal') return [];
+    return this.members().map((row) => {
+      const isExternal = row.isExternal === true;
+      const rowKey = row.rowKey ?? (isExternal ? `ext:${row.externalId ?? ''}` : `user:${row.userId}`);
+      return {
+        rowKey,
+        targetType: isExternal ? 'external' : 'member',
+        targetId: isExternal ? row.externalId || row.userId : row.userId,
+        userId: row.userId,
+        externalId: row.externalId ?? null,
+        name: row.name,
+        isExternal,
+        roleLabel: isExternal ? 'Externo' : roleLabel(row.role),
+        roleValue: isExternal ? undefined : row.role,
+        amountCents: row.amountCents ?? row.paymentAmountCents ?? null,
+        paymentStatus: row.paymentStatus ?? null,
+        taskLabel: null,
+        note: null,
+        hasBall: row.hasBall ?? false
+      };
+    });
+  });
+
+  protected readonly busyTableRowKey = computed<string | null>(() => {
+    const actionKey = this.rowActionBusyState();
+    if (actionKey) return actionKey;
+    const lockKey = this.settlingUserId();
+    if (lockKey) {
+      return (
+        this.monthlyTableRows().find(
+          (row) => row.rowKey === lockKey || row.targetId === lockKey || row.externalId === lockKey
+        )?.rowKey ?? lockKey
+      );
+    }
+    const roleUserId = this.updatingRoleUserId();
+    if (roleUserId) return `user:${roleUserId}`;
+    return null;
+  });
+
   protected readonly pagedMembers = computed(() => {
     const start = (this.page() - 1) * PAGE_SIZE;
     return this.members().slice(start, start + PAGE_SIZE);
@@ -222,6 +282,11 @@ export class Rachas implements OnInit {
 
   protected onTaskSaved(_item: PaymentTaskItem): void {
     this.activeTaskTarget.set(null);
+    if (this.summary()?.mode === 'mensal') {
+      this.taskPeriodState.set(null);
+      this.summaryResource.reload();
+      return;
+    }
     this.retryPaymentTasks();
   }
 
@@ -281,7 +346,7 @@ export class Rachas implements OnInit {
         this.summaryApi.getMonthlyFees(teamId, current.month ?? undefined)
       );
       this.summaryResource.set(this.mapMonthlySummary(monthly));
-      this.startPaymentTasksLoad(teamId, { month: monthly.month });
+      this.settleErrorState.set('');
     } catch (err) {
       this.settleErrorState.set(apiErrorMessage(err, 'Não foi possível dar baixa. Tente novamente.'));
     } finally {
@@ -308,7 +373,7 @@ export class Rachas implements OnInit {
       await firstValueFrom(request);
       const monthly = await firstValueFrom(this.summaryApi.getMonthlyFees(teamId, month));
       this.summaryResource.set(this.mapMonthlySummary(monthly));
-      this.startPaymentTasksLoad(teamId, { month: monthly.month });
+      this.settleErrorState.set('');
     } catch (err) {
       this.settleErrorState.set(this.reverseErrorMessage(err));
     } finally {
@@ -328,14 +393,110 @@ export class Rachas implements OnInit {
 
   protected async onRoleChange(member: RachaMemberSummary, event: Event): Promise<void> {
     const select = event.target as HTMLSelectElement;
-    const nextRole = select.value as Role;
+    await this.updateMemberRoleByValue(member, select.value as Role, select);
+  }
+
+  protected openSettleModalFor(row: MemberTableRow): void {
+    if (!this.canSettleMonthly() || this.isLockedTeam()) return;
+    const member = this.findSummaryForTableRow(row);
+    if (!member || member.paymentStatus !== 'PENDING') return;
+    this.settleModalTarget.set(member);
+  }
+
+  protected async confirmMoneyFromModal(): Promise<void> {
+    const target = this.settleModalTarget();
+    if (!target) return;
+    await this.settleMonthly(target);
+    if (!this.settleError()) this.settleModalTarget.set(null);
+  }
+
+  protected startTaskFromModal(): void {
+    const target = this.settleModalTarget();
+    if (!target || !this.canSettleMonthly()) return;
+    this.taskActionError.set('');
+    this.taskPeriodState.set({ month: this.summary()?.month ?? '' });
+    this.activeTaskTarget.set({
+      rowName: target.name,
+      targetType: target.isExternal ? 'external' : 'member',
+      targetId: target.isExternal ? target.externalId || target.userId : target.userId
+    });
+    this.settleModalTarget.set(null);
+  }
+
+  protected onTableReverse(row: MemberTableRow): void {
+    const member = this.findSummaryForTableRow(row);
+    if (member) void this.reverseMonthlyRow(member);
+  }
+
+  protected async onTableToggleBall(row: MemberTableRow): Promise<void> {
+    const teamId = this.teamContext.activeTeamId();
+    if (!teamId || !this.canEditBall() || this.isLockedTeam() || this.rowActionBusyState() || !row.targetId) return;
+    this.rowActionBusyState.set(row.rowKey);
+    this.settleErrorState.set('');
+    try {
+      await firstValueFrom(
+        this.summaryApi.setBallFlag(teamId, {
+          targetType: row.targetType,
+          targetId: row.targetId,
+          hasBall: !row.hasBall
+        })
+      );
+      this.summaryResource.reload();
+    } catch (err) {
+      this.settleErrorState.set(apiErrorMessage(err, 'Não foi possível atualizar a bola. Tente novamente.'));
+    } finally {
+      this.rowActionBusyState.set(null);
+    }
+  }
+
+  protected onExternalSaved(): void {
+    this.externalModalOpen.set(false);
+    this.summaryResource.reload();
+  }
+
+  protected async onTableRemoveExternal(row: MemberTableRow): Promise<void> {
+    const teamId = this.teamContext.activeTeamId();
+    const externalId = row.externalId || row.targetId;
+    if (!teamId || !row.isExternal || this.isLockedTeam() || this.rowActionBusyState() || !externalId) return;
+    this.rowActionBusyState.set(row.rowKey);
+    this.roleErrorState.set('');
+    try {
+      await firstValueFrom(this.summaryApi.removeExternal(teamId, externalId));
+      this.summaryResource.reload();
+    } catch (err) {
+      this.roleErrorState.set(apiErrorMessage(err, 'Não foi possível remover a pessoa externa.'));
+    } finally {
+      this.rowActionBusyState.set(null);
+    }
+  }
+
+  protected onTableRoleChange(event: { row: MemberTableRow; role: Role }): void {
+    const member = this.findSummaryForTableRow(event.row);
+    if (member) void this.updateMemberRoleByValue(member, event.role);
+  }
+
+  private findSummaryForTableRow(row: MemberTableRow): RachaMemberSummary | undefined {
+    return this.members().find(
+      (member) =>
+        (member.rowKey !== undefined && member.rowKey === row.rowKey) ||
+        (row.isExternal
+          ? Boolean(member.isExternal) && (member.externalId || member.userId) === row.targetId
+          : !member.isExternal && member.userId === row.targetId)
+    );
+  }
+
+  private async updateMemberRoleByValue(
+    member: RachaMemberSummary,
+    nextRole: Role,
+    select?: HTMLSelectElement
+  ): Promise<void> {
     const teamId = this.teamContext.activeTeamId();
     if (!teamId || member.isExternal || nextRole === member.role) {
-      select.value = member.role;
+      if (select) select.value = member.role;
       return;
     }
     if (!this.roleOptions.includes(nextRole) || this.updatingRoleUserId() !== null) {
-      select.value = member.role;
+      if (select) select.value = member.role;
       return;
     }
     this.updatingRoleUserIdState.set(member.userId);
@@ -356,7 +517,7 @@ export class Rachas implements OnInit {
       this.successMessage.set(`Papel de ${member.name} atualizado para ${roleLabel(nextRole)}.`);
       void this.teamContext.loadTeams();
     } catch (err) {
-      select.value = member.role;
+      if (select) select.value = member.role;
       this.roleErrorState.set(this.roleChangeErrorMessage(err));
     } finally {
       this.updatingRoleUserIdState.set(null);
@@ -411,9 +572,15 @@ export class Rachas implements OnInit {
     this.taskActionError.set('');
     this.taskPeriodState.set(null);
     if (request.mode === 'mensal') {
-      const monthly = await firstValueFrom(this.summaryApi.getMonthlyFees(request.teamId));
-      this.startPaymentTasksLoad(request.teamId, { month: monthly.month });
-      return this.mapMonthlySummary(monthly);
+      const [monthly, members, externals] = await Promise.all([
+        firstValueFrom(this.summaryApi.getMonthlyFees(request.teamId)),
+        firstValueFrom(this.summaryApi.listMembers(request.teamId)),
+        firstValueFrom(this.summaryApi.listExternals(request.teamId))
+      ]);
+      const activeExternals = externals.filter((external) => external.active !== false);
+      const ballByUserId = new Map(members.map((member) => [member.userId, member.hasBall ?? false]));
+      const ballByExternalId = new Map(activeExternals.map((external) => [external.id, external.hasBall ?? false]));
+      return this.mapMonthlySummary(monthly, ballByUserId, ballByExternalId);
     }
     const [games, members, externals] = await Promise.all([
       firstValueFrom(this.summaryApi.listUpcomingGames(request.teamId)),
@@ -506,8 +673,13 @@ export class Rachas implements OnInit {
     };
   }
 
-  private mapMonthlySummary(summary: MonthlyFeesSummaryResponse): RachaSummaryViewModel {
+  private mapMonthlySummary(
+    summary: MonthlyFeesSummaryResponse,
+    ballByUserId?: Map<string, boolean>,
+    ballByExternalId?: Map<string, boolean>
+  ): RachaSummaryViewModel {
     const hasAdjustment = new Set(summary.fees.map((fee) => fee.amountCents)).size > 1;
+    const prevBall = new Map((this.summary()?.members ?? []).map((member) => [member.rowKey, member.hasBall ?? false]));
     return {
       mode: 'mensal',
       nextGameDateLabel: null,
@@ -523,7 +695,14 @@ export class Rachas implements OnInit {
       perMemberIsEstimate: false,
       perMemberNote: hasAdjustment ? CENT_ADJUSTMENT_NOTE : '',
       remainingCents: summary.remainingCents,
-      members: summary.fees.map(mapMonthlyFeeRow)
+      members: summary.fees.map((fee) => {
+        const row = mapMonthlyFeeRow(fee);
+        const externalId = row.externalId || '';
+        const hasBall = row.isExternal
+          ? (ballByExternalId?.get(externalId) ?? prevBall.get(row.rowKey) ?? false)
+          : (ballByUserId?.get(row.userId) ?? prevBall.get(row.rowKey) ?? false);
+        return { ...row, hasBall };
+      })
     };
   }
 }

@@ -43,12 +43,14 @@ export interface RachaMemberSummary {
   targetType?: 'member' | 'external';
   externalId?: string;
   isExternal?: boolean;
+  hasBall?: boolean;
 }
 
 export interface ExternalParticipantItem {
   id: string;
   nickname: string;
   active?: boolean;
+  hasBall?: boolean;
 }
 
 export interface ExternalsListResponse {
@@ -60,6 +62,7 @@ export interface MemberSummaryResponse {
     userId: string;
     name: string;
     role: MemberRole;
+    hasBall?: boolean;
   }[];
 }
 
