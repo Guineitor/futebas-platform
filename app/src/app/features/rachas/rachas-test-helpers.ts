@@ -1,13 +1,15 @@
 import { HttpTestingController } from '@angular/common/http/testing';
 import { MonthlyFeesSummaryResponse } from './summary/summary.model';
+import { PaymentTaskItem } from './task-payment/task-payment.model';
 
 export interface MonthlyHttpMockOptions {
   monthly: MonthlyFeesSummaryResponse;
   members?: unknown[];
   externals?: unknown[];
+  paymentTasks?: PaymentTaskItem[];
 }
 
-/** Responde os GETs auxiliares do resumo mensal (monthly-fees, members, externals e venue-accounts). */
+/** Responde os GETs auxiliares do resumo mensal (monthly-fees, members, externals, payment-tasks e venue-accounts). */
 export function flushMonthlyAuxGets(
   httpMock: HttpTestingController,
   options: MonthlyHttpMockOptions
@@ -17,6 +19,7 @@ export function flushMonthlyAuxGets(
     if (url.endsWith('/monthly-fees')) req.flush(options.monthly);
     else if (url.endsWith('/members')) req.flush({ members: options.members ?? [] });
     else if (url.endsWith('/externals')) req.flush({ externals: options.externals ?? [] });
+    else if (url.includes('/payment-tasks')) req.flush({ items: options.paymentTasks ?? [] });
     else if (url.endsWith('/venue-accounts')) req.flush({ accounts: [], highlight: null, overdueCount: 0 });
   }
 }

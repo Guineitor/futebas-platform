@@ -175,6 +175,7 @@ export class Rachas implements OnInit {
     return this.members().map((row) => {
       const isExternal = row.isExternal === true;
       const rowKey = row.rowKey ?? (isExternal ? `ext:${row.externalId ?? ''}` : `user:${row.userId}`);
+      const task = paymentTaskForRow(row, this.paymentTasks());
       return {
         rowKey,
         targetType: isExternal ? 'external' : 'member',
@@ -187,8 +188,8 @@ export class Rachas implements OnInit {
         roleValue: isExternal ? undefined : row.role,
         amountCents: row.amountCents ?? row.paymentAmountCents ?? null,
         paymentStatus: row.paymentStatus ?? null,
-        taskLabel: null,
-        note: null,
+        taskLabel: task?.taskLabel ?? null,
+        note: task?.note?.trim() || null,
         hasBall: row.hasBall ?? false
       };
     });
@@ -346,6 +347,7 @@ export class Rachas implements OnInit {
         this.summaryApi.getMonthlyFees(teamId, current.month ?? undefined)
       );
       this.summaryResource.set(this.mapMonthlySummary(monthly));
+      this.startPaymentTasksLoad(teamId, { month: monthly.month });
       this.settleErrorState.set('');
     } catch (err) {
       this.settleErrorState.set(apiErrorMessage(err, 'Não foi possível dar baixa. Tente novamente.'));
@@ -373,6 +375,7 @@ export class Rachas implements OnInit {
       await firstValueFrom(request);
       const monthly = await firstValueFrom(this.summaryApi.getMonthlyFees(teamId, month));
       this.summaryResource.set(this.mapMonthlySummary(monthly));
+      this.startPaymentTasksLoad(teamId, { month: monthly.month });
       this.settleErrorState.set('');
     } catch (err) {
       this.settleErrorState.set(this.reverseErrorMessage(err));
@@ -580,7 +583,9 @@ export class Rachas implements OnInit {
       const activeExternals = externals.filter((external) => external.active !== false);
       const ballByUserId = new Map(members.map((member) => [member.userId, member.hasBall ?? false]));
       const ballByExternalId = new Map(activeExternals.map((external) => [external.id, external.hasBall ?? false]));
-      return this.mapMonthlySummary(monthly, ballByUserId, ballByExternalId);
+      const mapped = this.mapMonthlySummary(monthly, ballByUserId, ballByExternalId);
+      this.startPaymentTasksLoad(request.teamId, { month: monthly.month });
+      return mapped;
     }
     const [games, members, externals] = await Promise.all([
       firstValueFrom(this.summaryApi.listUpcomingGames(request.teamId)),
