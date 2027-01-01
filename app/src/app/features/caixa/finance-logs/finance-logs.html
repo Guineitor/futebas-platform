@@ -1,0 +1,30 @@
+<section class="finance-logs-section" aria-labelledby="finance-logs-title">
+  <h3 id="finance-logs-title">Histórico de alterações financeiras</h3>
+  <p class="logs-subtitle">Registro imutável das últimas movimentações de auditoria.</p>
+
+  @if (resource.isLoading() && logs().length === 0) {
+    <p class="logs-loading" role="status">Carregando histórico...</p>
+  } @else if (resource.error()) {
+    <p class="logs-error" role="alert">Não foi possível carregar o histórico financeiro.</p>
+  } @else if (logs().length === 0) {
+    <p class="logs-empty">Nenhuma alteração registrada até o momento.</p>
+  } @else {
+    <ul class="finance-logs-list">
+      @for (log of logs(); track log.id) {
+        <li class="finance-log-item">
+          <div class="log-meta">
+            <time class="log-date" [attr.datetime]="log.createdAt">{{ formatLogDate(log.createdAt) }}</time>
+            <span class="log-actor">por {{ log.actorUsername || 'usuário não identificado' }}</span>
+          </div>
+          <p class="log-description">{{ describeAction(log) }}</p>
+          @if (log.note) {
+            <p class="log-note">{{ log.note }}</p>
+          }
+          @if (log.appliedCurrentCompetence) {
+            <span class="applied-current-badge">Aplicado à competência atual{{ log.referenceMonth ? ' (' + log.referenceMonth + ')' : '' }}</span>
+          }
+        </li>
+      }
+    </ul>
+  }
+</section>
