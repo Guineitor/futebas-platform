@@ -8,6 +8,7 @@ import { Rachas } from './rachas';
 import { formatBrlCents } from './summary/summary-calc';
 import { GameChargeItem, GameSummaryItem, MonthlyFeeSummaryItem, MonthlyFeesSummaryResponse } from './summary/summary.model';
 import { VenueMonthlyAccount } from './venue-summary/venue-summary.model';
+import { buttonByAriaLabel, tableRowByName } from './rachas-test-helpers';
 
 function makeTeam(overrides: Partial<Team> = {}): Team {
   return {
@@ -165,14 +166,25 @@ describe('Rachas — Home mensal Lote 6 (FUT-50)', () => {
   }
 
   function rowByName(name: string): HTMLElement {
+    if (host().querySelector('app-members-table')) return tableRowByName(host(), name);
     const row = Array.from(host().querySelectorAll<HTMLElement>('.members-list li'))
       .find((item) => item.querySelector('.member-name-row strong')?.textContent?.trim() === name);
     if (!row) throw new Error(`Linha não encontrada: ${name}`);
     return row;
   }
 
+  function settleBtn(name: string): HTMLButtonElement | null {
+    return rowByName(name).querySelector<HTMLButtonElement>(`button[aria-label="Dar baixa na mensalidade de ${name}"]`);
+  }
+
+  function reverseBtn(name: string): HTMLButtonElement | null {
+    return rowByName(name).querySelector<HTMLButtonElement>(`button[aria-label="Estornar mensalidade de ${name}"]`);
+  }
+
   function allRowMoneyButtons(): HTMLButtonElement[] {
-    return Array.from(host().querySelectorAll<HTMLButtonElement>('.settle-monthly-btn, .reverse-monthly-btn'));
+    return Array.from(host().querySelectorAll<HTMLButtonElement>(
+      'app-members-table button[aria-label^="Dar baixa na mensalidade de"], app-members-table button[aria-label^="Estornar mensalidade de"]'
+    ));
   }
 
   async function waitForReloadGet(): Promise<TestRequest> {
@@ -267,18 +279,18 @@ describe('Rachas — Home mensal Lote 6 (FUT-50)', () => {
         ])
       });
 
-      expect(rowByName('Ana').querySelector('.settle-monthly-btn')?.textContent?.trim()).toBe('Dar baixa');
-      expect(rowByName('Externo Pendente').querySelector('.settle-monthly-btn')?.textContent?.trim()).toBe('Dar baixa');
-      expect(rowByName('Ana').querySelector('.reverse-monthly-btn')).toBeNull();
-      expect(rowByName('Externo Pendente').querySelector('.reverse-monthly-btn')).toBeNull();
+      expect(settleBtn('Ana')).not.toBeNull();
+      expect(settleBtn('Externo Pendente')).not.toBeNull();
+      expect(reverseBtn('Ana')).toBeNull();
+      expect(reverseBtn('Externo Pendente')).toBeNull();
 
-      expect(rowByName('Bia').querySelector('.reverse-monthly-btn')?.textContent?.trim()).toBe('Estornar');
-      expect(rowByName('Externo Pago').querySelector('.reverse-monthly-btn')?.textContent?.trim()).toBe('Estornar');
-      expect(rowByName('Bia').querySelector('.settle-monthly-btn')).toBeNull();
-      expect(rowByName('Externo Pago').querySelector('.settle-monthly-btn')).toBeNull();
+      expect(reverseBtn('Bia')).not.toBeNull();
+      expect(reverseBtn('Externo Pago')).not.toBeNull();
+      expect(settleBtn('Bia')).toBeNull();
+      expect(settleBtn('Externo Pago')).toBeNull();
 
       for (const name of ['Ana', 'Externo Pendente', 'Bia', 'Externo Pago']) {
-        expect(rowByName(name).querySelector('.member-amount')?.textContent?.trim()).toBe(formatBrlCents(15000));
+        expect(rowByName(name).querySelector('.amount-cell')?.textContent?.trim()).toBe(formatBrlCents(15000));
       }
     });
   }
@@ -291,18 +303,18 @@ describe('Rachas — Home mensal Lote 6 (FUT-50)', () => {
         fee({ userId: 'user-2', name: 'Bia', status: 'PAID' })
       ])
     });
-    expect(host().querySelectorAll('.settle-monthly-btn')).toHaveLength(0);
-    expect(host().querySelectorAll('.reverse-monthly-btn')).toHaveLength(0);
+    expect(allRowMoneyButtons()).toHaveLength(0);
+    expect(host().querySelectorAll('app-members-table .action-icon-btn[data-action="settle"], app-members-table .action-icon-btn[data-action="reverse"]')).toHaveLength(0);
   });
 
-  it('Estornar de membro chama /reverse, mantém todos os botões travados até GET de recarga concluir e volta Dar baixa', async () => {
+  it('Estornar de membro chama /reverse, trava a linha até GET de recarga concluir e volta Dar baixa', async () => {
     const initialFees = [fee({ userId: 'user-ana', name: 'Ana', status: 'PAID' }), fee({ userId: 'user-bia', name: 'Bia', status: 'PENDING' })];
     const config: MountConfig = { team: makeTeam({ role: 'tesoureira' }), monthly: monthlyResponse(initialFees) };
     await mount(config);
 
-    const reverseBtn = rowByName('Ana').querySelector<HTMLButtonElement>('.reverse-monthly-btn')!;
-    expect(reverseBtn.getAttribute('aria-label')).toBe('Estornar mensalidade de Ana');
-    reverseBtn.click();
+    const anaReverse = reverseBtn('Ana')!;
+    expect(anaReverse.getAttribute('aria-label')).toBe('Estornar mensalidade de Ana');
+    anaReverse.click();
     fixture.detectChanges();
 
     const post = httpMock.expectOne((r) => r.method === 'POST' && r.url === '/api/teams/team-a/monthly-fees/user-ana/reverse');
@@ -311,9 +323,7 @@ describe('Rachas — Home mensal Lote 6 (FUT-50)', () => {
 
     const reloadGet = await waitForReloadGet();
     fixture.detectChanges();
-    const lockedButtons = allRowMoneyButtons();
-    expect(lockedButtons.length).toBeGreaterThanOrEqual(2);
-    expect(lockedButtons.every((btn) => btn.disabled)).toBe(true);
+    expect(reverseBtn('Ana')?.disabled).toBe(true);
     expect(fixture.componentInstance.settlingUserId()).not.toBeNull();
 
     const updated = monthlyResponse([
@@ -327,8 +337,8 @@ describe('Rachas — Home mensal Lote 6 (FUT-50)', () => {
     fixture.detectChanges();
 
     expect(fixture.componentInstance.settlingUserId()).toBeNull();
-    expect(rowByName('Ana').querySelector('.settle-monthly-btn')?.textContent?.trim()).toBe('Dar baixa');
-    expect(rowByName('Ana').querySelector('.reverse-monthly-btn')).toBeNull();
+    expect(settleBtn('Ana')).not.toBeNull();
+    expect(reverseBtn('Ana')).toBeNull();
     expect(allRowMoneyButtons().every((btn) => !btn.disabled)).toBe(true);
   });
 
@@ -339,7 +349,7 @@ describe('Rachas — Home mensal Lote 6 (FUT-50)', () => {
     };
     await mount(config);
 
-    rowByName('Externo Nove').querySelector<HTMLButtonElement>('.reverse-monthly-btn')!.click();
+    buttonByAriaLabel(host(), 'Estornar mensalidade de Externo Nove').click();
     fixture.detectChanges();
 
     const post = httpMock.expectOne(
@@ -356,8 +366,8 @@ describe('Rachas — Home mensal Lote 6 (FUT-50)', () => {
     await fixture.whenStable();
     fixture.detectChanges();
 
-    expect(rowByName('Externo Nove').querySelector('.settle-monthly-btn')?.textContent?.trim()).toBe('Dar baixa');
-    expect(rowByName('Externo Nove').querySelector('.reverse-monthly-btn')).toBeNull();
+    expect(settleBtn('Externo Nove')).not.toBeNull();
+    expect(reverseBtn('Externo Nove')).toBeNull();
   });
 
   it('erros 403 e 409 no Estornar exibem mensagem clara em role="alert" e liberam botões', async () => {
@@ -371,7 +381,7 @@ describe('Rachas — Home mensal Lote 6 (FUT-50)', () => {
       [403, 'Sem permissão para estornar mensalidade.'],
       [409, 'Não foi possível estornar: verifique se a mensalidade está paga ou já foi estornada.']
     ] as const) {
-      rowByName('Ana').querySelector<HTMLButtonElement>('.reverse-monthly-btn')!.click();
+      reverseBtn('Ana')!.click();
       fixture.detectChanges();
       httpMock.expectOne((r) => r.method === 'POST' && r.url.endsWith('/monthly-fees/user-ana/reverse'))
         .flush({ error: { message: 'erro' } }, { status, statusText: 'Error' });
@@ -379,7 +389,7 @@ describe('Rachas — Home mensal Lote 6 (FUT-50)', () => {
       fixture.detectChanges();
 
       expect(host().querySelector('.members-block [role="alert"]')?.textContent?.trim()).toBe(expected);
-      expect(host().querySelector<HTMLButtonElement>('.reverse-monthly-btn')?.disabled).toBe(false);
+      expect(reverseBtn('Ana')?.disabled).toBe(false);
       expect(httpMock.match((r) => r.method === 'GET' && r.url.endsWith('/monthly-fees'))).toHaveLength(0);
     }
   });
@@ -397,9 +407,9 @@ describe('Rachas — Home mensal Lote 6 (FUT-50)', () => {
     const note = host().querySelector('.locked-team-note');
     expect(note?.getAttribute('role')).toBe('status');
     expect(note?.textContent).toContain('Racha antigo — somente leitura. Os registros históricos estão preservados.');
-    expect(host().querySelectorAll('.settle-monthly-btn')).toHaveLength(0);
-    expect(host().querySelectorAll('.reverse-monthly-btn')).toHaveLength(0);
-    expect(host().querySelector('.member-role-select')).toBeNull();
+    expect(allRowMoneyButtons()).toHaveLength(0);
+    expect(host().querySelector('.role-select')).toBeNull();
+    expect(host().querySelector('[data-testid="open-external-modal"]')).toBeNull();
     expect(rowByName('Ana').textContent).toContain('Pendente');
     expect(rowByName('Bia').textContent).toContain('Pago');
     expect(host().textContent).toContain(formatBrlCents(15000));
@@ -427,7 +437,11 @@ describe('Rachas — Home mensal Lote 6 (FUT-50)', () => {
     ]);
     config.monthly = updated;
     reloadGet.flush(updated);
-    flushTasksGets();
+    for (let i = 0; i < 4; i++) {
+      flushKnownGets(config);
+      await new Promise((resolve) => setTimeout(resolve, 0));
+      fixture.detectChanges();
+    }
     await fixture.whenStable();
     fixture.detectChanges();
 

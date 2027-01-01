@@ -67,7 +67,12 @@ describe('Rachas — gestão de papel e baixa mensal (CORR1-FE-ROLE)', () => {
 
   afterEach(() => {
     for (const req of httpMock.match((r) => r.method === 'GET')) {
-      if (!req.cancelled) req.flush({ teams: [] });
+      if (req.cancelled) continue;
+      if (req.request.url.endsWith('/api/teams')) req.flush({ teams: [] });
+      else if (req.request.url.endsWith('/monthly-fees')) req.flush(monthlyWithPending());
+      else if (req.request.url.endsWith('/members')) req.flush({ members: baseMembers });
+      else if (req.request.url.endsWith('/externals')) req.flush({ externals: [] });
+      else req.flush({ items: [], accounts: [], games: [] });
     }
     httpMock.verify();
     localStorage.clear();
@@ -104,8 +109,10 @@ describe('Rachas — gestão de papel e baixa mensal (CORR1-FE-ROLE)', () => {
   }
 
   function rowByName(name: string): HTMLElement {
-    const row = Array.from(host().querySelectorAll<HTMLElement>('.members-list li'))
-      .find((item) => item.textContent?.includes(name));
+    const rows = host().querySelector('app-members-table')
+      ? Array.from(host().querySelectorAll<HTMLElement>('app-members-table tr.member-row'))
+      : Array.from(host().querySelectorAll<HTMLElement>('.members-list li'));
+    const row = rows.find((item) => item.textContent?.includes(name));
     if (!row) throw new Error(`Linha não encontrada: ${name}`);
     return row;
   }
@@ -196,9 +203,62 @@ describe('Rachas — gestão de papel e baixa mensal (CORR1-FE-ROLE)', () => {
   });
 
   for (const role of ['presidente', 'tesoureira', 'membro'] as const) {
-    it(`settle-monthly-btn ${role === 'membro' ? 'não aparece' : 'aparece'} para ${role} em modo mensal com pendência`, async () => {
+    it(`botão Dar baixa da tabela ${role === 'membro' ? 'não aparece' : 'aparece'} para ${role} em modo mensal com pendência`, async () => {
       await mount([makeTeam({ role, paymentFrequency: 'mensal' })], monthlyWithPending());
-      expect(host().querySelectorAll('.settle-monthly-btn')).toHaveLength(role === 'membro' ? 0 : 1);
+      const settleIcons = host().querySelectorAll('app-members-table button[aria-label="Dar baixa na mensalidade de Bia Mem"]');
+      expect(settleIcons).toHaveLength(role === 'membro' ? 0 : 1);
     }, 15000);
   }
+
+  function tableRoleSelectFor(name: string): HTMLSelectElement {
+    const select = rowByName(name).querySelector<HTMLSelectElement>('select.role-select');
+    if (!select) throw new Error(`role-select não encontrado para ${name}`);
+    return select;
+  }
+
+  it('mensal usa select.role-select da MembersTable para promover membro via PATCH e atualizar papel', async () => {
+    const monthlyAll: MonthlyFeesSummaryResponse = {
+      ...monthlyWithPending(),
+      fees: [
+        { userId: 'user-1', name: 'Ana Pres', role: 'presidente', amountCents: 10000, status: 'PENDING', paidAt: null },
+        { userId: 'user-2', name: 'Bia Mem', role: 'membro', amountCents: 10000, status: 'PENDING', paidAt: null }
+      ]
+    };
+    await mount([makeTeam({ role: 'presidente', paymentFrequency: 'mensal' })], monthlyAll);
+    expect(rowByName('Bia Mem')).not.toBeNull();
+    const select = tableRoleSelectFor('Bia Mem');
+    changeRole(select, 'tesoureira');
+
+    const patch = httpMock.expectOne((r) => r.method === 'PATCH' && r.url === '/api/teams/team-a/members/user-2/role');
+    expect(patch.request.body).toEqual({ role: 'tesoureira' });
+    patch.flush({ ...baseMembers[1], role: 'tesoureira' });
+    for (let i = 0; i < 4; i++) {
+      flushGets([makeTeam({ role: 'presidente', paymentFrequency: 'mensal' })], monthlyAll);
+      await new Promise((resolve) => setTimeout(resolve, 0));
+      fixture.detectChanges();
+    }
+    await fixture.whenStable();
+    fixture.detectChanges();
+
+    expect(tableRoleSelectFor('Bia Mem').value).toBe('tesoureira');
+    expect(rowByName('Bia Mem').querySelector('.role-label')?.textContent?.trim()).toBe('Tesoureira');
+    expect(host().textContent).toContain('Papel de Bia Mem atualizado');
+  });
+
+  it('mensal 409 LAST_PRESIDENT_REQUIRED exibe role="alert" e mantém papel presidente na tabela', async () => {
+    const monthlyAna: MonthlyFeesSummaryResponse = {
+      ...monthlyWithPending(),
+      fees: [{ userId: 'user-1', name: 'Ana Pres', role: 'presidente', amountCents: 10000, status: 'PENDING', paidAt: null }]
+    };
+    await mount([makeTeam({ role: 'presidente', paymentFrequency: 'mensal' })], monthlyAna);
+
+    changeRole(tableRoleSelectFor('Ana Pres'), 'membro');
+    httpMock.expectOne((r) => r.method === 'PATCH' && r.url.endsWith('/members/user-1/role'))
+      .flush({ error: { code: 'LAST_PRESIDENT_REQUIRED', message: 'LAST_PRESIDENT_REQUIRED' } }, { status: 409, statusText: 'Conflict' });
+    await fixture.whenStable();
+    fixture.detectChanges();
+
+    expect(host().querySelector('.members-block [role="alert"]')?.textContent).toContain('Não é possível rebaixar o último presidente');
+    expect(rowByName('Ana Pres').querySelector('.role-label')?.textContent?.trim()).toBe('Presidente');
+  });
 });
