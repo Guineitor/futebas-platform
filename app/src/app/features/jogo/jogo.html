@@ -18,13 +18,34 @@
       </div>
     }
 
-    <app-proximos-jogos (nextGameChange)="onNextGameChange($event)" />
+    <app-proximos-jogos (nextGameChange)="onNextGameChange($event)">
+      @if (isMonthly() && nextPersistedGame(); as next) {
+        <div gameCardActions class="next-game-card-actions">
+          <button
+            type="button"
+            class="btn-primary inline-add-avulso-btn"
+            data-testid="card-add-avulso"
+            (click)="openNextAvulsoModal()"
+          >
+            <svg lucideUserPlus [size]="20" aria-hidden="true"></svg>
+            <span>Adicionar avulso</span>
+          </button>
+          <app-sortear-times [gameId]="next.id" triggerLabel="Sortear" />
+        </div>
+      }
+    </app-proximos-jogos>
 
     @if (nextPersistedGame(); as next) {
-      <app-sortear-times [gameId]="next.id" />
+      @if (!isMonthly()) {
+        <app-sortear-times [gameId]="next.id" />
+      }
 
       @if (isMonthly()) {
-        <app-jogo-avulsos [gameId]="next.id" [referenceDate]="formatDateOnlyBr(next.startsAt)" />
+        <app-jogo-avulsos
+          [gameId]="next.id"
+          [referenceDate]="formatDateOnlyBr(next.startsAt)"
+          [hideAddButton]="true"
+        />
       } @else {
         <section class="panel guest-panel" aria-labelledby="guests-title">
           <h2 id="guests-title">Convidadas</h2>

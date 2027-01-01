@@ -223,7 +223,7 @@ describe('Jogo — criação manual no diário e integração com ProximosJogos'
     fixture.detectChanges();
     await flushAvulsosIfPresent();
 
-    expect(text()).toContain('Sortear times');
+    expect(el().querySelector('article.game-card .draw-trigger')?.textContent?.trim()).toBe('Sortear');
     expect(el().querySelector('app-jogo-avulsos')).not.toBeNull();
     expect(text()).not.toContain('Criar jogo da semana');
     expect(text()).not.toContain('Nova data');

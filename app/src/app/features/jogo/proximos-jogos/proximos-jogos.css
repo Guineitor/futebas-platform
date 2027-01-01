@@ -27,6 +27,18 @@
   min-width: 0;
 }
 
+.game-card-inline-actions {
+  display: flex;
+  justify-content: flex-end;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+  margin-bottom: 0.5rem;
+}
+
+.game-card-inline-actions:empty {
+  display: none;
+}
+
 .game-info p {
   margin: 0 0 4px;
 }

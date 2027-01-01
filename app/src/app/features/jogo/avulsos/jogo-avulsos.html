@@ -2,10 +2,12 @@
   <section class="panel avulsos-panel" aria-labelledby="avulsos-title">
     <div class="avulsos-header">
       <h2 id="avulsos-title">Avulsos do próximo jogo</h2>
-      <button type="button" class="btn-primary add-avulso-btn" (click)="openModal()">
-        <svg lucideUserPlus [size]="20" aria-hidden="true"></svg>
-        Adicionar avulso
-      </button>
+      @if (!hideAddButton()) {
+        <button type="button" class="btn-primary add-avulso-btn" (click)="openModal()">
+          <svg lucideUserPlus [size]="20" aria-hidden="true"></svg>
+          Adicionar avulso
+        </button>
+      }
     </div>
 
     @if (loading()) {

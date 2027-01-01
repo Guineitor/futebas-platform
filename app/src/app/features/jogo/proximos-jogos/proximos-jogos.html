@@ -30,6 +30,10 @@
   <div class="cards-list">
     @for (card of cards(); track trackKey(card)) {
       <article class="panel game-card">
+        @if (isNextTarget(card)) {
+          <div class="game-card-inline-actions"><ng-content select="[gameCardActions]"></ng-content></div>
+        }
+
         <div class="game-info">
           <p class="game-date">{{ formatDateTime(card.startsAt) }}</p>
           <p class="game-venue">{{ venueLabel(card) }}</p>
