@@ -73,90 +73,92 @@
         </div>
       }
 
-      <div class="ball-section">
-        <h3>Quem tá com a bola</h3>
-        <p class="ball-current">Quem está com a bola: <strong>{{ ballHolderName() }}</strong></p>
+      @if (!isMonthly()) {
+        <div class="ball-section">
+          <h3>Quem tá com a bola</h3>
+          <p class="ball-current">Quem está com a bola: <strong>{{ ballHolderName() }}</strong></p>
 
-        @if (canEditBall()) {
-          <form class="ball-form" (submit)="saveBall($event)">
-            <label for="ball-holder-select">Escolher quem fica com a bola</label>
-            <select
-              id="ball-holder-select"
-              [formField]="ballForm.selection"
-              (change)="onBallSelectionChange($event)"
-            >
-              <option value="">Ninguém definido</option>
-              @for (member of members(); track member.id) {
-                <option [value]="'member:' + member.id">{{ member.name }}</option>
-              }
+          @if (canEditBall()) {
+            <form class="ball-form" (submit)="saveBall($event)">
+              <label for="ball-holder-select">Escolher quem fica com a bola</label>
+              <select
+                id="ball-holder-select"
+                [formField]="ballForm.selection"
+                (change)="onBallSelectionChange($event)"
+              >
+                <option value="">Ninguém definido</option>
+                @for (member of members(); track member.id) {
+                  <option [value]="'member:' + member.id">{{ member.name }}</option>
+                }
+                @for (external of externals(); track external.id) {
+                  <option [value]="'external:' + external.id">{{ external.nickname }} (sem conta)</option>
+                }
+              </select>
+              <button type="submit" class="action-button" [disabled]="savingBall()">
+                Salvar bola
+              </button>
+            </form>
+          }
+
+          @if (ballFeedback()) {
+            <p role="status" class="feedback">{{ ballFeedback() }}</p>
+          }
+          @if (ballError()) {
+            <p role="alert" class="error">{{ ballError() }}</p>
+          }
+        </div>
+
+        <section class="externals-section" aria-labelledby="externals-title">
+          <h3 id="externals-title">Pessoas sem conta no app</h3>
+
+          @if (externals().length > 0) {
+            <ul class="external-list">
               @for (external of externals(); track external.id) {
-                <option [value]="'external:' + external.id">{{ external.nickname }} (sem conta)</option>
+                <li class="external-item">
+                  <span class="external-nickname">{{ external.nickname }}</span>
+                  <div class="external-actions">
+                    <button
+                      type="button"
+                      class="icon-button"
+                      [attr.aria-label]="'Convidar ' + external.nickname + ' para o Futebas'"
+                      title="Convidar para o Futebas"
+                      (click)="inviteExternal(external.nickname)"
+                    >
+                      <svg lucideUserPlus [size]="20" aria-hidden="true"></svg>
+                    </button>
+                    <button
+                      type="button"
+                      class="secondary-button remove-button"
+                      [attr.aria-label]="'Remover ' + external.nickname"
+                      [disabled]="removingExternalId() !== null"
+                      (click)="removeExternal(external.id)"
+                    >
+                      Remover
+                    </button>
+                  </div>
+                </li>
               }
-            </select>
-            <button type="submit" class="action-button" [disabled]="savingBall()">
-              Salvar bola
+            </ul>
+          } @else {
+            <p class="empty-externals">Nenhuma pessoa sem conta cadastrada.</p>
+          }
+
+          <form class="external-form" (submit)="addExternal($event)">
+            <label for="external-nickname">Nome ou apelido da pessoa sem conta</label>
+            <input id="external-nickname" type="text" [formField]="externalForm.nickname" />
+            @if (externalForm.nickname().touched() && externalForm.nickname().invalid()) {
+              <p class="field-hint">Informe de 2 a 80 caracteres.</p>
+            }
+            <button type="submit" class="action-button" [disabled]="savingExternal()">
+              Adicionar pessoa sem conta
             </button>
           </form>
-        }
 
-        @if (ballFeedback()) {
-          <p role="status" class="feedback">{{ ballFeedback() }}</p>
-        }
-        @if (ballError()) {
-          <p role="alert" class="error">{{ ballError() }}</p>
-        }
-      </div>
-
-      <section class="externals-section" aria-labelledby="externals-title">
-        <h3 id="externals-title">Pessoas sem conta no app</h3>
-
-        @if (externals().length > 0) {
-          <ul class="external-list">
-            @for (external of externals(); track external.id) {
-              <li class="external-item">
-                <span class="external-nickname">{{ external.nickname }}</span>
-                <div class="external-actions">
-                  <button
-                    type="button"
-                    class="icon-button"
-                    [attr.aria-label]="'Convidar ' + external.nickname + ' para o Futebas'"
-                    title="Convidar para o Futebas"
-                    (click)="inviteExternal(external.nickname)"
-                  >
-                    <svg lucideUserPlus [size]="20" aria-hidden="true"></svg>
-                  </button>
-                  <button
-                    type="button"
-                    class="secondary-button remove-button"
-                    [attr.aria-label]="'Remover ' + external.nickname"
-                    [disabled]="removingExternalId() !== null"
-                    (click)="removeExternal(external.id)"
-                  >
-                    Remover
-                  </button>
-                </div>
-              </li>
-            }
-          </ul>
-        } @else {
-          <p class="empty-externals">Nenhuma pessoa sem conta cadastrada.</p>
-        }
-
-        <form class="external-form" (submit)="addExternal($event)">
-          <label for="external-nickname">Nome ou apelido da pessoa sem conta</label>
-          <input id="external-nickname" type="text" [formField]="externalForm.nickname" />
-          @if (externalForm.nickname().touched() && externalForm.nickname().invalid()) {
-            <p class="field-hint">Informe de 2 a 80 caracteres.</p>
+          @if (externalError()) {
+            <p role="alert" class="error">{{ externalError() }}</p>
           }
-          <button type="submit" class="action-button" [disabled]="savingExternal()">
-            Adicionar pessoa sem conta
-          </button>
-        </form>
-
-        @if (externalError()) {
-          <p role="alert" class="error">{{ externalError() }}</p>
-        }
-      </section>
+        </section>
+      }
 
       <app-team-config-panel />
     </div>
