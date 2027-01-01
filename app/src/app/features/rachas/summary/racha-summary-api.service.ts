@@ -11,6 +11,7 @@ import {
   MemberSummaryResponse,
   MonthlyFeesSummaryResponse,
   RachaMemberSummary,
+  ReverseMonthlyFeeResponse,
   SettleMonthlyFeeResponse
 } from './summary.model';
 
@@ -84,6 +85,22 @@ export class RachaSummaryApiService {
   settleExternalMonthlyFee(teamId: string, externalId: string, month?: string): Observable<SettleMonthlyFeeResponse> {
     return this.http.post<SettleMonthlyFeeResponse>(
       `${this.baseUrl}/${teamId}/monthly-fees/externals/${externalId}/settle`,
+      month ? { month } : {},
+      { headers: this.headers() }
+    );
+  }
+
+  reverseMonthlyFee(teamId: string, userId: string, month?: string): Observable<ReverseMonthlyFeeResponse> {
+    return this.http.post<ReverseMonthlyFeeResponse>(
+      `${this.baseUrl}/${teamId}/monthly-fees/${userId}/reverse`,
+      month ? { month } : {},
+      { headers: this.headers() }
+    );
+  }
+
+  reverseExternalMonthlyFee(teamId: string, externalId: string, month?: string): Observable<ReverseMonthlyFeeResponse> {
+    return this.http.post<ReverseMonthlyFeeResponse>(
+      `${this.baseUrl}/${teamId}/monthly-fees/externals/${externalId}/reverse`,
       month ? { month } : {},
       { headers: this.headers() }
     );
