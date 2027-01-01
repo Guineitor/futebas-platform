@@ -10,11 +10,15 @@ form textarea { min-height: 88px; resize: vertical; }
 .field-error { color: #8c241b; font-size: .85rem; margin: 6px 0 0; }
 .field-hint { display: block; color: #3f5c58; font-size: .8rem; margin: 4px 0 0; }
 .due-preview { margin: 8px 0 0; font-size: .9rem; font-weight: 600; color: #163e3b; }
-.weekdays-fieldset { border: 1px solid var(--border-subtle, #d8e5df); border-radius: 12px; padding: 10px 12px 12px; margin: 14px 0 4px; min-width: 0; }
-.weekdays-fieldset legend { font-weight: 600; font-size: .9rem; padding: 0 4px; }
-.weekdays-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(140px, 1fr)); gap: 4px 10px; }
-form .weekday-check { display: flex; align-items: center; gap: 8px; min-height: 44px; margin: 0; font-weight: 500; cursor: pointer; }
-form .weekday-check input[type="checkbox"] { width: 20px; height: 20px; min-height: 20px; flex-shrink: 0; margin: 0; padding: 0; }
+.schedule-slots-group { border: 1px solid var(--border-subtle, #d8e5df); border-radius: 12px; padding: 10px 12px 12px; margin: 14px 0 4px; min-width: 0; }
+.schedule-slots-group legend { font-weight: 600; font-size: .9rem; padding: 0 4px; }
+.schedule-slot-row { display: grid; grid-template-columns: minmax(0, 1.2fr) minmax(0, 1fr) auto; gap: 8px; align-items: end; margin-top: 8px; }
+.schedule-slot-row label { font-size: .8rem; margin: 0 0 4px; }
+.schedule-slot-row button { margin-bottom: 1px; }
+.add-slot-btn, .remove-slot-btn { min-height: 44px; border-radius: 10px; border: 1px solid #c8d8d2; background: #fff; color: #163e3b; font-weight: 600; cursor: pointer; display: inline-flex; align-items: center; justify-content: center; gap: 6px; }
+.add-slot-btn { min-height: 46px; padding: 8px 14px; margin-top: 12px; }
+.remove-slot-btn { width: 44px; min-width: 44px; padding: 0; }
+.add-slot-btn:disabled, .remove-slot-btn:disabled { opacity: .5; cursor: not-allowed; }
 button:focus-visible, input:focus-visible, select:focus-visible, textarea:focus-visible { outline: 3px solid var(--accent-highlight, #f6d56b); outline-offset: 2px; }
 @media (max-width: 480px) {
   .panel { padding: 16px; border-radius: 16px; }

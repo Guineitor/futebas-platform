@@ -35,42 +35,80 @@
       }
       <p class="due-preview" data-testid="first-due-preview">Primeiro vencimento: {{ firstDuePreview() }}</p>
 
-      <fieldset class="weekdays-fieldset">
+      <fieldset class="schedule-slots-group">
         <legend>Dias da semana do racha</legend>
-        <div class="weekdays-grid">
-          @for (dia of weekdayOptions; track dia.value) {
-            <label class="weekday-check" [for]="'weekday-' + dia.slug">
+        <p class="field-hint">Cada dia tem seu próprio horário de reserva. A mensalidade única cobre todos os dias.</p>
+        @for (slot of scheduleSlotsList(); track $index) {
+          <div class="schedule-slot-row">
+            <div>
+              <label [for]="'schedule-weekday-' + $index">Dia da semana {{ $index + 1 }}</label>
+              <select
+                [id]="'schedule-weekday-' + $index"
+                [value]="slot.weekday"
+                (change)="onSlotWeekdayChange($index, $event)"
+                (blur)="markSlotsTouched()">
+                <option value="" [selected]="slot.weekday === ''">Selecione</option>
+                @for (dia of weekdayOptions; track dia.value) {
+                  <option [value]="dia.value" [selected]="dia.value === slot.weekday">{{ dia.label }}</option>
+                }
+              </select>
+            </div>
+            <div>
+              <label [for]="'schedule-time-' + $index">Horário do dia {{ $index + 1 }}</label>
               <input
-                [id]="'weekday-' + dia.slug"
-                type="checkbox"
-                [checked]="isWeekdaySelected(dia.value)"
-                (change)="toggleWeekday(dia.value, $event)">
-              <span>{{ dia.label }}</span>
-            </label>
-          }
-        </div>
+                [id]="'schedule-time-' + $index"
+                type="time"
+                [value]="slot.startTime"
+                (change)="onSlotTimeChange($index, $event)"
+                (blur)="markSlotsTouched()">
+            </div>
+            <button
+              type="button"
+              class="remove-slot-btn"
+              title="Remover dia"
+              [attr.aria-label]="'Remover dia da semana ' + ($index + 1)"
+              [disabled]="scheduleSlotsList().length <= 1"
+              (click)="removeScheduleSlot($index)">
+              <svg lucideX [size]="18" aria-hidden="true"></svg>
+            </button>
+          </div>
+        }
+        <button
+          type="button"
+          class="add-slot-btn"
+          title="Adicionar dia da semana"
+          [disabled]="scheduleSlotsList().length >= 7"
+          (click)="addScheduleSlot()">
+          <svg lucidePlus [size]="18" aria-hidden="true"></svg>
+          <span>Adicionar dia da semana</span>
+        </button>
+        @if ((slotsTouched() || submitAttempted()) && currentScheduleSlotsError()) {
+          <p class="field-error" role="alert">{{ currentScheduleSlotsError() }}</p>
+        }
       </fieldset>
     }
 
-    <div class="two-cols">
-      <div>
-        <label for="team-weekday">Dia da semana</label>
-        <select id="team-weekday" [formField]="createForm.weekday">
-          <option value="">A definir</option>
-          <option value="segunda-feira">Segunda-feira</option>
-          <option value="terça-feira">Terça-feira</option>
-          <option value="quarta-feira">Quarta-feira</option>
-          <option value="quinta-feira">Quinta-feira</option>
-          <option value="sexta-feira">Sexta-feira</option>
-          <option value="sábado">Sábado</option>
-          <option value="domingo">Domingo</option>
-        </select>
+    @if (createForm.paymentFrequency().value() === 'diaria') {
+      <div class="two-cols">
+        <div>
+          <label for="team-weekday">Dia da semana</label>
+          <select id="team-weekday" [formField]="createForm.weekday">
+            <option value="">A definir</option>
+            <option value="segunda-feira">Segunda-feira</option>
+            <option value="terça-feira">Terça-feira</option>
+            <option value="quarta-feira">Quarta-feira</option>
+            <option value="quinta-feira">Quinta-feira</option>
+            <option value="sexta-feira">Sexta-feira</option>
+            <option value="sábado">Sábado</option>
+            <option value="domingo">Domingo</option>
+          </select>
+        </div>
+        <div>
+          <label for="team-start-time">Horário</label>
+          <input id="team-start-time" type="text" inputmode="numeric" placeholder="20:00" [formField]="createForm.startTime">
+        </div>
       </div>
-      <div>
-        <label for="team-start-time">Horário</label>
-        <input id="team-start-time" type="text" inputmode="numeric" placeholder="20:00" [formField]="createForm.startTime">
-      </div>
-    </div>
+    }
 
     <label for="team-venue">Quadra / local</label>
     <input id="team-venue" type="text" [formField]="createForm.venueName" placeholder="Ex.: Arena Central">

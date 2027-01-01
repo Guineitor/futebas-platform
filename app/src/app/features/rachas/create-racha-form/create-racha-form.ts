@@ -1,10 +1,11 @@
 import { HttpErrorResponse } from '@angular/common/http';
 import { Component, computed, inject, output, signal } from '@angular/core';
 import { FormField, form, maxLength, minLength, required, submit, validate } from '@angular/forms/signals';
+import { LucidePlus, LucideX } from '@lucide/angular';
 import { firstValueFrom } from 'rxjs';
 import { TeamApiService } from '../../../core/team/team-api.service';
 import { TeamContext } from '../../../core/team/team-context';
-import { CreateTeamRequest, Modality, PaymentFrequency, Team, TeamKind } from '../../../core/team/team.model';
+import { CreateTeamRequest, Modality, PaymentFrequency, ScheduleSlot, Team, TeamKind } from '../../../core/team/team.model';
 
 export interface CreateRachaFormModel {
   name: string;
@@ -21,6 +22,7 @@ export interface CreateRachaFormModel {
   memberMonthlyFee: string;
   expectedMembers: string;
   weekdays: string[];
+  scheduleSlots: ScheduleSlot[];
 }
 
 export const INITIAL_CREATE_MODEL: CreateRachaFormModel = {
@@ -37,8 +39,17 @@ export const INITIAL_CREATE_MODEL: CreateRachaFormModel = {
   modality: 'society',
   memberMonthlyFee: '0,00',
   expectedMembers: '10',
-  weekdays: []
+  weekdays: [],
+  scheduleSlots: [{ weekday: '', startTime: '20:00' }]
 };
+
+function freshInitialModel(): CreateRachaFormModel {
+  return {
+    ...INITIAL_CREATE_MODEL,
+    weekdays: [...INITIAL_CREATE_MODEL.weekdays],
+    scheduleSlots: INITIAL_CREATE_MODEL.scheduleSlots.map((s) => ({ ...s }))
+  };
+}
 
 export const WEEKDAY_OPTIONS = [
   { value: 'segunda-feira', label: 'Segunda-feira', slug: 'segunda' },
@@ -49,6 +60,54 @@ export const WEEKDAY_OPTIONS = [
   { value: 'sábado', label: 'Sábado', slug: 'sabado' },
   { value: 'domingo', label: 'Domingo', slug: 'domingo' }
 ] as const;
+
+const CANONICAL_WEEKDAYS: readonly string[] = WEEKDAY_OPTIONS.map((option) => option.value);
+const TIME_HHMM_PATTERN = /^([01]\d|2[0-3]):[0-5]\d$/;
+
+export interface CreateSchedulePayload {
+  scheduleSlots: ScheduleSlot[];
+  weekdays: string[];
+  weekday: string;
+  startTime: string;
+}
+
+export function scheduleSlotsError(slots: readonly ScheduleSlot[]): string | null {
+  if (slots.length === 0) return 'Escolha pelo menos 1 dia da semana.';
+  if (slots.length > 7) return 'Escolha no máximo 7 dias da semana.';
+  if (slots.some((slot) => !CANONICAL_WEEKDAYS.includes(slot.weekday.trim()))) {
+    return 'Escolha um dia da semana válido para cada horário.';
+  }
+  const weekdays = slots.map((slot) => slot.weekday.trim());
+  if (new Set(weekdays).size !== weekdays.length) {
+    return 'Escolha dias da semana diferentes para cada horário.';
+  }
+  if (slots.some((slot) => !TIME_HHMM_PATTERN.test(slot.startTime.trim()))) {
+    return 'Informe um horário válido (HH:MM) para cada dia.';
+  }
+  return null;
+}
+
+export function isValidScheduleSlots(slots: readonly ScheduleSlot[]): boolean {
+  return scheduleSlotsError(slots) === null;
+}
+
+export function buildCreateSchedulePayload(slots: readonly ScheduleSlot[]): CreateSchedulePayload {
+  const scheduleSlots = slots.map((slot) => ({
+    weekday: slot.weekday.trim(),
+    startTime: slot.startTime.trim()
+  }));
+  return {
+    scheduleSlots,
+    weekdays: scheduleSlots.map((slot) => slot.weekday),
+    weekday: scheduleSlots[0]?.weekday ?? '',
+    startTime: scheduleSlots[0]?.startTime ?? ''
+  };
+}
+
+function slotTargetValue(event: Event): string {
+  const target = event.target;
+  return target instanceof HTMLInputElement || target instanceof HTMLSelectElement ? target.value : '';
+}
 
 function toLocalIso(year: number, month: number, day: number): string {
   const mm = String(month + 1).padStart(2, '0');
@@ -103,7 +162,7 @@ function apiErrorMessage(err: unknown, fallback: string): string {
 
 @Component({
   selector: 'app-create-racha-form',
-  imports: [FormField],
+  imports: [FormField, LucidePlus, LucideX],
   templateUrl: './create-racha-form.html',
   styleUrl: './create-racha-form.css'
 })
@@ -117,7 +176,11 @@ export class CreateRachaForm {
   protected readonly creating = signal(false);
   protected readonly weekdayOptions = WEEKDAY_OPTIONS;
 
-  protected readonly createModel = signal<CreateRachaFormModel>({ ...INITIAL_CREATE_MODEL });
+  protected readonly slotsTouchedState = signal(false);
+  protected readonly slotsTouched = this.slotsTouchedState.asReadonly();
+  protected readonly submitAttempted = signal(false);
+
+  protected readonly createModel = signal<CreateRachaFormModel>(freshInitialModel());
   protected readonly createForm = form(this.createModel, (path) => {
     required(path.name, { message: 'Informe o nome do racha.' });
     minLength(path.name, 2, { message: 'Use pelo menos 2 caracteres no nome.' });
@@ -170,6 +233,8 @@ export class CreateRachaForm {
   });
 
   protected readonly isMensal = computed(() => this.createForm.paymentFrequency().value() === 'mensal');
+  protected readonly scheduleSlotsList = computed(() => this.createModel().scheduleSlots);
+  protected readonly currentScheduleSlotsError = computed(() => scheduleSlotsError(this.scheduleSlotsList()));
 
   protected readonly firstDuePreview = computed(() => {
     const raw = this.createForm.paymentDueDay().value().trim();
@@ -178,28 +243,65 @@ export class CreateRachaForm {
     return formatIsoDateBr(firstDueDateIso(day, new Date()));
   });
 
-  protected isWeekdaySelected(day: string): boolean {
-    return this.createModel().weekdays.includes(day);
+  protected markSlotsTouched(): void {
+    this.slotsTouchedState.set(true);
   }
 
-  protected toggleWeekday(day: string, event: Event): void {
-    const checked = (event.target as HTMLInputElement).checked;
+  protected addScheduleSlot(): void {
     this.createModel.update((current) => {
-      const selected = new Set(current.weekdays);
-      if (checked) selected.add(day);
-      else selected.delete(day);
-      const ordered = WEEKDAY_OPTIONS.map((option) => option.value).filter((value) => selected.has(value));
-      return { ...current, weekdays: ordered };
+      if (current.scheduleSlots.length >= 7) return current;
+      const used = new Set(current.scheduleSlots.map((slot) => slot.weekday));
+      const nextWeekday = CANONICAL_WEEKDAYS.find((day) => !used.has(day)) ?? '';
+      return {
+        ...current,
+        scheduleSlots: [...current.scheduleSlots, { weekday: nextWeekday, startTime: '20:00' }]
+      };
     });
+  }
+
+  protected removeScheduleSlot(index: number): void {
+    this.createModel.update((current) => {
+      if (current.scheduleSlots.length <= 1) return current;
+      return {
+        ...current,
+        scheduleSlots: current.scheduleSlots.filter((_, i) => i !== index)
+      };
+    });
+  }
+
+  protected setScheduleSlotWeekday(index: number, weekday: string): void {
+    this.createModel.update((current) => ({
+      ...current,
+      scheduleSlots: current.scheduleSlots.map((slot, i) => (i === index ? { ...slot, weekday } : slot))
+    }));
+    this.slotsTouchedState.set(true);
+  }
+
+  protected setScheduleSlotTime(index: number, startTime: string): void {
+    this.createModel.update((current) => ({
+      ...current,
+      scheduleSlots: current.scheduleSlots.map((slot, i) => (i === index ? { ...slot, startTime } : slot))
+    }));
+    this.slotsTouchedState.set(true);
+  }
+
+  protected onSlotWeekdayChange(index: number, event: Event): void {
+    this.setScheduleSlotWeekday(index, slotTargetValue(event));
+  }
+
+  protected onSlotTimeChange(index: number, event: Event): void {
+    this.setScheduleSlotTime(index, slotTargetValue(event));
   }
 
   protected onCreateSubmit(event: Event): void {
     event.preventDefault();
+    this.submitAttempted.set(true);
     this.createError.set('');
     void submit(this.createForm, {
       action: async (field) => {
         const value = field().value();
         const isMensal = value.paymentFrequency === 'mensal';
+        if (isMensal && !isValidScheduleSlots(value.scheduleSlots)) return undefined;
         const rentAmountCents = parseRentAmountToCents(value.rentAmount) ?? 0;
         this.creating.set(true);
         try {
@@ -217,17 +319,19 @@ export class CreateRachaForm {
             modality: value.modality
           };
           if (isMensal) {
-            const weekdaysFinais = value.weekdays.length > 0
-              ? value.weekdays
-              : (value.weekday ? [value.weekday] : []);
-            body.weekdays = weekdaysFinais;
-            body.weekday = weekdaysFinais[0] ?? value.weekday;
+            const schedule = buildCreateSchedulePayload(value.scheduleSlots);
+            body.scheduleSlots = schedule.scheduleSlots;
+            body.weekdays = schedule.weekdays;
+            body.weekday = schedule.weekday;
+            body.startTime = schedule.startTime;
             body.memberMonthlyFeeCents = parseRentAmountToCents(value.memberMonthlyFee) ?? 0;
             body.expectedMembers = Number(value.expectedMembers.trim());
           }
           const team = await firstValueFrom(this.api.createTeam(body));
           this.teamContext.addTeam(team);
-          this.createModel.set({ ...INITIAL_CREATE_MODEL, weekdays: [] });
+          this.createModel.set(freshInitialModel());
+          this.slotsTouchedState.set(false);
+          this.submitAttempted.set(false);
           this.createError.set('');
           this.created.emit(team);
         } catch (err) {
