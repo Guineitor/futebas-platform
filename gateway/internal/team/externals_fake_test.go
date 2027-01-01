@@ -14,7 +14,7 @@ func (r *fakeRepo) ListExternals(_ context.Context, teamID string) ([]ExternalPa
 	out := make([]ExternalParticipant, 0)
 	for id, ext := range r.externals {
 		if ext.teamID == teamID && ext.active {
-			out = append(out, ExternalParticipant{ID: id, TeamID: ext.teamID, Nickname: ext.nickname, Active: ext.active, CreatedAt: ext.createdAt})
+			out = append(out, ExternalParticipant{ID: id, TeamID: ext.teamID, Nickname: ext.nickname, Active: ext.active, CreatedAt: ext.createdAt, HasBall: ext.hasBall})
 		}
 	}
 	sort.Slice(out, func(i, j int) bool {

@@ -62,7 +62,7 @@ func isPgCode(err error, code string) bool {
 }
 
 func (r *PgRepository) ListExternals(ctx context.Context, teamID string) ([]ExternalParticipant, error) {
-	const query = `SELECT id, team_id, nickname, active, created_at FROM team_externals
+	const query = `SELECT id, team_id, nickname, active, created_at, has_ball FROM team_externals
 		WHERE team_id = $1 AND active = true ORDER BY nickname ASC, id ASC`
 	rows, err := r.pool.Query(ctx, query, teamID)
 	if err != nil {
@@ -72,7 +72,7 @@ func (r *PgRepository) ListExternals(ctx context.Context, teamID string) ([]Exte
 	externals := make([]ExternalParticipant, 0)
 	for rows.Next() {
 		var e ExternalParticipant
-		if err := rows.Scan(&e.ID, &e.TeamID, &e.Nickname, &e.Active, &e.CreatedAt); err != nil {
+		if err := rows.Scan(&e.ID, &e.TeamID, &e.Nickname, &e.Active, &e.CreatedAt, &e.HasBall); err != nil {
 			return nil, err
 		}
 		externals = append(externals, e)

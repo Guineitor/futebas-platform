@@ -21,12 +21,13 @@ type UpdateTeamConfigInput struct {
 
 func (in UpdateTeamConfigInput) hasConfigField() bool {
 	return in.MemberMonthlyFeeCents != nil || in.RentAmountCents != nil || in.ValorAvulsoCents != nil ||
-		in.ExpectedMembers != nil || in.PaymentDueDay != nil || in.Weekdays != nil || in.Modality != nil
+		in.ExpectedMembers != nil || in.PaymentDueDay != nil || in.Weekdays != nil || in.Modality != nil ||
+		in.ScheduleSlots != nil
 }
 
 func (in UpdateTeamConfigInput) hasTreasurerForbiddenField() bool {
 	return in.RentAmountCents != nil || in.ValorAvulsoCents != nil || in.ExpectedMembers != nil ||
-		in.PaymentDueDay != nil || in.Weekdays != nil || in.Modality != nil
+		in.PaymentDueDay != nil || in.Weekdays != nil || in.Modality != nil || in.ScheduleSlots != nil
 }
 
 func (in UpdateTeamConfigInput) applyCurrent() bool {
@@ -102,6 +103,23 @@ func normalizeUpdateConfigInput(in *UpdateTeamConfigInput, freq string) error {
 			return err
 		}
 		in.Weekdays = &days
+	}
+	if in.ScheduleSlots != nil {
+		if !mensal {
+			if len(*in.ScheduleSlots) > 0 {
+				return validationError("scheduleSlots só é permitido no racha mensal.")
+			}
+			in.ScheduleSlots = nil
+		} else {
+			if len(*in.ScheduleSlots) == 0 || len(*in.ScheduleSlots) > 7 {
+				return validationError("scheduleSlots deve ter entre 1 e 7 dias.")
+			}
+			slots, _, _, _, err := normalizeScheduleSlots(*in.ScheduleSlots, nil, "", "", true)
+			if err != nil {
+				return err
+			}
+			in.ScheduleSlots = &slots
+		}
 	}
 	if in.Modality != nil {
 		m, err := normalizeModality(*in.Modality)

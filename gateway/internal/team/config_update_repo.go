@@ -21,6 +21,7 @@ type configFieldChange struct {
 	refMonth     *string
 	applyCurrent bool
 	weekdaySync  string
+	noLog        bool
 }
 
 func strPtr(s string) *string { return &s }
@@ -80,12 +81,41 @@ func diffTeamConfig(cur *Team, in UpdateTeamConfigInput, now time.Time) []config
 			oldValue: formatIntPtr(cur.PaymentDueDay), newValue: strconv.Itoa(*in.PaymentDueDay),
 		})
 	}
-	if in.Weekdays != nil && !slices.Equal(cur.Weekdays, *in.Weekdays) {
+	if in.ScheduleSlots != nil {
+		slots := *in.ScheduleSlots
+		weekdaysOut := make([]string, len(slots))
+		for i, s := range slots {
+			weekdaysOut[i] = s.Weekday
+		}
+		if !slices.Equal(cur.Weekdays, weekdaysOut) {
+			out = append(out, configFieldChange{column: "weekdays", columnVal: weekdaysOut, weekdaySync: slots[0].Weekday, noLog: true})
+		}
+		if !slices.Equal(cur.ScheduleSlots, slots) || cur.Weekday != slots[0].Weekday || cur.StartTime != slots[0].StartTime {
+			out = append(out, configFieldChange{
+				field: "scheduleSlots", column: "schedule_slots", columnVal: string(encodeScheduleSlots(slots)),
+				oldValue: strPtr(string(encodeScheduleSlots(cur.ScheduleSlots))), newValue: string(encodeScheduleSlots(slots)),
+				refMonth: strPtr(monthStr),
+			})
+		}
+		if cur.Weekday != slots[0].Weekday {
+			out = append(out, configFieldChange{column: "weekday", columnVal: slots[0].Weekday, noLog: true})
+		}
+		if cur.StartTime != slots[0].StartTime {
+			out = append(out, configFieldChange{column: "start_time", columnVal: slots[0].StartTime, noLog: true})
+		}
+	} else if in.Weekdays != nil && !slices.Equal(cur.Weekdays, *in.Weekdays) {
 		out = append(out, configFieldChange{
 			field: "weekdays", column: "weekdays", columnVal: *in.Weekdays,
 			oldValue: strPtr(strings.Join(cur.Weekdays, ", ")), newValue: strings.Join(*in.Weekdays, ", "),
 			weekdaySync: (*in.Weekdays)[0],
 		})
+		if mensal {
+			slots := mergeWeekdaysSlots(cur, *in.Weekdays)
+			out = append(out, configFieldChange{column: "schedule_slots", columnVal: string(encodeScheduleSlots(slots)), noLog: true})
+			if cur.StartTime != slots[0].StartTime {
+				out = append(out, configFieldChange{column: "start_time", columnVal: slots[0].StartTime, noLog: true})
+			}
+		}
 	}
 	if in.Modality != nil && *in.Modality != cur.Modality {
 		out = append(out, configFieldChange{
@@ -94,6 +124,25 @@ func diffTeamConfig(cur *Team, in UpdateTeamConfigInput, now time.Time) []config
 		})
 	}
 	return out
+}
+
+// mergeWeekdaysSlots preserva horários próprios dos dias mantidos e usa start_time atual nos dias novos.
+func mergeWeekdaysSlots(cur *Team, days []string) []ScheduleSlot {
+	times := make(map[string]string, len(cur.ScheduleSlots))
+	for _, s := range cur.ScheduleSlots {
+		if _, canonical, ok := canonicalWeekday(s.Weekday); ok {
+			times[canonical] = s.StartTime
+		}
+	}
+	slots := make([]ScheduleSlot, 0, len(days))
+	for _, d := range days {
+		st, ok := times[d]
+		if !ok {
+			st = cur.StartTime
+		}
+		slots = append(slots, ScheduleSlot{Weekday: d, StartTime: st})
+	}
+	return slots
 }
 
 func (r *PgRepository) UpdateTeamConfig(ctx context.Context, teamID, userID string, in UpdateTeamConfigInput, now time.Time) (*Team, error) {
@@ -138,10 +187,16 @@ func (r *PgRepository) UpdateTeamConfig(ctx context.Context, teamID, userID stri
 func applyTeamConfigChanges(ctx context.Context, tx pgx.Tx, teamID, userID string, changes []configFieldChange, freq string, now time.Time) error {
 	sets := make([]string, 0, len(changes)+1)
 	args := []any{teamID}
+	seenCols := make(map[string]bool, len(changes))
 	for _, c := range changes {
+		if seenCols[c.column] {
+			continue
+		}
+		seenCols[c.column] = true
 		args = append(args, c.columnVal)
 		sets = append(sets, fmt.Sprintf("%s = $%d", c.column, len(args)))
-		if c.column == "weekdays" {
+		if c.column == "weekdays" && !seenCols["weekday"] {
+			seenCols["weekday"] = true
 			args = append(args, c.weekdaySync)
 			sets = append(sets, fmt.Sprintf("weekday = $%d", len(args)))
 		}
@@ -167,6 +222,9 @@ func applyTeamConfigChanges(ctx context.Context, tx pgx.Tx, teamID, userID strin
 	}
 
 	for _, c := range changes {
+		if c.noLog || c.field == "" {
+			continue
+		}
 		const insertLog = `INSERT INTO team_finance_logs
 			(team_id, actor_user_id, actor_username, action, field, old_value, new_value, reference_month, applied_current_competence, note)
 			VALUES ($1, $2, (SELECT COALESCE(NULLIF(u.name, ''), u.email) FROM users u WHERE u.id = $2), 'team.update_config', $3, $4, $5, $6, $7, NULL)`

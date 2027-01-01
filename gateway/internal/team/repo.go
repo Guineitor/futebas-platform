@@ -13,7 +13,7 @@ const teamColumns = `t.id, t.name, t.kind, t.weekday, t.start_time, t.venue_name
 	CASE WHEN t.ball_holder_user_id IS NOT NULL THEN 'member' WHEN t.ball_holder_external_id IS NOT NULL THEN 'external' END,
 	COALESCE(t.ball_holder_user_id::text, t.ball_holder_external_id::text),
 	COALESCE((SELECT u.name FROM users u WHERE u.id = t.ball_holder_user_id), (SELECT e.nickname FROM team_externals e WHERE e.id = t.ball_holder_external_id)), t.schedule_slots`
-const memberColumns = `m.user_id, u.name, u.email, m.role, m.created_at`
+const memberColumns = `m.user_id, u.name, u.email, m.role, m.created_at, m.has_ball`
 
 type scanner interface {
 	Scan(dest ...any) error
@@ -52,7 +52,7 @@ func scanTeam(row scanner, extra ...any) (*Team, error) {
 
 func scanMember(row scanner) (*Member, error) {
 	var m Member
-	err := row.Scan(&m.UserID, &m.Name, &m.Email, &m.Role, &m.JoinedAt)
+	err := row.Scan(&m.UserID, &m.Name, &m.Email, &m.Role, &m.JoinedAt, &m.HasBall)
 	return &m, err
 }
 
