@@ -113,4 +113,5 @@ type Repository interface {
 	CreateExternal(ctx context.Context, teamID, nickname, createdBy string, now time.Time) (*ExternalParticipant, error)
 	DeleteExternal(ctx context.Context, teamID, externalID string, now time.Time) (bool, error)
 	UpdateTeamConfig(ctx context.Context, teamID, userID string, in UpdateTeamConfigInput, now time.Time) (*Team, error)
+	SwitchFrequency(ctx context.Context, teamID, actorUserID string, b *Team, newNameA string, now time.Time) (*Team, error)
 }
