@@ -486,14 +486,16 @@ async function main() {
         const after = (await pageApi(page, 'GET', `/api/teams/${T1}/monthly-fees`)).body;
         const row = await findMemberRow(page, nick);
         const rowText = row ? (await row.innerText()).replace(/\s+/g, ' ') : null;
-        const perMemberUi = (await page.locator('.per-member-card .value-amount').innerText()).trim();
+        const perMemberCount = await page.locator('.per-member-card').count();
+        const venueSummaryCount = await page.locator('app-venue-summary').count();
+        const rowAmountUi = row ? (await row.locator('.member-amount').first().innerText()).trim() : null;
         const fmtBrl = (cents) => new Intl.NumberFormat('pt-BR', { style: 'currency', currency: 'BRL' }).format(cents / 100).replace(/\s/g, ' ');
-        const baseUiMatchesApi = perMemberUi.replace(/\s/g, ' ') === fmtBrl(after.baseAmountCents);
+        const baseUiMatchesApi = !!rowAmountUi && rowAmountUi.replace(/\s/g, ' ') === fmtBrl(after.baseAmountCents);
         const extItem = after.fees.find((f) => f.isExternal && f.name === nick);
         presExtId = extItem?.externalId || null;
-        const ok = resp.status() === 201 && after.fees.length === before.fees.length + 1 && !!row && !!extItem && baseUiMatchesApi && after.baseAmountCents === before.baseAmountCents && extItem.amountCents === after.baseAmountCents;
-        return { ok, actual: { createHttp: resp.status(), beforeCount: before.fees.length, afterCount: after.fees.length, rowText, perMemberUi, baseAmountCentsApi: after.baseAmountCents },
-          evidence: { feeForExternal: extItem, externalId: presExtId, baseBefore: before.baseAmountCents, baseAfter: after.baseAmountCents, baseUiMatchesApi } };
+        const ok = resp.status() === 201 && after.fees.length === before.fees.length + 1 && !!row && !!extItem && baseUiMatchesApi && perMemberCount === 0 && venueSummaryCount > 0 && after.baseAmountCents === before.baseAmountCents && extItem.amountCents === after.baseAmountCents;
+        return { ok, actual: { createHttp: resp.status(), beforeCount: before.fees.length, afterCount: after.fees.length, rowText, rowAmountUi, perMemberCount, venueSummaryCount, baseAmountCentsApi: after.baseAmountCents },
+          evidence: { feeForExternal: extItem, externalId: presExtId, baseBefore: before.baseAmountCents, baseAfter: after.baseAmountCents, baseUiMatchesApi, perMemberCardAbsentMonthly: perMemberCount === 0, venueSummaryShown: venueSummaryCount > 0 } };
       });
 
     await runCase('A2', 'Editar "quem tá com a bola" para membro e externo pela UI e persistir após reload', page,
