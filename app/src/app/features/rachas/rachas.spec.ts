@@ -32,6 +32,7 @@ interface SummaryMockConfig {
   membersByTeam?: Record<string, RawMember[]>;
   monthly?: MonthlyFeesSummaryResponse;
   externals?: ExternalParticipantItem[];
+  venueHighlightDueDate?: string | null;
   failFirstMembers?: boolean;
 }
 
@@ -136,6 +137,23 @@ describe('Rachas', () => {
         req.flush({ teams });
       } else if (url.endsWith('/monthly-fees')) {
         req.flush(config.monthly ?? {});
+      } else if (url.endsWith('/venue-accounts')) {
+        req.flush({
+          accounts: [],
+          highlight: config.venueHighlightDueDate
+            ? {
+                id: 'va-1',
+                teamId: 'team-a',
+                referenceMonth: '2027-01',
+                amountCents: config.monthly?.monthlyTargetCents ?? 140000,
+                dueDate: config.venueHighlightDueDate,
+                status: 'PENDING',
+                paidAt: null,
+                isOverdue: false
+              }
+            : null,
+          overdueCount: 0
+        });
       } else if (url.endsWith('/externals')) {
         req.flush({ externals: config.externals ?? [] });
       } else if (url.includes('/games/') && url.endsWith('/charges')) {
@@ -368,12 +386,12 @@ describe('Rachas', () => {
     expect(badges).toEqual(['Presidente', 'Tesoureira', 'Membro']);
   });
 
-  it('modo mensal usa só monthly-fees, mostra mês/vencimento/rateio/status e pagina', async () => {
+  it('modo mensal usa só monthly-fees, mostra card da quadra e lista sem Valor por membro e pagina', async () => {
     const fees: MonthlyFeeSummaryItem[] = Array.from({ length: 7 }, (_, i) => ({
       userId: `fee-user-${i}`,
       name: `Mensalista ${i + 1}`,
       role: i === 0 ? 'presidente' : i === 1 ? 'tesoureira' : 'membro',
-      amountCents: i === 1 ? 20001 : 20000,
+      amountCents: 20000,
       status: i === 0 ? 'PAID' : 'PENDING',
       paidAt: i === 0 ? '2027-01-05T10:00:00Z' : null
     }));
@@ -388,18 +406,24 @@ describe('Rachas', () => {
       remainingCents: 120000,
       fees
     };
-    await mount([makeTeam({ paymentFrequency: 'mensal', paymentDueDay: 10 })], { monthly });
+    await mount([makeTeam({ paymentFrequency: 'mensal', paymentDueDay: 10 })], {
+      monthly,
+      venueHighlightDueDate: '2027-01-10'
+    });
 
-    const text = (fixture.nativeElement as HTMLElement).textContent ?? '';
+    const host = fixture.nativeElement as HTMLElement;
+    const text = host.textContent ?? '';
     expect(text).toContain('Janeiro de 2027');
     expect(text).toContain('10/01/2027');
     expect(text).toContain(brl(20000));
     expect(text).toContain(brl(120000));
-    expect(text).toContain('0,01');
     expect(text).toContain('Pago');
     expect(text).toContain('Pendente');
     expect(text).toContain('Presidente');
     expect(text).toContain('Tesoureira');
+    expect(host.querySelector('app-venue-summary')).toBeTruthy();
+    expect(host.querySelector('.per-member-card')).toBeNull();
+    expect(text).not.toContain('Valor por membro');
     expect(el(fixture, '.members-list').querySelectorAll('li')).toHaveLength(5);
     httpMock.expectNone((r) => r.url.includes('/games') || r.url.endsWith('/members'));
 

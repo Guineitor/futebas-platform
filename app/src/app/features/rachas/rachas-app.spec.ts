@@ -74,6 +74,8 @@ describe('App integração com Rachas', () => {
         req.flush({ externals: [] });
       } else if (req.request.url.endsWith('/monthly-fees')) {
         req.flush({ month: '2027-01', paymentFrequency: 'mensal', dueDay: null, dueDate: null, monthlyTargetCents: 0, baseAmountCents: 0, paidCents: 0, remainingCents: 0, fees: [] });
+      } else if (req.request.url.endsWith('/venue-accounts')) {
+        req.flush({ accounts: [], highlight: null, overdueCount: 0 });
       } else if (req.request.url.includes('/charges')) {
         req.flush({ gameId: 'game-1', rentAmountCents: 0, charges: [] });
       } else if (req.request.url.includes('/games')) {
