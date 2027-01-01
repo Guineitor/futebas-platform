@@ -131,6 +131,24 @@ describe('ProximosJogos', () => {
     );
   }
 
+  function findButtonExact(text: string, root: ParentNode = fixture.nativeElement): HTMLButtonElement | null {
+    const buttons = Array.from(root.querySelectorAll('button'));
+    return (
+      buttons.find((btn) => (btn.textContent ?? '').replace(/\s+/g, ' ').trim() === text) ?? null
+    );
+  }
+
+  async function flushInitialDaily(games: GameView[], teamId = 't1'): Promise<void> {
+    fixture.detectChanges();
+    await settle();
+    const req = httpMock.expectOne(
+      (r) => r.url === `/api/teams/${teamId}/games` && r.params.get('upcoming') === 'true'
+    );
+    expect(req.request.method).toBe('GET');
+    req.flush({ games });
+    await settle();
+  }
+
   function cardsEls(): HTMLElement[] {
     return Array.from(fixture.nativeElement.querySelectorAll('article.game-card'));
   }
@@ -153,44 +171,45 @@ describe('ProximosJogos', () => {
 
   it('mensal: chama ensure-next 1x, exibe só 2 cards e presença apenas no 1º persistido', async () => {
     setup({ team: makeTeam({ paymentFrequency: 'mensal' }) });
+    const confirmed = [{ rsvpId: 'r1', name: 'Eu', isFirstTime: false, userId: 'user-1' }];
     const games = [
-      makeGame('g1', 7),
-      makeGame('g2', 14),
+      makeGame('g1', 7, { confirmed }),
+      makeGame('g2', 14, { confirmed }),
       makeGame('g3', 21)
     ];
     await flushInitialMonthly(games);
 
     const cards = cardsEls();
     expect(cards).toHaveLength(2);
-    expect(cards[0].textContent).toContain('Vou comparecer');
-    expect(cards[0].textContent).toContain('Não vou');
-    expect(cards[0].querySelector('svg')).not.toBeNull();
-    expect(cards[1].textContent).not.toContain('Vou comparecer');
-    expect(cards[1].textContent).not.toContain('Não vou');
+    expect(findButtonExact('Não vou comparecer', cards[0])).not.toBeNull();
+    expect(findButtonExact('Vou comparecer', cards[0])).toBeNull();
+    expect(findButtonExact('Não vou', cards[0])).toBeNull();
+    expect(findButtonExact('Não vou comparecer', cards[1])).toBeNull();
+    expect(findButtonExact('Desfazer', cards[1])).toBeNull();
     expect(httpMock.match('/api/teams/t1/games')).toHaveLength(0);
     expect(emitted.at(-1)?.id).toBe('g1');
   });
 
-  it('RSVP confirmed só reflete após POST e reload do servidor, e Não vou envia declined', async () => {
-    setup();
-    const initial = makeGame('g1', 7, {
-      confirmedCount: 1,
-      confirmed: [{ rsvpId: 'r1', name: 'Bia', isFirstTime: false, userId: 'other-user' }]
-    });
+  it('mensal: Não vou comparecer envia declined e recarrega mostrando Desfazer e nota', async () => {
+    setup({ team: makeTeam({ paymentFrequency: 'mensal' }) });
+    const confirmed = [{ rsvpId: 'r1', name: 'Eu', isFirstTime: false, userId: 'user-1' }];
+    const initial = makeGame('g1', 7, { confirmedCount: 1, confirmed });
     await flushInitialMonthly([initial]);
-    expect(fixture.nativeElement.textContent).not.toContain('Presença confirmada');
 
-    const attendBtn = findButton('Vou comparecer')!;
-    expect(attendBtn).not.toBeNull();
-    attendBtn.click();
+    expect(fixture.nativeElement.textContent).toContain('Presença confirmada');
+    const declineBtn = findButtonExact('Não vou comparecer')!;
+    expect(declineBtn).not.toBeNull();
+    expect(findButtonExact('Vou comparecer')).toBeNull();
+    expect(findButtonExact('Não vou')).toBeNull();
+
+    declineBtn.click();
     await settle();
-
-    // Antes do reload não aparece confirmação própria
-    expect(fixture.nativeElement.textContent).not.toContain('Presença confirmada');
     const rsvpReq = httpMock.expectOne('/api/teams/t1/games/g1/rsvp');
     expect(rsvpReq.request.method).toBe('POST');
-    expect(rsvpReq.request.body).toEqual({ status: 'confirmed' });
-    rsvpReq.flush({ status: 'confirmed' });
+    expect(rsvpReq.request.body).toEqual({ status: 'declined' });
+    // Sem otimismo: antes do POST/reload ainda mostra o botão anterior
+    expect(findButtonExact('Desfazer')).toBeNull();
+    rsvpReq.flush({ status: 'declined' });
     await settle();
 
     const reloadReq = httpMock.expectOne('/api/teams/t1/games/ensure-next');
@@ -198,43 +217,101 @@ describe('ProximosJogos', () => {
       games: [
         {
           ...initial,
-          confirmedCount: 2,
-          confirmed: [
-            ...initial.confirmed,
-            { rsvpId: 'r2', name: 'Eu', isFirstTime: false, userId: 'user-1' }
-          ]
+          confirmedCount: 0,
+          confirmed: [{ rsvpId: 'r2', name: 'Bia', isFirstTime: false, userId: 'other-user' }]
         }
       ]
     });
     await settle();
-    expect(fixture.nativeElement.textContent).toContain('Presença confirmada');
-    expect(findButton('Não vou')).not.toBeNull();
 
-    // Não vou
-    findButton('Não vou')!.click();
+    expect(fixture.nativeElement.textContent).not.toContain('Presença confirmada');
+    expect(fixture.nativeElement.textContent).toContain('Você marcou que não vai comparecer.');
+    expect(findButtonExact('Desfazer')).not.toBeNull();
+    expect(findButtonExact('Não vou comparecer')).toBeNull();
+  });
+
+  it('mensal: Desfazer com lista aberta envia confirmed e volta para Não vou comparecer', async () => {
+    setup({ team: makeTeam({ paymentFrequency: 'mensal' }) });
+    const declinedGame = makeGame('g1', 7, {
+      listClosed: false,
+      closesAt: new Date(Date.now() + 5 * 24 * 3600 * 1000).toISOString()
+    });
+    await flushInitialMonthly([declinedGame]);
+
+    const undoBtn = findButtonExact('Desfazer') as HTMLButtonElement;
+    expect(undoBtn).not.toBeNull();
+    expect(undoBtn.disabled).toBe(false);
+
+    undoBtn.click();
+    await settle();
+    const rsvpReq = httpMock.expectOne('/api/teams/t1/games/g1/rsvp');
+    expect(rsvpReq.request.body).toEqual({ status: 'confirmed' });
+    expect(findButtonExact('Não vou comparecer')).toBeNull();
+    rsvpReq.flush({ status: 'confirmed' });
+    await settle();
+
+    httpMock.expectOne('/api/teams/t1/games/ensure-next').flush({
+      games: [
+        {
+          ...declinedGame,
+          confirmed: [{ rsvpId: 'r3', name: 'Eu', isFirstTime: false, userId: 'user-1' }]
+        }
+      ]
+    });
+    await settle();
+
+    expect(findButtonExact('Não vou comparecer')).not.toBeNull();
+    expect(fixture.nativeElement.textContent).toContain('Presença confirmada');
+    expect(findButtonExact('Desfazer')).toBeNull();
+  });
+
+  it('mensal: Desfazer com lista fechada fica desabilitado e mostra aviso com início sem 48h', async () => {
+    setup({ team: makeTeam({ paymentFrequency: 'mensal' }) });
+    await flushInitialMonthly([
+      makeGame('g1', 7, { listClosed: true, closesAt: new Date(Date.now() - 3600 * 1000).toISOString() })
+    ]);
+    const undo = findButtonExact('Desfazer') as HTMLButtonElement;
+    expect(undo).not.toBeNull();
+    expect(cardsEls()).toHaveLength(1);
+    expect(undo.disabled).toBe(true);
+    expect(emitted.at(-1)?.id).toBe('g1');
+    expect(cardsEls()[0].textContent).toContain('Lista fechada');
+    expect(cardsEls()[0].textContent).toContain('Você marcou que não vai comparecer.');
+    const hint = cardsEls()[0].querySelector('.closed-hint')?.textContent ?? '';
+    expect(hint).toContain('início');
+    expect(hint).not.toContain('48 horas');
+  });
+
+  it('diário: mantém Vou comparecer e Não vou com chamadas confirmed/declined', async () => {
+    setup({ team: makeTeam({ paymentFrequency: 'diaria' }) });
+    const initial = makeGame('g1', 7);
+    await flushInitialDaily([initial]);
+
+    expect(findButtonExact('Não vou comparecer')).toBeNull();
+    const attend = findButtonExact('Vou comparecer')!;
+    const decline = findButtonExact('Não vou')!;
+    expect(attend).not.toBeNull();
+    expect(decline).not.toBeNull();
+    expect(attend.querySelector('svg')).not.toBeNull();
+
+    attend.click();
+    await settle();
+    const confirmReq = httpMock.expectOne('/api/teams/t1/games/g1/rsvp');
+    expect(confirmReq.request.body).toEqual({ status: 'confirmed' });
+    confirmReq.flush({});
+    await settle();
+    httpMock.expectOne((r) => r.url === '/api/teams/t1/games').flush({ games: [initial] });
+    await settle();
+
+    findButtonExact('Não vou')!.click();
     await settle();
     const declineReq = httpMock.expectOne('/api/teams/t1/games/g1/rsvp');
     expect(declineReq.request.body).toEqual({ status: 'declined' });
     declineReq.flush({});
     await settle();
-    httpMock.expectOne('/api/teams/t1/games/ensure-next').flush({ games: [initial] });
+    httpMock.expectOne((r) => r.url === '/api/teams/t1/games').flush({ games: [initial] });
     await settle();
-    expect(fixture.nativeElement.textContent).not.toContain('Presença confirmada');
-  });
-
-  it('listClosed no mensal desabilita Vou comparecer e mostra aviso com início sem 48h', async () => {
-    setup({ team: makeTeam({ paymentFrequency: 'mensal' }) });
-    await flushInitialMonthly([makeGame('g1', 7, { listClosed: true })]);
-    const attend = findButton('Vou comparecer') as HTMLButtonElement;
-    const decline = findButton('Não vou') as HTMLButtonElement;
-    expect(cardsEls()).toHaveLength(1);
-    expect(attend.disabled).toBe(true);
-    expect(decline.disabled).toBe(false);
-    expect(emitted.at(-1)?.id).toBe('g1');
-    expect(cardsEls()[0].textContent).toContain('Lista fechada');
-    const hint = cardsEls()[0].querySelector('.closed-hint')?.textContent ?? '';
-    expect(hint).toContain('início');
-    expect(hint).not.toContain('48 horas');
+    expect(findButtonExact('Vou comparecer')).not.toBeNull();
   });
 
   it('listClosed no diário mantém aviso de 48 horas', async () => {
@@ -359,8 +436,8 @@ describe('ProximosJogos', () => {
 
     const cards = cardsEls();
     expect(cards).toHaveLength(2);
-    expect(cards[0].textContent).toContain('Vou comparecer');
-    expect(cards[1].textContent).not.toContain('Vou comparecer');
+    expect(cards[0].textContent).toContain('Desfazer');
+    expect(cards[1].textContent).not.toContain('Desfazer');
     expect(emitted.at(-1)?.id).toBe('g1');
   });
 

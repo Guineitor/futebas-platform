@@ -71,25 +71,50 @@
                 }
               </p>
             }
-            <div class="rsvp-buttons">
-              <button
-                type="button"
-                class="btn-primary attend-button"
-                [disabled]="currentListClosed(card) || submittingId() !== null"
-                (click)="sendOwnRsvp(card, 'confirmed')"
-              >
-                <svg lucideCalendarCheck [size]="18" aria-hidden="true"></svg>
-                <span>Vou comparecer</span>
-              </button>
-              <button
-                type="button"
-                class="btn-secondary decline-button"
-                [disabled]="submittingId() !== null"
-                (click)="sendOwnRsvp(card, 'declined')"
-              >
-                Não vou
-              </button>
-            </div>
+            @if (isMonthly()) {
+              <div class="rsvp-buttons">
+                @if (isOwnConfirmed(card)) {
+                  <button
+                    type="button"
+                    class="btn-secondary decline-button"
+                    [disabled]="submittingId() !== null"
+                    (click)="sendOwnRsvp(card, 'declined')"
+                  >
+                    Não vou comparecer
+                  </button>
+                } @else {
+                  <p class="own-declined-note">Você marcou que não vai comparecer.</p>
+                  <button
+                    type="button"
+                    class="btn-secondary undo-decline-button"
+                    [disabled]="currentListClosed(card) || submittingId() !== null"
+                    (click)="sendOwnRsvp(card, 'confirmed')"
+                  >
+                    Desfazer
+                  </button>
+                }
+              </div>
+            } @else {
+              <div class="rsvp-buttons">
+                <button
+                  type="button"
+                  class="btn-primary attend-button"
+                  [disabled]="currentListClosed(card) || submittingId() !== null"
+                  (click)="sendOwnRsvp(card, 'confirmed')"
+                >
+                  <svg lucideCalendarCheck [size]="18" aria-hidden="true"></svg>
+                  <span>Vou comparecer</span>
+                </button>
+                <button
+                  type="button"
+                  class="btn-secondary decline-button"
+                  [disabled]="submittingId() !== null"
+                  (click)="sendOwnRsvp(card, 'declined')"
+                >
+                  Não vou
+                </button>
+              </div>
+            }
           </div>
         }
       </article>

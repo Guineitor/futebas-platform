@@ -35,6 +35,10 @@ export class ProximosJogos {
   protected readonly loadError = this.loadErrorState.asReadonly();
   protected readonly submittingId = this.submittingIdState.asReadonly();
 
+  protected readonly isMonthly = computed(
+    () => this.teamContext.activeTeam()?.paymentFrequency === 'mensal'
+  );
+
   protected readonly canManage = computed(() => {
     const role = this.teamContext.activeRole();
     return role === 'presidente' || role === 'tesoureira';
