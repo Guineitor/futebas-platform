@@ -110,3 +110,13 @@ export interface SettleMonthlyFeeResponse {
   status: 'PAID';
   paidAt: string;
 }
+
+export interface ReverseMonthlyFeeResponse {
+  userId: string | null;
+  externalId: string | null;
+  isExternal: boolean;
+  month: string;
+  amountCents: number;
+  status: 'PENDING';
+  paidAt: string | null;
+}
