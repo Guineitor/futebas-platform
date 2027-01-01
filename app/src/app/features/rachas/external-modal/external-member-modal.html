@@ -1,0 +1,52 @@
+@if (open()) {
+  <div class="backdrop" (click)="onBackdropClick($event)">
+    <section
+      #panel
+      class="external-modal-panel"
+      role="dialog"
+      aria-modal="true"
+      aria-labelledby="external-modal-title"
+    >
+      <header class="modal-header">
+        <h2 id="external-modal-title">Adicionar membro externo</h2>
+        <button
+          type="button"
+          class="close-button"
+          aria-label="Fechar modal"
+          [disabled]="submitting()"
+          (click)="close()"
+        >
+          Fechar
+        </button>
+      </header>
+
+      <form (submit)="onSubmit($event)" novalidate>
+        <div class="field-group">
+          <label for="external-member-nickname">Nome ou apelido da pessoa sem conta</label>
+          <input id="external-member-nickname" type="text" [formField]="form.nickname" />
+          @if (form.nickname().touched() && form.nickname().invalid()) {
+            <p class="field-error">{{ form.nickname().errors()[0]?.message }}</p>
+          }
+        </div>
+
+        @if (errorMessage()) {
+          <p role="alert" class="form-error">{{ errorMessage() }}</p>
+        }
+
+        <div class="modal-actions">
+          <button
+            type="button"
+            class="secondary-button"
+            [disabled]="submitting()"
+            (click)="close()"
+          >
+            Cancelar
+          </button>
+          <button type="submit" class="submit-button" [disabled]="submitting()">
+            Adicionar membro externo
+          </button>
+        </div>
+      </form>
+    </section>
+  </div>
+}
