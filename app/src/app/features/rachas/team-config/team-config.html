@@ -80,20 +80,59 @@
               }
             </div>
 
-            <fieldset class="field weekdays-field">
-              <legend>Dias de jogo</legend>
-              @for (day of weekdayOptions; track day.value) {
-                <label class="checkbox-label weekday-label">
-                  <input
-                    type="checkbox"
-                    class="edit-weekday"
-                    [value]="day.value"
-                    [checked]="editModel().weekdays.includes(day.value)"
-                    (change)="toggleEditWeekday(day.value, $event)"
-                  />
-                  <span>{{ day.label }}</span>
-                </label>
+            <fieldset class="field weekdays-field schedule-slots-field">
+              <legend>Dias da semana do racha</legend>
+              @for (slot of editModel().scheduleSlots; track $index) {
+                <div class="slot-row">
+                  <div class="slot-field">
+                    <label for="cfg-slot-weekday-{{ $index }}">Dia {{ $index + 1 }}</label>
+                    <select
+                      id="cfg-slot-weekday-{{ $index }}"
+                      class="slot-weekday"
+                      [value]="slot.weekday"
+                      (change)="onSlotWeekdayChange($index, $event)"
+                    >
+                      <option value="">Selecione</option>
+                      @for (day of weekdayOptions; track day.value) {
+                        <option [value]="day.value" [selected]="day.value === slot.weekday">{{ day.label }}</option>
+                      }
+                    </select>
+                  </div>
+                  <div class="slot-field">
+                    <label for="cfg-slot-time-{{ $index }}">Horário {{ $index + 1 }}</label>
+                    <input
+                      id="cfg-slot-time-{{ $index }}"
+                      class="slot-start-time"
+                      type="time"
+                      [value]="slot.startTime"
+                      (input)="onSlotStartTimeChange($index, $event)"
+                      (change)="onSlotStartTimeChange($index, $event)"
+                    />
+                  </div>
+                  <button
+                    type="button"
+                    class="remove-slot-btn"
+                    title="Remover dia {{ $index + 1 }}"
+                    aria-label="Remover dia {{ $index + 1 }}"
+                    [disabled]="editModel().scheduleSlots.length <= 1"
+                    (click)="removeScheduleSlot($index)"
+                  >
+                    <svg lucideX [size]="18" aria-hidden="true"></svg>
+                  </button>
+                </div>
               }
+              @if (scheduleSlotsError()) {
+                <p class="field-error" role="alert">{{ scheduleSlotsError() }}</p>
+              }
+              <button
+                type="button"
+                class="add-slot-btn secondary-btn"
+                [disabled]="editModel().scheduleSlots.length >= 7"
+                (click)="addScheduleSlot()"
+              >
+                <svg lucidePlus [size]="18" aria-hidden="true"></svg>
+                <span>Adicionar dia da semana</span>
+              </button>
             </fieldset>
           }
 

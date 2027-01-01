@@ -1,6 +1,7 @@
 import { HttpErrorResponse } from '@angular/common/http';
 import { computed, inject, output, signal, Component } from '@angular/core';
 import { FormField, form, submit, validate } from '@angular/forms/signals';
+import { LucidePlus, LucideX } from '@lucide/angular';
 import { firstValueFrom } from 'rxjs';
 import { TeamApiService } from '../../../core/team/team-api.service';
 import { TeamContext } from '../../../core/team/team-context';
@@ -10,6 +11,7 @@ import {
   SwitchFrequencyRequest,
   UpdateTeamConfigRequest
 } from '../../../core/team/team.model';
+import type { ScheduleSlot, Team } from '../../../core/team/team.model';
 import { parseRentAmountToCents } from '../create-racha-form/create-racha-form';
 
 interface EditConfigModel {
@@ -19,6 +21,7 @@ interface EditConfigModel {
   expectedMembers: string;
   paymentDueDay: string;
   weekdays: string[];
+  scheduleSlots: ScheduleSlot[];
   modality: Modality;
   applyToCurrentMonth: boolean;
 }
@@ -73,9 +76,48 @@ function teamFrequency(paymentFrequency: PaymentFrequency | undefined): PaymentF
   return paymentFrequency === 'diaria' ? 'diaria' : 'mensal';
 }
 
+const CANONICAL_WEEKDAYS = new Set(WEEKDAY_OPTIONS.map((d) => d.value));
+const TIME_HHMM = /^([01]\d|2[0-3]):[0-5]\d$/;
+
+export function initialScheduleSlots(team: Team): ScheduleSlot[] {
+  const startTime = team.startTime || '20:00';
+  if (Array.isArray(team.scheduleSlots) && team.scheduleSlots.length > 0) {
+    return team.scheduleSlots.map((s) => ({ weekday: s.weekday, startTime: s.startTime }));
+  }
+  const days = team.weekdays?.length
+    ? team.weekdays
+    : team.weekday
+      ? [team.weekday]
+      : [];
+  if (days.length === 0) return [{ weekday: '', startTime }];
+  return days.map((weekday) => ({ weekday, startTime }));
+}
+
+export function validateScheduleSlots(slots: ScheduleSlot[]): string | null {
+  if (slots.length < 1 || slots.length > 7) {
+    return 'Informe de 1 a 7 dias da semana.';
+  }
+  const seen = new Set<string>();
+  for (const slot of slots) {
+    if (!slot.weekday || !CANONICAL_WEEKDAYS.has(slot.weekday)) {
+      return 'Selecione um dia da semana válido em todas as linhas.';
+    }
+    if (seen.has(slot.weekday)) {
+      return 'Não repita o mesmo dia da semana.';
+    }
+    seen.add(slot.weekday);
+  }
+  for (const slot of slots) {
+    if (!TIME_HHMM.test(slot.startTime)) {
+      return 'Informe um horário válido (HH:MM).';
+    }
+  }
+  return null;
+}
+
 @Component({
   selector: 'app-team-config-panel',
-  imports: [FormField],
+  imports: [FormField, LucidePlus, LucideX],
   templateUrl: './team-config.html',
   styleUrl: './team-config.css'
 })
@@ -118,8 +160,15 @@ export class TeamConfigPanel {
     expectedMembers: '',
     paymentDueDay: '',
     weekdays: [],
+    scheduleSlots: [],
     modality: 'society',
     applyToCurrentMonth: false
+  });
+
+  private readonly slotsAttempted = signal(false);
+  protected readonly scheduleSlotsError = computed(() => {
+    if (!this.slotsAttempted() || this.activeRole() !== 'presidente' || !this.isMensal()) return '';
+    return validateScheduleSlots(this.editModel().scheduleSlots) ?? '';
   });
 
   protected readonly editForm = form(this.editModel, (path) => {
@@ -155,11 +204,10 @@ export class TeamConfigPanel {
         ? null
         : { kind: 'paymentDueDay', message: 'Informe um dia de vencimento entre 1 e 31.' };
     });
-    validate(path.weekdays, ({ value }) => {
+    validate(path.scheduleSlots, ({ value }) => {
       if (this.activeRole() !== 'presidente' || !this.isMensal()) return null;
-      return value().length >= 1
-        ? null
-        : { kind: 'weekdays', message: 'Selecione pelo menos um dia da semana.' };
+      const message = validateScheduleSlots(value());
+      return message ? { kind: 'scheduleSlots', message } : null;
     });
   });
 
@@ -230,6 +278,7 @@ export class TeamConfigPanel {
       expectedMembers: team.expectedMembers != null ? String(team.expectedMembers) : '',
       paymentDueDay: team.paymentDueDay != null ? String(team.paymentDueDay) : '',
       weekdays,
+      scheduleSlots: initialScheduleSlots(team),
       modality: team.modality ?? 'society',
       applyToCurrentMonth: false
     });
@@ -244,6 +293,7 @@ export class TeamConfigPanel {
       modality: team.modality ?? 'society'
     });
 
+    this.slotsAttempted.set(false);
     this.saveError.set('');
     this.isOpen.set(true);
   }
@@ -254,14 +304,40 @@ export class TeamConfigPanel {
     this.saveError.set('');
   }
 
-  protected toggleEditWeekday(day: string, event: Event): void {
-    const checked = (event.target as HTMLInputElement).checked;
-    this.editModel.update((m) => ({
-      ...m,
-      weekdays: checked
-        ? Array.from(new Set([...m.weekdays, day]))
-        : m.weekdays.filter((d) => d !== day)
-    }));
+  protected onSlotWeekdayChange(index: number, event: Event): void {
+    const weekday = (event.target as HTMLSelectElement).value;
+    this.updateSlot(index, { weekday });
+  }
+
+  protected onSlotStartTimeChange(index: number, event: Event): void {
+    const startTime = (event.target as HTMLInputElement).value;
+    this.updateSlot(index, { startTime });
+  }
+
+  protected addScheduleSlot(): void {
+    this.editModel.update((m) => {
+      if (m.scheduleSlots.length >= 7) return m;
+      const last = m.scheduleSlots[m.scheduleSlots.length - 1];
+      const startTime = last?.startTime || this.activeTeam()?.startTime || '20:00';
+      return { ...m, scheduleSlots: [...m.scheduleSlots, { weekday: '', startTime }] };
+    });
+  }
+
+  protected removeScheduleSlot(index: number): void {
+    this.editModel.update((m) => {
+      if (m.scheduleSlots.length <= 1) return m;
+      const scheduleSlots = m.scheduleSlots.filter((_, i) => i !== index);
+      return { ...m, scheduleSlots, weekdays: scheduleSlots.map((s) => s.weekday) };
+    });
+  }
+
+  private updateSlot(index: number, patch: Partial<ScheduleSlot>): void {
+    this.editModel.update((m) => {
+      const scheduleSlots = m.scheduleSlots.map((s, i) =>
+        i === index ? { ...s, ...patch } : s
+      );
+      return { ...m, scheduleSlots, weekdays: scheduleSlots.map((s) => s.weekday) };
+    });
   }
 
   protected toggleSwitchWeekday(day: string, event: Event): void {
@@ -278,11 +354,20 @@ export class TeamConfigPanel {
     event.preventDefault();
     if (this.saving()) return;
     this.saveError.set('');
+    this.slotsAttempted.set(true);
     void submit(this.editForm, {
       action: async (field) => {
         const team = this.activeTeam();
         const role = this.activeRole();
         if (!team || !role) return undefined;
+        const frequency = teamFrequency(team.paymentFrequency);
+        if (
+          role === 'presidente' &&
+          frequency === 'mensal' &&
+          validateScheduleSlots(field().value().scheduleSlots)
+        ) {
+          return undefined;
+        }
         this.saving.set(true);
         try {
           const v = field().value();
@@ -358,17 +443,20 @@ export class TeamConfigPanel {
     if (frequency === 'diaria') {
       return { rentAmountCents, valorAvulsoCents, modality: v.modality };
     }
-    const team = this.activeTeam();
-    return {
+    const slots = v.scheduleSlots.map((s) => ({ weekday: s.weekday, startTime: s.startTime }));
+    const wdays = slots.map((s) => s.weekday);
+    const body: UpdateTeamConfigRequest = {
       memberMonthlyFeeCents: parseRentAmountToCents(v.memberMonthlyFee) ?? 0,
       rentAmountCents,
       valorAvulsoCents,
       expectedMembers: Number(v.expectedMembers.trim()),
       paymentDueDay: Number(v.paymentDueDay.trim()),
-      weekdays: v.weekdays.length ? [...v.weekdays] : team?.weekday ? [team.weekday] : [],
+      weekdays: wdays,
       modality: v.modality,
-      applyToCurrentMonth: v.applyToCurrentMonth
+      applyToCurrentMonth: v.applyToCurrentMonth,
+      scheduleSlots: slots
     };
+    return body;
   }
 
   private errorMessage(err: unknown): string {
