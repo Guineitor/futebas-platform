@@ -6,6 +6,11 @@ export type PaymentFrequency = 'diaria' | 'mensal';
 
 export type Modality = 'society' | 'futsal' | 'varzea' | 'outros';
 
+export interface ScheduleSlot {
+  weekday: string;
+  startTime: string;
+}
+
 export interface Team {
   id: string;
   name: string;
@@ -28,6 +33,7 @@ export interface Team {
   expectedMembers?: number | null;
   originTeamId?: string | null;
   lockedAt?: string | null;
+  scheduleSlots?: ScheduleSlot[];
 }
 
 export interface Member {
@@ -53,6 +59,7 @@ export interface CreateTeamRequest {
   expectedMembers?: number;
   modality?: Modality;
   weekdays?: string[];
+  scheduleSlots?: ScheduleSlot[];
 }
 
 export interface UpdateTeamConfigRequest {
@@ -64,6 +71,7 @@ export interface UpdateTeamConfigRequest {
   weekdays?: string[];
   modality?: Modality;
   applyToCurrentMonth?: boolean;
+  scheduleSlots?: ScheduleSlot[];
 }
 
 export interface SwitchFrequencyRequest {
