@@ -62,6 +62,7 @@ export class TaskPaymentModal implements AfterViewChecked {
   readonly targetId = input.required<string>();
   readonly month = input<string | null>(null);
   readonly gameId = input<string | null>(null);
+  readonly monthlySettleMode = input<boolean>(false);
 
   readonly saved = output<PaymentTaskItem>();
   readonly closed = output<void>();
@@ -176,25 +177,42 @@ export class TaskPaymentModal implements AfterViewChecked {
       action: async (field) => {
         const month = this.month();
         const gameId = this.gameId();
+        const monthlySettle = this.monthlySettleMode();
+        if (monthlySettle && !month) {
+          this.errorMessage.set('Informe o mês para registrar a tarefa.');
+          return undefined;
+        }
         if (!month && !gameId) {
           this.errorMessage.set('Informe o mês ou o jogo para registrar a tarefa.');
           return undefined;
         }
 
         const value = field().value();
-        const input: CreatePaymentTaskInput = {
-          targetType: this.targetType(),
-          targetId: this.targetId(),
-          taskKey: value.taskKey as PaymentTaskKey,
-          note: value.note.trim()
-        };
-        if (month) input.month = month;
-        else if (gameId) input.gameId = gameId;
-
         this.submitting.set(true);
         try {
-          const item = await firstValueFrom(this.api.create(this.teamId(), input));
-          this.saved.emit(item);
+          if (monthlySettle && month) {
+            const item = await firstValueFrom(
+              this.api.createMonthlySettle(this.teamId(), {
+                month,
+                targetType: this.targetType(),
+                targetId: this.targetId(),
+                taskKey: value.taskKey as PaymentTaskKey,
+                note: value.note.trim()
+              })
+            );
+            this.saved.emit(item);
+          } else {
+            const input: CreatePaymentTaskInput = {
+              targetType: this.targetType(),
+              targetId: this.targetId(),
+              taskKey: value.taskKey as PaymentTaskKey,
+              note: value.note.trim()
+            };
+            if (month) input.month = month;
+            else if (gameId) input.gameId = gameId;
+            const item = await firstValueFrom(this.api.create(this.teamId(), input));
+            this.saved.emit(item);
+          }
         } catch (err) {
           this.errorMessage.set(apiErrorMessage(err));
         } finally {

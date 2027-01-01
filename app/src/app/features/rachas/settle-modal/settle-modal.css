@@ -1,0 +1,110 @@
+.settle-backdrop {
+  position: fixed;
+  inset: 0;
+  z-index: 70;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 1rem;
+  background: rgb(0 0 0 / 55%);
+  box-sizing: border-box;
+}
+
+.settle-card {
+  width: 100%;
+  max-width: 24rem;
+  max-height: 90vh;
+  overflow-y: auto;
+  padding: 1.25rem;
+  border-radius: 0.75rem;
+  background: #fff;
+  color: #1a1a1a;
+  box-shadow: 0 12px 32px rgb(0 0 0 / 25%);
+  box-sizing: border-box;
+}
+
+.settle-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+}
+
+.settle-header h2 {
+  margin: 0;
+  font-size: 1.25rem;
+}
+
+.settle-body {
+  margin: 0.75rem 0 0.5rem;
+  line-height: 1.5;
+}
+
+.settle-amount {
+  white-space: nowrap;
+}
+
+.settle-month {
+  display: block;
+  margin-bottom: 1rem;
+  color: #4b5563;
+  font-size: 0.875rem;
+}
+
+.settle-actions {
+  display: flex;
+  flex-direction: column;
+  gap: 0.5rem;
+  margin-top: 1rem;
+}
+
+.settle-actions button,
+.settle-close-btn {
+  min-height: 44px;
+  min-width: 44px;
+  padding: 0.5rem 1rem;
+  border-radius: 0.5rem;
+  font: inherit;
+  cursor: pointer;
+  box-sizing: border-box;
+}
+
+.settle-close-btn {
+  border: 1px solid #d1d5db;
+  background: transparent;
+  color: inherit;
+}
+
+.settle-primary-btn {
+  width: 100%;
+  border: 1px solid #15803d;
+  background: #16a34a;
+  color: #fff;
+  font-weight: 600;
+}
+
+.settle-task-btn {
+  width: 100%;
+  border: 1px solid #15803d;
+  background: #f0fdf4;
+  color: #15803d;
+  font-weight: 600;
+}
+
+.settle-cancel-btn {
+  width: 100%;
+  border: 1px solid #d1d5db;
+  background: transparent;
+  color: inherit;
+}
+
+button:disabled {
+  opacity: 0.6;
+  cursor: not-allowed;
+}
+
+button:focus-visible {
+  outline: 3px solid #2563eb;
+  outline-offset: 2px;
+}

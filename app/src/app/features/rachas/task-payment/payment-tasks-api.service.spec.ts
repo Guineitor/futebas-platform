@@ -112,6 +112,53 @@ describe('PaymentTasksApiService', () => {
     req.flush(ITEM);
   });
 
+  it('createMonthlySettle faz POST em task-settle com month e note trimada sem gameId', () => {
+    let result: PaymentTaskItem | undefined;
+    service
+      .createMonthlySettle('team-1', {
+        month: '2027-01',
+        targetType: 'member',
+        targetId: 'm-1',
+        taskKey: 'outros',
+        note: '  lavar chuteiras  '
+      })
+      .subscribe((item) => (result = item));
+
+    const req = httpMock.expectOne('/api/teams/team-1/monthly-fees/task-settle');
+    expect(req.request.method).toBe('POST');
+    expect(req.request.headers.get('Authorization')).toBe('Bearer jwt-token');
+    expect(req.request.body).toEqual({
+      month: '2027-01',
+      targetType: 'member',
+      targetId: 'm-1',
+      taskKey: 'outros',
+      note: 'lavar chuteiras'
+    });
+    req.flush(ITEM, { status: 200, statusText: 'OK' });
+    expect(result).toEqual(ITEM);
+  });
+
+  it('createMonthlySettle envia note vazia por padrão quando omitida', () => {
+    service
+      .createMonthlySettle('team-1', {
+        month: '2027-01',
+        targetType: 'external',
+        targetId: 'ext-1',
+        taskKey: 'levar_bola'
+      })
+      .subscribe();
+
+    const req = httpMock.expectOne('/api/teams/team-1/monthly-fees/task-settle');
+    expect(req.request.body).toEqual({
+      month: '2027-01',
+      targetType: 'external',
+      targetId: 'ext-1',
+      taskKey: 'levar_bola',
+      note: ''
+    });
+    req.flush(ITEM);
+  });
+
   it('DELETE chama URL com paymentTaskId e Bearer esperando 204', () => {
     let completed = false;
     service.remove('team-1', 'pt-99').subscribe({ complete: () => (completed = true) });

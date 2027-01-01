@@ -5,7 +5,9 @@ import { AuthService } from '../../../core/auth/auth.service';
 import {
   CreatePaymentTaskInput,
   PaymentTaskItem,
-  PaymentTasksListResponse
+  PaymentTasksListResponse,
+  PaymentTaskKey,
+  PaymentTaskTargetType
 } from './task-payment.model';
 
 @Service()
@@ -46,6 +48,30 @@ export class PaymentTasksApiService {
       body.gameId = input.gameId;
     }
     return this.http.post<PaymentTaskItem>(this.baseUrl(teamId), body, { headers: this.headers() });
+  }
+
+  createMonthlySettle(
+    teamId: string,
+    input: {
+      month: string;
+      targetType: PaymentTaskTargetType;
+      targetId: string;
+      taskKey: PaymentTaskKey;
+      note?: string;
+    }
+  ): Observable<PaymentTaskItem> {
+    const body = {
+      month: input.month,
+      targetType: input.targetType,
+      targetId: input.targetId,
+      taskKey: input.taskKey,
+      note: (input.note ?? '').trim()
+    };
+    return this.http.post<PaymentTaskItem>(
+      `/api/teams/${teamId}/monthly-fees/task-settle`,
+      body,
+      { headers: this.headers() }
+    );
   }
 
   remove(teamId: string, paymentTaskId: string): Observable<void> {

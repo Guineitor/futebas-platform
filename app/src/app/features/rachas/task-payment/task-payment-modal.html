@@ -20,6 +20,10 @@
         </button>
       </header>
 
+      @if (monthlySettleMode()) {
+        <p class="task-settle-note">Esta tarefa dará baixa na mensalidade do mês, sem entrada de valor no Caixa.</p>
+      }
+
       <p class="member-line">Membro: {{ memberName() }}</p>
 
       <form (submit)="onSubmit($event)" novalidate>

@@ -300,6 +300,80 @@ describe('TaskPaymentModal e contrato de opções', () => {
     expect(httpMock.match(() => true)).toHaveLength(0);
   });
 
+  describe('monthlySettleMode', () => {
+    it('default false mantém POST legado e não exibe nota de baixa mensal', async () => {
+      createModal();
+      await fixture.whenStable();
+      expect(fixture.componentInstance.monthlySettleMode()).toBe(false);
+      expect(fixture.nativeElement.querySelector('.task-settle-note')).toBeNull();
+
+      await pickTask('lavar_coletes');
+      submitForm();
+      await fixture.whenStable();
+
+      const req = httpMock.expectOne('/api/teams/team-1/payment-tasks');
+      expect(req.request.body).toEqual({
+        targetType: 'member',
+        targetId: 'member-1',
+        taskKey: 'lavar_coletes',
+        note: '',
+        month: '2026-12'
+      });
+      req.flush(CREATED_ITEM);
+      await fixture.whenStable();
+      expect(savedItems).toEqual([CREATED_ITEM]);
+    });
+
+    it('true exibe nota e faz um único POST em task-settle sem gameId, emitindo saved sem fechar', async () => {
+      createModal({ monthlySettleMode: true, gameId: 'game-55', month: '2027-01' });
+      await fixture.whenStable();
+      expect(fixture.nativeElement.querySelector('.task-settle-note')?.textContent).toContain(
+        'Esta tarefa dará baixa na mensalidade do mês, sem entrada de valor no Caixa.'
+      );
+      await pickTask('outros');
+      await typeNote('  varrer quadra  ');
+
+      submitForm();
+      await fixture.whenStable();
+
+      const allRequests = httpMock.match(() => true);
+      expect(allRequests).toHaveLength(1);
+      const req = allRequests[0];
+      expect(req.request.url).toBe('/api/teams/team-1/monthly-fees/task-settle');
+      expect(req.request.method).toBe('POST');
+      expect(req.request.headers.get('Authorization')).toBe('Bearer token-abc');
+      expect(req.request.body).toEqual({
+        month: '2027-01',
+        targetType: 'member',
+        targetId: 'member-1',
+        taskKey: 'outros',
+        note: 'varrer quadra'
+      });
+      req.flush(CREATED_ITEM, { status: 200, statusText: 'OK' });
+      await fixture.whenStable();
+      fixture.detectChanges();
+
+      expect(savedItems).toEqual([CREATED_ITEM]);
+      expect(closedCount).toBe(0);
+      expect(fixture.nativeElement.querySelector('[role="dialog"]')).not.toBeNull();
+    });
+
+    it('true sem month não dispara HTTP e mostra erro específico mesmo com gameId', async () => {
+      createModal({ monthlySettleMode: true, month: null, gameId: 'game-55' });
+      await pickTask('levar_bola');
+
+      submitForm();
+      await fixture.whenStable();
+      fixture.detectChanges();
+
+      expect(httpMock.match(() => true)).toHaveLength(0);
+      expect(fixture.nativeElement.querySelector('[role="alert"]')?.textContent).toContain(
+        'Informe o mês para registrar a tarefa.'
+      );
+      expect(savedItems).toHaveLength(0);
+    });
+  });
+
   describe('foco, Esc, focus trap e restauração', () => {
     let trigger: HTMLButtonElement;
 
