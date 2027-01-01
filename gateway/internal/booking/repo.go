@@ -72,12 +72,24 @@ func (r *PgRepository) ListGames(ctx context.Context, teamID string, upcoming bo
 		}
 		games[i].Confirmed = conf
 	}
+	if err := projectMonthlyConfirmed(ctx, r.pool, teamID, games); err != nil {
+		return nil, err
+	}
 	return games, nil
 }
 
 // GetGame busca jogo filtrando por team_id (jogo de outro time retorna ErrGameNotFound).
 func (r *PgRepository) GetGame(ctx context.Context, teamID, gameID string) (*Game, error) {
-	return getGame(ctx, r.pool, teamID, gameID)
+	g, err := getGame(ctx, r.pool, teamID, gameID)
+	if err != nil {
+		return nil, err
+	}
+	games := []Game{*g}
+	if err := projectMonthlyConfirmed(ctx, r.pool, teamID, games); err != nil {
+		return nil, err
+	}
+	g.Confirmed = games[0].Confirmed
+	return g, nil
 }
 
 // UpsertRSVP executa checagem de fechamento (FOR UPDATE) + upsert + leitura recalculada em transação única.

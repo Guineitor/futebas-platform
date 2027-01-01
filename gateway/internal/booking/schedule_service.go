@@ -26,7 +26,7 @@ func (s *Service) EnsureNext(ctx context.Context, teamID string) ([]Game, error)
 		return nil, errTeamLocked()
 	}
 	now := s.now()
-	targets := monthlyWindowTargetsMulti(sched.Weekdays, sched.Weekday, sched.StartTime, sched.PaymentDueDay, now)
+	targets := monthlyWindowTargetsSlots(sched.ScheduleSlots, sched.Weekdays, sched.Weekday, sched.StartTime, sched.PaymentDueDay, now)
 	if len(targets) == 0 {
 		return []Game{}, nil
 	}
