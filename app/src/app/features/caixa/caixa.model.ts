@@ -46,6 +46,7 @@ export interface LedgerEntry {
 export interface LedgerResponse {
   balanceCents: number;
   entries: LedgerEntry[];
+  hasMore?: boolean;
 }
 
 export interface CaixaGame {

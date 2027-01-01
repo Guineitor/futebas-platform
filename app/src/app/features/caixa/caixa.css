@@ -231,3 +231,13 @@ input:focus-visible {
 .ledger-amount.negative {
   color: #b91c1c;
 }
+
+.ledger-sentinel {
+  height: 1px;
+  width: 100%;
+}
+
+.ledger-more-wrap {
+  display: flex;
+  justify-content: center;
+}

@@ -1,5 +1,5 @@
 import { HttpErrorResponse } from '@angular/common/http';
-import { Component, DestroyRef, OnInit, computed, inject, signal } from '@angular/core';
+import { Component, DestroyRef, ElementRef, OnInit, computed, effect, inject, signal, viewChild } from '@angular/core';
 import { firstValueFrom } from 'rxjs';
 import { TeamContext } from '../../core/team/team-context';
 import { CaixaApiService } from './caixa-api.service';
@@ -86,12 +86,18 @@ export class Caixa implements OnInit {
   private readonly gamesState = signal<CaixaGame[]>([]);
   private readonly selectedGameIdState = signal<string | null>(null);
   private readonly chargesState = signal<Charge[]>([]);
+  private readonly ledgerHasMoreState = signal(false);
+  private readonly ledgerLoadingMoreState = signal(false);
+  private lastTeamId: string | null = null;
+  private readonly ledgerSentinel = viewChild<ElementRef<HTMLElement>>('ledgerSentinel');
 
   readonly balanceCents = this.balanceState.asReadonly();
   readonly entries = this.entriesState.asReadonly();
   readonly games = this.gamesState.asReadonly();
   readonly selectedGameId = this.selectedGameIdState.asReadonly();
   readonly charges = this.chargesState.asReadonly();
+  readonly ledgerHasMore = this.ledgerHasMoreState.asReadonly();
+  readonly ledgerLoadingMore = this.ledgerLoadingMoreState.asReadonly();
 
   readonly submitting = signal(false);
   readonly errorMessage = signal('');
@@ -105,6 +111,30 @@ export class Caixa implements OnInit {
     return role === 'presidente' || role === 'tesoureira';
   });
   readonly isMonthly = computed(() => this.teamContext.activeTeam()?.paymentFrequency === 'mensal');
+
+  constructor() {
+    this.lastTeamId = this.teamContext.activeTeamId();
+    effect(() => {
+      const teamId = this.teamContext.activeTeamId();
+      if (teamId === this.lastTeamId) return;
+      this.lastTeamId = teamId;
+      this.balanceState.set(0);
+      this.entriesState.set([]);
+      this.ledgerHasMoreState.set(false);
+      void this.reload();
+    });
+    effect((onCleanup) => {
+      const sentinel = this.ledgerSentinel();
+      if (!this.isMonthly() || !this.ledgerHasMore() || !sentinel || typeof IntersectionObserver === 'undefined') {
+        return;
+      }
+      const observer = new IntersectionObserver((observed) => {
+        if (observed.some((item) => item.isIntersecting)) void this.loadMoreLedger();
+      });
+      observer.observe(sentinel.nativeElement);
+      onCleanup(() => observer.disconnect());
+    });
+  }
 
   ngOnInit(): void {
     const onOnline = () => this.online.set(true);
@@ -125,6 +155,7 @@ export class Caixa implements OnInit {
     if (!teamId) {
       this.balanceState.set(0);
       this.entriesState.set([]);
+      this.ledgerHasMoreState.set(false);
       this.gamesState.set([]);
       this.selectedGameIdState.set(null);
       this.chargesState.set([]);
@@ -226,11 +257,47 @@ export class Caixa implements OnInit {
 
   private async loadLedger(teamId: string, silent: boolean): Promise<void> {
     try {
-      const ledger = await firstValueFrom(this.api.getLedger(teamId));
+      if (!this.isMonthly()) {
+        const ledger = await firstValueFrom(this.api.getLedger(teamId));
+        this.balanceState.set(ledger.balanceCents);
+        this.entriesState.set(ledger.entries);
+        this.ledgerHasMoreState.set(false);
+        return;
+      }
+      const ledger = await firstValueFrom(this.api.getLedger(teamId, { limit: 10, offset: 0 }));
+      if (this.teamContext.activeTeamId() !== teamId) return;
+      const entries = ledger.entries ?? [];
       this.balanceState.set(ledger.balanceCents);
-      this.entriesState.set(ledger.entries);
+      this.entriesState.set(entries);
+      this.ledgerHasMoreState.set(ledger.hasMore ?? entries.length === 10);
     } catch {
       if (!silent) this.errorMessage.set('Não foi possível carregar o saldo e o extrato do caixa.');
+    }
+  }
+
+  protected async loadMoreLedger(): Promise<void> {
+    if (!this.isMonthly() || !this.ledgerHasMore() || this.ledgerLoadingMore()) return;
+    const teamId = this.teamContext.activeTeamId();
+    if (!teamId) return;
+    const offset = this.entriesState().length;
+    this.ledgerLoadingMoreState.set(true);
+    try {
+      const res = await firstValueFrom(this.api.getLedger(teamId, { limit: 10, offset }));
+      if (this.teamContext.activeTeamId() !== teamId) return;
+      const pageEntries = res.entries ?? [];
+      const knownIds = new Set(this.entriesState().map((entry) => entry.id));
+      const fresh = pageEntries.filter((entry) => {
+        if (knownIds.has(entry.id)) return false;
+        knownIds.add(entry.id);
+        return true;
+      });
+      this.balanceState.set(res.balanceCents);
+      this.entriesState.update((current) => [...current, ...fresh]);
+      this.ledgerHasMoreState.set(res.hasMore ?? pageEntries.length === 10);
+    } catch {
+      this.errorMessage.set('Não foi possível carregar o saldo e o extrato do caixa.');
+    } finally {
+      this.ledgerLoadingMoreState.set(false);
     }
   }
 
