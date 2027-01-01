@@ -70,12 +70,19 @@ type RSVPInput struct {
 	GuestName   *string
 }
 
+// ScheduleSlot é um par dia da semana + horário próprio de geração de jogos.
+type ScheduleSlot struct {
+	Weekday   string `json:"weekday"`
+	StartTime string `json:"startTime"`
+}
+
 // TeamSchedule carrega os dados de teams usados na geração idempotente de jogos.
 type TeamSchedule struct {
 	PaymentFrequency string
 	PaymentDueDay    *int
 	Weekday          string
 	Weekdays         []string
+	ScheduleSlots    []ScheduleSlot
 	LockedAt         *time.Time
 	StartTime        string
 	VenueName        string
